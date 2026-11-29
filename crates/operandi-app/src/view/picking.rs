@@ -99,6 +99,9 @@ pub(super) struct Surface {
 struct PartKey {
     item: operandi_core::Item,
     matrix: glam::DMat4,
+    /// Whether its smooth surface was asked for (subdivision_view.rs
+    /// `evaluates`: in a big scene only for the meshes being edited).
+    smooth: bool,
 }
 /// Reuse while the scene's items are equal: the surface depends only on
 /// their meshes, placements and visibility, never on the selection, so
@@ -122,6 +125,8 @@ pub(super) struct SurfaceCache {
     builds: std::cell::Cell<u64>,
     /// Item parts built so far (each surface build reuses the others).
     part_builds: std::cell::Cell<u64>,
+    /// The subdivision cache's `epoch` the surface was built at.
+    epoch: std::cell::Cell<u64>,
 }
 impl SurfaceCache {
     pub fn builds(&self) -> u64 {
@@ -158,17 +163,27 @@ impl SurfaceCache {
         scene: &Scene,
         smooth: &crate::subdivision_view::SubdivisionCache,
     ) -> std::sync::Arc<Surface> {
+        // The items whose surface is evaluated change with the meshes
+        // being edited in a big scene: their parts are built again.
+        let epoch = smooth.epoch();
         if let Some((items, surface)) = &*self.entry.borrow()
+            && self.epoch.get() == epoch
             && same_picked(items, scene)
         {
             return surface.clone();
         }
+        self.epoch.set(epoch);
         self.builds.set(self.builds.get() + 1);
         let mut parts = self.parts.borrow_mut();
         let mut kept = std::collections::HashMap::with_capacity(parts.len());
         let surface = std::sync::Arc::new(Surface::assemble(scene, |item, matrix| {
+            let evaluates = smooth.evaluates(item);
             let part = match parts.remove(&item.id) {
-                Some((key, part)) if key.matrix == matrix && key.item == *item => part,
+                Some((key, part))
+                    if key.matrix == matrix && key.smooth == evaluates && key.item == *item =>
+                {
+                    part
+                }
                 _ => {
                     self.part_builds.set(self.part_builds.get() + 1);
                     std::sync::Arc::new(Part::build(item, matrix, Some(smooth)))
@@ -177,6 +192,7 @@ impl SurfaceCache {
             let key = PartKey {
                 item: item.clone(),
                 matrix,
+                smooth: evaluates,
             };
             kept.insert(item.id, (key, part.clone()));
             part
