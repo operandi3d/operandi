@@ -661,3 +661,33 @@ fn a_press_on_empty_space_dragged_onto_a_list_row_parents_nothing() {
         );
     }
 }
+
+/// #132: Rotation Order sits right under the rotation rows it orders,
+/// then Scale Factor, with no stray text between them.
+#[test]
+fn rotation_order_sits_between_rotation_and_scale() {
+    let mut a = box_app();
+    let ctx = Context::default();
+    theme::install(&ctx);
+    let size = vec2(1440., 900.);
+    crate::ui_inventory::take_rects();
+    for _ in 0..2 {
+        draw(&mut a, &ctx, size, vec![]);
+    }
+    let rects = crate::ui_inventory::take_rects();
+    let order = rects["Rotation Order"];
+    let rotation_z = a.field_rects["item-rotation2-arrows"];
+    let scale_x = a.field_rects["item-scale0-arrows"];
+    let position_z = a.field_rects["item-translation2-arrows"];
+    assert!(position_z.bottom() <= rotation_z.top());
+    assert!(
+        rotation_z.bottom() <= order.top(),
+        "{rotation_z:?} {order:?}"
+    );
+    assert!(order.bottom() <= scale_x.top(), "{order:?} {scale_x:?}");
+    // Nothing between them: the gap is about one row gap, not a line of
+    // text.
+    let row = crate::option_row::ROW_HEIGHT;
+    assert!(order.top() - rotation_z.bottom() < row / 2.);
+    assert!(scale_x.top() - order.bottom() < row / 2.);
+}

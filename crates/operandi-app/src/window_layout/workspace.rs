@@ -603,19 +603,25 @@ impl Operandi {
         result
     }
 
-    /// Position, Rotation and Scale Factor rows over every selected item.
+    /// Position, Rotation and Scale Factor rows over every selected item;
+    /// only the groups named in `groups` ("translation", "rotation",
+    /// "scale"), so Rotation Order can sit between Rotation and Scale.
     fn item_transform_rows(
         &mut self,
         ui: &mut Ui,
         item: &operandi_core::Item,
         driven_rotation: bool,
+        groups: &[&str],
     ) {
         let selected = self.transform_targets();
         for (prefix, label, quantity) in [
             ("translation", "Position", numeric::Quantity::Distance),
             ("rotation", "Rotation", numeric::Quantity::Angle),
             ("scale", "Scale Factor", numeric::Quantity::Scalar),
-        ] {
+        ]
+        .into_iter()
+        .filter(|(prefix, ..)| groups.contains(prefix))
+        {
             // A target or Physical Sun drives the rotation (LP-04, LP-SUN):
             // its fields grey.
             let driven = prefix == "rotation" && driven_rotation;
@@ -958,6 +964,12 @@ impl Operandi {
                 crate::unavailable::unless(!item.is_locked(), crate::unavailable::LOCKED),
             ]);
             let driven_rotation = self.editor.scene.rotation_driven(item.id);
+            // #132: Position, Rotation, then Rotation Order with the
+            // rotation rows it orders, then Scale Factor.
+            ui.gated_ui(not_editable, |ui| {
+                ui.spacing_mut().item_spacing.y = crate::form::layout::panel::ROW_GAP;
+                self.item_transform_rows(ui, &item, driven_rotation, &["translation", "rotation"]);
+            });
             ui.gated_ui(not_editable, |ui| {
                 crate::option_row::choice(
                     ui,
@@ -975,10 +987,9 @@ impl Operandi {
                     item.id
                 ));
             }
-            ui.weak("Scale: Factor");
             ui.gated_ui(not_editable, |ui| {
                 ui.spacing_mut().item_spacing.y = crate::form::layout::panel::ROW_GAP;
-                self.item_transform_rows(ui, &item, driven_rotation);
+                self.item_transform_rows(ui, &item, driven_rotation, &["scale"]);
             });
             // Spec freeze-transforms section 1: Reset and Freeze directly
             // under the transform rows (gated on their own).
