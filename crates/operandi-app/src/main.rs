@@ -1386,6 +1386,9 @@ struct Operandi {
     /// (the tester, 2026-11-30: during the drag the handle follows the
     /// mouse cursor and the marker only shows the target).
     snap_on_release: Option<(operandi_core::Tool, operandi_core::Parameters)>,
+    /// The snap search's hiding surface without what moves, and what it
+    /// was built from (`build_snap_session`).
+    snap_occluder: Option<crate::snapping::SnapOccluder>,
     /// SN2-43b: where the dragged point would be without snapping, the
     /// reticle that hunts for targets.
     snap_reticle: Option<glam::DVec3>,
@@ -2159,6 +2162,7 @@ impl Operandi {
             snap_service: Default::default(),
             snap_marker: None,
             snap_on_release: None,
+            snap_occluder: None,
             snap_reticle: None,
             units_preferences: Default::default(),
             defaults_preferences: Default::default(),
