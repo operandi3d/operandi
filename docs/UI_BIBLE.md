@@ -392,6 +392,17 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
   normal colour; rollover outlines in the rollover colour. Preferences >
   Selection > Item Highlight can bring back the fill/wire style. [OP]
   (Jason 2026-11-30.)
+- **UIC-317** Transform gizmo (Move, Rotate, Scale, Transform). With one
+  of these tools on, a right-click in the 3D view places the gizmo under
+  the pointer and a right-drag carries it; the selection doesn't move. A
+  press off the gizmo lands right under the pointer, on the plane through
+  the current centre. A snapping handle drag follows the pointer, shows
+  the target, and lands on it when the button is let go; what the drag
+  moves never hides a target behind it. Rotate's rings are full circles,
+  and a white circle outside them turns the selection about the view
+  direction (Ctrl steps by Rotation Snap Angle). Every part of the gizmo
+  grabs; Line Hit Width defaults to 14 px. [OP] (Jason 2026-11-30, PR
+  #191.)
 
 ## 8. Dialogs (command option boxes)
 
