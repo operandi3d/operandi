@@ -126,9 +126,6 @@ pub(crate) const STRIP_HIDE_SECONDS: f64 = 0.35;
 pub(crate) const TOUCH_SHOW_SECONDS: f64 = 4.;
 /// How far either side of the bar's edge a tap shows the strip (TMB-07).
 const EDGE_TAP_REACH: f32 = 10.;
-/// The strip's gap from the bar: room for the column's resize line, which
-/// keeps working beside the strip.
-const STRIP_GAP: f32 = operandi_layout::GAP + 5.;
 
 /// The tool bar's hover strip, frame to frame.
 pub(crate) struct ToolbarState {
@@ -1001,7 +998,11 @@ impl Operandi {
     ) {
         let ctx = ui.ctx().clone();
         let now = ctx.input(|i| i.time);
-        let left = column.right() + STRIP_GAP;
+        // Flush against the bar, so the strip reads as part of the tool
+        // panel (Jason, 2026-11-30). The old gap made room for the column's
+        // resize line, which TMB-13 moved to the strip's outer edge, and
+        // the tools' scroll bar, gone since 2026-11-28.
+        let left = column.right();
         // Below the views' header row, so the view's own grip and menus
         // at its top-left corner stay in reach while the strip shows.
         let top = (column.top() + crate::viewport_buttons::HEADER_CLEARANCE).min(column.bottom());
@@ -1029,7 +1030,7 @@ impl Operandi {
         let was_shown = self.toolbar.strip_rect.is_some();
         let pointer = ctx.input(|i| i.pointer.hover_pos());
         let inside = pointer.is_some_and(|p| {
-            column.contains(p) || (was_shown && strip.expand2(vec2(STRIP_GAP, 0.)).contains(p))
+            column.contains(p) || (was_shown && strip.contains(p))
         });
         if inside {
             self.toolbar.last_inside = now;
