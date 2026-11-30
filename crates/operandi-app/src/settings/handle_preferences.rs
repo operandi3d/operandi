@@ -43,7 +43,9 @@ pub struct HandlePreferences {
     /// Drawn width of handle lines, in points (today's 2.5): bolder than
     /// wireframe lines so handles read clearly over geometry.
     pub line_width: f32,
-    /// Width of the band around a handle line that a click hits (today's 10).
+    /// Width of the band around a handle line that a click hits: 14, as
+    /// wide as a handle point's (10 before 2026-11-30; the tester found
+    /// lines much harder to grab than arrowheads).
     pub line_hit_width: f32,
     /// Size of the square around a handle point that a click hits (14).
     pub point_hit_size: f32,
@@ -78,9 +80,9 @@ pub struct HandlePreferences {
 impl Default for HandlePreferences {
     fn default() -> Self {
         Self {
-            version: 1,
+            version: 2,
             line_width: 2.5,
-            line_hit_width: 10.,
+            line_hit_width: 14.,
             point_hit_size: 14.,
             scale: 1.,
             selected: HandleDetail::Basic,
@@ -134,7 +136,7 @@ impl HandlePreferences {
 impl crate::prefs_file::PrefsFile for HandlePreferences {
     const INVALID: &'static str = "Invalid tool handle preference";
     fn valid(&self) -> bool {
-        self.version == 1
+        matches!(self.version, 1 | 2)
             && LINE_WIDTH_RANGE.contains(&self.line_width)
             && HIT_RANGE.contains(&self.line_hit_width)
             && HIT_RANGE.contains(&self.point_hit_size)
@@ -146,6 +148,17 @@ impl crate::prefs_file::PrefsFile for HandlePreferences {
             && SMALL_SCALE_RANGE.contains(&self.small_scale)
             && PLANE_RATIO_RANGE.contains(&self.plane_ratio)
             && SNAP_ANGLE_RANGE.contains(&self.rotation_snap)
+    }
+    /// Version 1 files saved the old Line Hit Width default, 10; it becomes
+    /// the new one, 14. A width someone chose stays.
+    fn upgrade(mut self) -> Self {
+        if self.version == 1 {
+            if self.line_hit_width == 10. {
+                self.line_hit_width = 14.;
+            }
+            self.version = 2;
+        }
+        self
     }
 }
 
@@ -352,7 +365,7 @@ mod tests {
         let (axis, origin, end, _) = a.handles(r).into_iter().find(|h| h.0 == 0).unwrap();
         let side = (end - origin).normalized().rot90();
         let beside = origin.lerp(end, 0.5) + side * 4.;
-        assert_eq!(a.handle_hit(beside, r), Some(axis), "4 px is within 10/2");
+        assert_eq!(a.handle_hit(beside, r), Some(axis), "4 px is within 14/2");
         a.handle_preferences.line_hit_width = 4.;
         assert_ne!(a.handle_hit(beside, r), Some(axis), "4 px is outside 4/2");
     }
@@ -372,5 +385,32 @@ mod tests {
         assert_eq!(HandlePreferences::load(&path), p);
         assert!(HandlePreferences { scale: 9., ..p }.save(&path).is_err());
         fs::remove_dir_all(dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod hit_width_upgrade_tests {
+    use super::*;
+    use crate::prefs_file::PrefsFile;
+
+    /// A version 1 file with the old default Line Hit Width (10) gets the
+    /// new one (14); a width someone chose stays.
+    #[test]
+    fn old_default_line_hit_width_becomes_the_new_one() {
+        let dir = std::env::temp_dir().join(format!("operandi-hitwidth-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("handle-preferences.json");
+        for (saved, loaded) in [(10., 14.), (18., 18.)] {
+            let old = HandlePreferences {
+                version: 1,
+                line_hit_width: saved,
+                ..Default::default()
+            };
+            std::fs::write(&path, serde_json::to_vec(&old).unwrap()).unwrap();
+            let p = HandlePreferences::load(&path);
+            assert_eq!(p.line_hit_width, loaded, "saved {saved}");
+            assert_eq!(p.version, 2);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

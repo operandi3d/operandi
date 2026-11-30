@@ -45,8 +45,9 @@ fn t11_011_014_simulated_layout_picks_handles_across_scale_matrix() {
             }
             let (axis, o, end, _) = a.handles(r)[0].clone();
             let normal = (end - o).rot90().normalized();
-            assert_eq!(a.handle_hit(o.lerp(end, 0.7) + normal * 4.9, r), Some(axis));
-            assert_ne!(a.handle_hit(o.lerp(end, 0.7) + normal * 5.1, r), Some(axis));
+            // Line Hit Width 14 (2026-11-30): 7 either side.
+            assert_eq!(a.handle_hit(o.lerp(end, 0.7) + normal * 6.9, r), Some(axis));
+            assert_ne!(a.handle_hit(o.lerp(end, 0.7) + normal * 7.1, r), Some(axis));
         }
     }
 }

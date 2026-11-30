@@ -311,3 +311,41 @@ fn the_moving_mesh_doesnt_hide_snap_targets_behind_it() {
         "{point} vs {corner}"
     );
 }
+
+/// The tester (2026-11-30): a handle's line was much harder to grab than
+/// its arrowhead, and a missed press went to the geometry under it. Along
+/// every Move arrow, ring and Scale handle of the four tools, a press
+/// grabs a handle (Transform's arrows only grabbed near their tips).
+#[test]
+fn every_part_of_the_gizmo_grabs() {
+    for tool in [Tool::Move, Tool::Rotate, Tool::Scale, Tool::Transform] {
+        let ctx = Context::default();
+        let mut a = app(&ctx, tool);
+        a.camera.view = View::Perspective;
+        a.camera.yaw = 0.7;
+        a.camera.pitch = 0.4;
+        a.camera.distance = 4.;
+        draw(&mut a, &ctx, SIZE, vec![]);
+        let r = a.viewport_rect;
+        for (id, from, to, label) in a.handles(r) {
+            let rings = tool == Tool::Rotate || (tool == Tool::Transform && (3..6).contains(&id));
+            let samples: Vec<Pos2> = if rings {
+                a.rotation_ring(id % 3, r).into_iter().step_by(4).collect()
+            } else if id == 11 {
+                vec![to]
+            } else {
+                (1..=10).map(|k| from.lerp(to, k as f32 / 10.)).collect()
+            };
+            for p in samples {
+                // Close to the centre the centre handle wins, as it should.
+                if p.distance(from) < 8. && !rings {
+                    continue;
+                }
+                assert!(
+                    a.handle_hit(p, r).is_some(),
+                    "{tool:?} {label}: nothing grabbed at {p:?}"
+                );
+            }
+        }
+    }
+}
