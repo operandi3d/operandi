@@ -1664,6 +1664,14 @@ impl Operandi {
                             ui.ctx().request_repaint();
                             continue;
                         }
+                        // The right-click gizmo: its snap crosshair and ring go
+                        // when it's let go.
+                        if matches!(g.kind, input::GestureKind::PlaceGizmo) {
+                            self.snap_marker = None;
+                            self.snap_reticle = None;
+                            ui.ctx().request_repaint();
+                            continue;
+                        }
                         if matches!(g.kind, input::GestureKind::WeldDrag) {
                             self.weld_release(pos, g.start, r);
                             ui.ctx().request_repaint();

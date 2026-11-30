@@ -339,7 +339,7 @@ impl Operandi {
         r: Rect,
         snapped: bool,
     ) -> input::GestureKind {
-        let Some(mut point) = self.press_on_work_plane(pos, r) else {
+        let Some(mut point) = self.press_on_work_plane(pos, r, false) else {
             return input::GestureKind::Blocked;
         };
         // The step so far is kept before the centre moves, so the snap
@@ -369,7 +369,7 @@ impl Operandi {
     /// as for a left press that places the centre; the selection doesn't
     /// move. False if it can't go there.
     pub(super) fn place_gizmo(&mut self, tool: Tool, pos: Pos2, r: Rect) -> bool {
-        let Some(mut point) = self.press_on_work_plane(pos, r) else {
+        let Some(mut point) = self.press_on_work_plane(pos, r, true) else {
             return false;
         };
         if self.editor.session.live.as_ref().is_some_and(|l| l.applied) {
@@ -384,13 +384,21 @@ impl Operandi {
     /// Where a press at `pos` lands on the work plane this view draws on,
     /// keeping the current centre's height across it; at the centre's own
     /// depth when the plane is seen edge-on or behind the view.
-    fn press_on_work_plane(&self, pos: Pos2, r: Rect) -> Option<DVec3> {
+    /// With `under_cursor`, the plane is the work plane's direction through
+    /// the current centre instead, so the point is right under the mouse
+    /// cursor (the tester, 2026-11-30: the right-click gizmo and its snap
+    /// crosshair sat beside the cursor in perspective views).
+    fn press_on_work_plane(&self, pos: Pos2, r: Rect, under_cursor: bool) -> Option<DVec3> {
         let center = self.transform_handle_center();
         let (origin, direction) = self.camera.ray(pos, r);
         // The work plane this view draws on: XZ, YZ or XY through the
         // work plane's centre. `normal` is the axis square to it.
         let normal = [1, 0, 2][self.actual_plane().min(2) as usize];
-        let height = self.workplane_center()[normal];
+        let height = if under_cursor {
+            center[normal]
+        } else {
+            self.workplane_center()[normal]
+        };
         let hit = (direction[normal].abs() > 1e-9)
             .then(|| (height - origin[normal]) / direction[normal])
             .filter(|t| t.is_finite() && *t > 0.)

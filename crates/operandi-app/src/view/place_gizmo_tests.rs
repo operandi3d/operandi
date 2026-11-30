@@ -17,13 +17,17 @@ fn right(pos: Pos2, pressed: bool) -> Event {
 
 /// A 1 m cube seen from the front, all of it selected, `tool` on.
 fn app(ctx: &Context, tool: Tool) -> Operandi {
+    app_at(ctx, tool, DVec3::ZERO)
+}
+
+/// `app` with the cube's centre at `centre`.
+fn app_at(ctx: &Context, tool: Tool, centre: DVec3) -> Operandi {
     theme::install(ctx);
     let mut a = Operandi::empty();
     a.run(Command::NewMesh);
-    a.editor.scene.active_mut().unwrap().mesh =
-        operandi_core::cube_geometry(DVec3::ZERO, DVec3::ONE)
-            .unwrap()
-            .into();
+    a.editor.scene.active_mut().unwrap().mesh = operandi_core::cube_geometry(centre, DVec3::ONE)
+        .unwrap()
+        .into();
     a.camera.view = View::Front;
     a.camera.target = DVec3::ZERO;
     a.camera.distance = 6.;
@@ -60,9 +64,11 @@ fn right_click_places_and_right_drag_carries_the_gizmo() {
         );
         // Carried by the drag.
         let to = c + vec2(-120., 60.);
-        for step in 1..=4 {
-            let p = at + (to - at) * (step as f32 / 4.);
+        // Under the cursor all the way, over the cube and off it.
+        for step in 1..=8 {
+            let p = at + (to - at) * (step as f32 / 8.);
             draw(&mut a, &ctx, SIZE, vec![Event::PointerMoved(p)]);
+            assert!(gizmo_on_screen(&a).distance(p) < 1., "{tool:?} step {step}");
         }
         draw(&mut a, &ctx, SIZE, vec![right(to, false)]);
         draw(&mut a, &ctx, SIZE, vec![]);
@@ -109,4 +115,39 @@ fn the_placed_gizmo_snaps_to_a_point() {
         "on the corner: {centre} ({})",
         a.status
     );
+}
+
+/// The tester (2026-11-30): in a perspective view the gizmo, and the snap
+/// crosshair, sat beside the mouse cursor. They land right under it, and
+/// the crosshair goes when the button is let go.
+#[test]
+fn in_perspective_the_gizmo_lands_under_the_cursor() {
+    let ctx = Context::default();
+    // Above the ground grid, so the gizmo's height differs from the work
+    // plane's.
+    let mut a = app_at(&ctx, Tool::Move, DVec3::new(0., 1.5, 0.));
+    a.camera.view = View::Perspective;
+    a.camera.yaw = 0.7;
+    a.camera.pitch = 0.5;
+    draw(&mut a, &ctx, SIZE, vec![]);
+    a.snapping = SnappingPreferences {
+        enabled: true,
+        global: Targets::default(),
+        component: Targets {
+            grid: true,
+            ..Targets::NONE
+        },
+        ..Default::default()
+    };
+    let at = a.viewport_rect.center() + vec2(140., 90.);
+    draw(&mut a, &ctx, SIZE, vec![Event::PointerMoved(at)]);
+    draw(&mut a, &ctx, SIZE, vec![right(at, true)]);
+    let reticle = a.snap_reticle.expect("the snap crosshair");
+    let shown = a.camera.project(reticle, a.viewport_rect).unwrap().0;
+    assert!(
+        shown.distance(at) < 1.,
+        "crosshair {shown:?} vs cursor {at:?}"
+    );
+    draw(&mut a, &ctx, SIZE, vec![right(at, false)]);
+    assert!(a.snap_reticle.is_none() && a.snap_marker.is_none());
 }
