@@ -709,7 +709,7 @@ impl Operandi {
             .unwrap_or(DVec3::ZERO)
     }
     /// The white circle around the rotate rings, on screen: its centre and
-    /// radius (a little outside the widest ring), or `None` when the live
+    /// radius (30% outside the widest ring), or `None` when the live
     /// tool shows no rings.
     pub(crate) fn view_ring(&self, r: Rect) -> Option<(Pos2, f32)> {
         let kind = self.editor.session.live.as_ref()?.tool.card().handles.kind;
@@ -731,7 +731,9 @@ impl Operandi {
             .flat_map(|&axis| self.rotation_ring(axis % 3, r))
             .map(|p| p.distance(centre))
             .fold(0_f32, f32::max);
-        (reach > 1.).then_some((centre, reach * 1.12))
+        // Well clear of the rings and their arrows (the tester, 2026-11-30:
+        // 12% out was too close to the other handles).
+        (reach > 1.).then_some((centre, reach * 1.3))
     }
     pub(crate) fn rotation_ring(&self, axis: usize, r: Rect) -> Vec<Pos2> {
         let center = self.transform_handle_center();
