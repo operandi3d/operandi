@@ -123,9 +123,8 @@ fn the_placed_gizmo_snaps_to_a_point() {
 #[test]
 fn in_perspective_the_gizmo_lands_under_the_cursor() {
     let ctx = Context::default();
-    // Above the ground grid, so the gizmo's height differs from the work
-    // plane's.
-    let mut a = app_at(&ctx, Tool::Move, DVec3::new(0., 1.5, 0.));
+    // Off every work plane, whichever this view picks.
+    let mut a = app_at(&ctx, Tool::Move, DVec3::new(0.8, 1.5, -0.6));
     a.camera.view = View::Perspective;
     a.camera.yaw = 0.7;
     a.camera.pitch = 0.5;
@@ -150,4 +149,42 @@ fn in_perspective_the_gizmo_lands_under_the_cursor() {
     );
     draw(&mut a, &ctx, SIZE, vec![right(at, false)]);
     assert!(a.snap_reticle.is_none() && a.snap_marker.is_none());
+}
+
+/// The tester (2026-11-30): a left press off the gizmo (with the default
+/// Action Center it places the centre there and drags the selection) sat
+/// beside the mouse cursor in perspective views too. The gizmo stays under
+/// the cursor for the whole drag.
+#[test]
+fn a_left_press_drag_stays_under_the_cursor_in_perspective() {
+    let ctx = Context::default();
+    // Off every work plane, whichever this view picks.
+    let mut a = app_at(&ctx, Tool::Move, DVec3::new(0.8, 1.5, -0.6));
+    a.camera.view = View::Perspective;
+    a.camera.yaw = 0.7;
+    a.camera.pitch = 0.5;
+    draw(&mut a, &ctx, SIZE, vec![]);
+    let r = a.viewport_rect;
+    let at = r.center() + vec2(220., 120.);
+    assert_eq!(a.handle_hit(at, r), None, "off the gizmo");
+    let left = |pos: Pos2, pressed: bool| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    draw(&mut a, &ctx, SIZE, vec![Event::PointerMoved(at)]);
+    draw(&mut a, &ctx, SIZE, vec![left(at, true)]);
+    assert!(
+        gizmo_on_screen(&a).distance(at) < 1.,
+        "placed: {}",
+        a.status
+    );
+    let to = at + vec2(-180., -60.);
+    for step in 1..=6 {
+        let p = at + (to - at) * (step as f32 / 6.);
+        draw(&mut a, &ctx, SIZE, vec![Event::PointerMoved(p)]);
+        assert!(gizmo_on_screen(&a).distance(p) < 1., "step {step}");
+    }
+    draw(&mut a, &ctx, SIZE, vec![left(to, false)]);
 }
