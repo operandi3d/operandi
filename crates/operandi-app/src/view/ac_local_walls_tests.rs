@@ -114,3 +114,64 @@ fn a_red_ring_drag_turns_opposite_walls_the_same_way() {
         );
     }
 }
+
+/// The tester (2026-11-30): Rotate's white circle around its rings turns
+/// the selection about the direction the view looks along, clockwise on
+/// screen for a clockwise drag, whatever the view.
+#[test]
+fn the_white_circle_turns_about_the_view_direction() {
+    let ctx = Context::default();
+    theme::install(&ctx);
+    let mut a = Operandi::empty();
+    a.run(Command::NewMesh);
+    a.editor.scene.active_mut().unwrap().mesh =
+        operandi_core::cube_geometry(DVec3::ZERO, DVec3::ONE)
+            .unwrap()
+            .into();
+    a.camera.view = View::Perspective;
+    a.camera.target = DVec3::ZERO;
+    a.camera.distance = 6.;
+    a.camera.yaw = 0.7;
+    a.camera.pitch = 0.4;
+    a.run(Command::Mode(Mode::Polygon));
+    let faces = a.editor.scene.active().unwrap().mesh.faces.len() as u32;
+    a.editor.scene.selection.faces = (0..faces).collect();
+    draw(&mut a, &ctx, SIZE, vec![]);
+    a.activate(Tool::Rotate);
+    draw(&mut a, &ctx, SIZE, vec![]);
+    let r = a.viewport_rect;
+    let (centre, radius) = a.view_ring(r).expect("the white circle");
+    let at = centre + vec2(radius, 0.);
+    assert_eq!(a.handle_hit(at, r), Some(crate::viewport::VIEW_RING_HANDLE));
+    let before = a.editor.scene.active().unwrap().mesh.vertices.to_vec();
+    draw(&mut a, &ctx, SIZE, vec![Event::PointerMoved(at)]);
+    draw(&mut a, &ctx, SIZE, vec![pointer(at, true, Modifiers::NONE)]);
+    // A quarter turn clockwise on screen: from the right down to the bottom.
+    for step in 1..=6 {
+        let angle = step as f32 / 6. * std::f32::consts::FRAC_PI_2;
+        let p = centre + vec2(angle.cos(), angle.sin()) * radius;
+        draw(&mut a, &ctx, SIZE, vec![Event::PointerMoved(p)]);
+    }
+    let end = centre + vec2(0., radius);
+    draw(
+        &mut a,
+        &ctx,
+        SIZE,
+        vec![pointer(end, false, Modifiers::NONE)],
+    );
+    let after = a.editor.scene.active().unwrap().mesh.vertices.to_vec();
+    let (.., forward) = a.camera.basis();
+    let pivot = before.iter().sum::<DVec3>() / before.len() as f64;
+    let mut turned = 0.;
+    for (b, f) in before.iter().zip(&after) {
+        let (b, f) = (*b - pivot, *f - pivot);
+        // Nothing moves along the view direction.
+        assert!((b.dot(forward) - f.dot(forward)).abs() < 1e-6, "{b} -> {f}");
+        let flat = |v: DVec3| v - forward * v.dot(forward);
+        if flat(b).length() > 1e-6 {
+            let (from, to) = (flat(b).normalize(), flat(f).normalize());
+            turned = from.cross(to).dot(forward).atan2(from.dot(to)).to_degrees();
+        }
+    }
+    assert!((turned - 90.).abs() < 1., "turned {turned} ({})", a.status);
+}

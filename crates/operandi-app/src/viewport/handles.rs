@@ -708,6 +708,33 @@ impl Operandi {
             })
             .unwrap_or(DVec3::ZERO)
     }
+    /// The white circle around the rotate rings, on screen: its centre and
+    /// radius (30% outside the widest ring), or `None` when the live
+    /// tool shows no rings.
+    pub(crate) fn view_ring(&self, r: Rect) -> Option<(Pos2, f32)> {
+        let kind = self.editor.session.live.as_ref()?.tool.card().handles.kind;
+        let ring_axes: Vec<usize> = self
+            .handles(r)
+            .iter()
+            .map(|h| h.0)
+            .filter(|&axis| {
+                kind == HandleKind::Rings
+                    || (kind == HandleKind::Combined && (3..6).contains(&axis))
+            })
+            .collect();
+        if ring_axes.is_empty() {
+            return None;
+        }
+        let (centre, _) = self.camera.project(self.transform_handle_center(), r)?;
+        let reach = ring_axes
+            .iter()
+            .flat_map(|&axis| self.rotation_ring(axis % 3, r))
+            .map(|p| p.distance(centre))
+            .fold(0_f32, f32::max);
+        // Well clear of the rings and their arrows (the tester, 2026-11-30:
+        // 12% out was too close to the other handles).
+        (reach > 1.).then_some((centre, reach * 1.3))
+    }
     pub(crate) fn rotation_ring(&self, axis: usize, r: Rect) -> Vec<Pos2> {
         let center = self.transform_handle_center();
         let Some((_, depth)) = self.camera.project(center, r) else {
@@ -864,7 +891,12 @@ impl Operandi {
                     Some(b) if b.0 <= c.0 => Some(b),
                     _ => Some(c),
                 })
-                .map(|(_, axis)| axis);
+                .map(|(_, axis)| axis)
+                .or_else(|| {
+                    self.view_ring(r)
+                        .filter(|&(centre, radius)| (p.distance(centre) - radius).abs() <= 5.)
+                        .map(|_| VIEW_RING_HANDLE)
+                });
         }
         let handles = self.handles(r);
         if let Some(center) = handles.iter().find(|h| {

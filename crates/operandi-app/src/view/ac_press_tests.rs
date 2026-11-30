@@ -347,10 +347,11 @@ fn a_placed_centre_snaps_when_snapping_is_on() {
     );
 }
 
-/// C-AUTO in a Perspective view: the press lands on the ground work plane
-/// and the centre keeps its own height.
+/// C-AUTO in a Perspective view: the centre goes right under the press, on
+/// the plane through its own height (the tester, 2026-11-30: taking the
+/// ground hit and then the centre's height put it beside the mouse cursor).
 #[test]
-fn a_placed_centre_takes_the_ground_hit_and_keeps_its_height() {
+fn a_placed_centre_lands_under_the_press_at_its_height() {
     let mut rig = Rig::new(Mode::Polygon);
     rig.a.camera.view = View::Perspective;
     rig.a.camera.yaw = 0.5;
@@ -363,12 +364,12 @@ fn a_placed_centre_takes_the_ground_hit_and_keeps_its_height() {
     let at = r.center() + vec2(-200., 150.);
     assert_eq!(rig.a.handle_hit(at, r), None);
     let (origin, direction) = rig.a.camera.ray(at, r);
-    let ground = origin + direction * (-origin.y / direction.y);
+    let under = origin + direction * ((height - origin.y) / direction.y);
     rig.press_at(at, Vec2::ZERO);
     close(
         rig.center(),
-        DVec3::new(ground.x, height, ground.z),
-        "ground X and Z, the centre's height",
+        under,
+        "under the press, at the centre's height",
     );
 }
 

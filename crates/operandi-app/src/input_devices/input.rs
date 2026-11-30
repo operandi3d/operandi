@@ -142,6 +142,9 @@ pub enum GestureKind {
     Draw(crate::draw_tools::DrawDrag),
     /// Dragging a point with Weld (its state is `Operandi::weld_drag`).
     WeldDrag,
+    /// A right-drag placing the transform tools' gizmo (the tester,
+    /// 2026-11-30; `place_gizmo`).
+    PlaceGizmo,
     /// A Slice tool drag (slice_view.rs).
     Slice(crate::slice_view::SliceDrag),
     /// A sculpt stroke (its state is `Operandi::sculpt.stroke`).

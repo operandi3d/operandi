@@ -30,6 +30,10 @@ impl Operandi {
             self.update_off_handle(base, start, p, tool, r);
             return;
         }
+        if axis == VIEW_RING_HANDLE {
+            self.update_view_ring(base, start, p, tool, r);
+            return;
+        }
         if is_plane_handle(axis) {
             self.update_plane_handle(axis, base, start, p, tool, r);
             return;
@@ -320,9 +324,11 @@ impl Operandi {
     /// when one is active, else as an ordinary live preview.
     /// C-AUTO's and C-SCREEN's press with transform tool `tool` on
     /// (Automatic, None and Screen; AC-RULES v6, GitHub #39): every press
-    /// off the handle puts the tool's center where the press lands on the
-    /// work plane. The two coordinates in the plane come from that hit;
-    /// the third keeps the current center's value. With `snapped` it then
+    /// off the handle puts the tool's center right under the press, on the
+    /// work plane's direction through the current center (the tester,
+    /// 2026-11-30; it took the work plane's own hit, then the center's
+    /// height, which in perspective put it beside the cursor; logged under
+    /// AC-RULES in docs/SPECIFICATION_QUESTIONS.md). With `snapped` it then
     /// snaps to whatever is under the pointer when Snapping is on; Screen's
     /// never does (AC-12), and takes this view's axes with it (A-SCREEN).
     /// What was done before the press is kept as its own step, and the
@@ -335,31 +341,8 @@ impl Operandi {
         r: Rect,
         snapped: bool,
     ) -> input::GestureKind {
-        let center = self.transform_handle_center();
-        let (origin, direction) = self.camera.ray(pos, r);
-        // The work plane this view draws on: XZ, YZ or XY through the
-        // work plane's centre. `normal` is the axis square to it.
-        let normal = [1, 0, 2][self.actual_plane().min(2) as usize];
-        let height = self.workplane_center()[normal];
-        let hit = (direction[normal].abs() > 1e-9)
-            .then(|| (height - origin[normal]) / direction[normal])
-            .filter(|t| t.is_finite() && *t > 0.)
-            .map(|t| origin + direction * t);
-        let mut point = match hit {
-            Some(mut hit) => {
-                hit[normal] = center[normal];
-                hit
-            }
-            // The press never meets the work plane (it is seen edge-on, or
-            // lies behind the view): the press at the center's own depth.
-            None => {
-                let (_, _, _, forward) = self.camera.basis();
-                let along = direction.dot(forward);
-                if along.abs() < 1e-9 {
-                    return input::GestureKind::Blocked;
-                }
-                origin + direction * ((center - origin).dot(forward) / along)
-            }
+        let Some(point) = self.press_on_work_plane(pos, r) else {
+            return input::GestureKind::Blocked;
         };
         // The step so far is kept before the centre moves, so the snap
         // below sees the mesh as it now is.
@@ -367,10 +350,10 @@ impl Operandi {
             self.run(Command::Drop);
             self.activate(tool);
         }
-        // SN-12: the new center snaps (Rotate's and Scale's centre too).
-        if snapped && let Some(target) = self.snap_placed_center(point, pos, r) {
-            point = target;
-        }
+        // SN-12: the new center snaps (Rotate's and Scale's centre too),
+        // when the button is let go without a drag (`release_snap`): during
+        // the press it stays under the mouse cursor (the tester,
+        // 2026-11-30).
         let placed = if snapped {
             self.run_ok(Command::SetActionCenter(point))
         } else {
@@ -380,6 +363,91 @@ impl Operandi {
             return input::GestureKind::Blocked;
         }
         self.free_transform_drag(tool)
+    }
+    /// Right-click or right-drag with Move, Rotate, Scale or Transform (the
+    /// tester, 2026-11-30): the gizmo goes where the mouse cursor is on the
+    /// work plane, snapped to what's under it when Snapping is on (a
+    /// point, an edge...). What was done before is kept as its own step,
+    /// as for a left press that places the centre; the selection doesn't
+    /// move. False if it can't go there.
+    pub(super) fn place_gizmo(&mut self, tool: Tool, pos: Pos2, r: Rect, snap: bool) -> bool {
+        let Some(mut point) = self.press_on_work_plane(pos, r) else {
+            return false;
+        };
+        if self.editor.session.live.as_ref().is_some_and(|l| l.applied) {
+            self.run(Command::Drop);
+            self.activate(tool);
+        }
+        // The marker shows the target all along; the gizmo goes to it only
+        // when the button is let go (the tester, 2026-11-30).
+        let target = self.snap_placed_center(point, pos, r);
+        if snap && let Some(target) = target {
+            point = target;
+        }
+        self.run_ok(Command::SetActionCenter(point))
+    }
+    /// A handle drag let go at `pos`, `moved` true if it went anywhere:
+    /// the snap it showed is applied now (the tester, 2026-11-30). A press
+    /// that placed the centre and didn't move snaps the centre instead,
+    /// moving nothing.
+    pub(super) fn release_snap(&mut self, axis: usize, pos: Pos2, moved: bool, r: Rect) {
+        let pending = self.snap_on_release.take();
+        if moved {
+            if let Some((tool, params)) = pending {
+                self.publish_handle_params(tool, params);
+            }
+            return;
+        }
+        let placed = matches!(axis, FREE_HANDLE | SCALE_UNIFORM_HANDLE)
+            && matches!(
+                self.editor.action_context.press(),
+                operandi_core::CenterPress::Place { snapped: true }
+            );
+        let tool = self.editor.session.live.as_ref().map(|l| l.tool);
+        if placed && let Some(tool) = tool {
+            let center = self.transform_handle_center();
+            if let Some(target) = self.snap_placed_center(center, pos, r) {
+                // A press that didn't move may still have made an empty
+                // step; it's kept, as when a press places the centre.
+                if self.editor.session.live.as_ref().is_some_and(|l| l.applied) {
+                    self.run(Command::Drop);
+                    self.activate(tool);
+                }
+                self.run_ok(Command::SetActionCenter(target));
+            }
+        }
+    }
+    /// Where a press at `pos` lands: on the plane through the current
+    /// centre facing the same way as the work plane this view draws on, so
+    /// right under the mouse cursor; at the centre's own depth when that
+    /// plane is seen edge-on or behind the view.
+    fn press_on_work_plane(&self, pos: Pos2, r: Rect) -> Option<DVec3> {
+        let center = self.transform_handle_center();
+        let (origin, direction) = self.camera.ray(pos, r);
+        // The work plane's direction this view draws on: XZ, YZ or XY.
+        // `normal` is the axis square to it.
+        let normal = [1, 0, 2][self.actual_plane().min(2) as usize];
+        let height = center[normal];
+        let hit = (direction[normal].abs() > 1e-9)
+            .then(|| (height - origin[normal]) / direction[normal])
+            .filter(|t| t.is_finite() && *t > 0.)
+            .map(|t| origin + direction * t);
+        match hit {
+            Some(mut hit) => {
+                hit[normal] = center[normal];
+                Some(hit)
+            }
+            // The press never meets the work plane (it is seen edge-on, or
+            // lies behind the view): the press at the center's own depth.
+            None => {
+                let (_, _, _, forward) = self.camera.basis();
+                let along = direction.dot(forward);
+                if along.abs() < 1e-9 {
+                    return None;
+                }
+                Some(origin + direction * ((center - origin).dot(forward) / along))
+            }
+        }
     }
     /// C-ELEM's press with transform tool `tool` on: the polygon, edge or
     /// point under the pointer becomes the Element pick (any shown mesh,
@@ -520,6 +588,15 @@ impl Operandi {
         }
         let (_, right, up, _) = self.camera.basis();
         let d = p - start;
+        // Where the handle was when the drag began. Each step is measured
+        // from there (the tester, 2026-11-30: measured from where the last
+        // step put it, a snap onto a point further back moved the plane of
+        // the drag back with it, so the mesh outran the mouse cursor and
+        // kept jumping away).
+        let start_center = self
+            .transform_handle_frame()
+            .map_or(frame.center, |f| f.center)
+            + frame.basis * base.delta;
         let mut params = base;
         match tool {
             Tool::Move | Tool::Transform if self.handle_constrain => {
@@ -536,7 +613,7 @@ impl Operandi {
                 // pointer; screen-scaled when the axis is end-on.
                 let along = self
                     .camera
-                    .axis_drag(self.transform_handle_center(), axis, start, p, r)
+                    .axis_drag(start_center, axis, start, p, r)
                     .unwrap_or(pixels as f64 * scale);
                 let world = axis.normalize_or_zero() * along;
                 params.delta += frame.basis.transpose() * world;
@@ -547,7 +624,7 @@ impl Operandi {
                 let scale = self.camera.distance / (r.height() as f64 * 0.9);
                 let world = self
                     .camera
-                    .view_plane_drag(self.transform_handle_center(), start, p, r)
+                    .view_plane_drag(start_center, start, p, r)
                     .unwrap_or_else(|| (right * d.x as f64 - up * d.y as f64) * scale);
                 params.delta += frame.basis.transpose() * world;
             }
@@ -581,6 +658,64 @@ impl Operandi {
             _ => return,
         }
         let params = self.snap_move(tool, params, None, r);
+        self.publish_handle_params(tool, params);
+    }
+    /// Rotate's white circle (the tester, 2026-11-30): the selection turns
+    /// about the view direction by the angle the pointer travels around the
+    /// gizmo's centre, after the turn it already has; Ctrl turns in whole
+    /// steps of Rotation Snap Angle (HM-20/21). The result is written back
+    /// as the tool's three angles, so typed values and undo work as usual.
+    pub(super) fn update_view_ring(
+        &mut self,
+        base: Parameters,
+        start: Pos2,
+        p: Pos2,
+        tool: Tool,
+        r: Rect,
+    ) {
+        if tool != Tool::Rotate {
+            return;
+        }
+        let Some(mut frame) = self
+            .editor
+            .session
+            .live
+            .as_ref()
+            .and_then(|l| l.action_frame)
+        else {
+            return;
+        };
+        if let Some(handle) = self.editor.handle_frame() {
+            frame.basis = handle.basis;
+        }
+        let Some((centre, _)) = self.camera.project(self.transform_handle_center(), r) else {
+            return;
+        };
+        let (a, b) = (start - centre, p - centre);
+        if a.length() < 1. || b.length() < 1. {
+            return;
+        }
+        // Clockwise on screen (y runs down) is a turn about the view
+        // direction, into the screen.
+        let mut degrees = (a.x * b.y - a.y * b.x).atan2(a.dot(b)) as f64;
+        degrees = degrees.to_degrees();
+        if self.handle_constrain {
+            degrees = self.handle_preferences.round_to_snap_angle(degrees);
+        }
+        let (.., forward) = self.camera.basis();
+        let Some(axis) = (frame.basis.transpose() * forward).try_normalize() else {
+            return;
+        };
+        let start_turn = glam::DQuat::from_euler(
+            glam::EulerRot::XYZ,
+            base.delta.x.to_radians(),
+            base.delta.y.to_radians(),
+            base.delta.z.to_radians(),
+        );
+        let turn = glam::DQuat::from_axis_angle(axis, degrees.to_radians()) * start_turn;
+        let (x, y, z) = turn.to_euler(glam::EulerRot::XYZ);
+        let mut params = base;
+        params.delta = DVec3::new(x.to_degrees(), y.to_degrees(), z.to_degrees());
         self.publish_handle_params(tool, params);
     }
     /// A drag away from the handles (Jason, 2026-11-04): up/down acts like

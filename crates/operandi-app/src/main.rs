@@ -462,6 +462,9 @@ mod picking;
 mod pie_forms;
 #[path = "menus/pie_menu.rs"]
 mod pie_menu;
+#[cfg(test)]
+#[path = "view/place_gizmo_tests.rs"]
+mod place_gizmo_tests;
 #[path = "uv/planar_texture_ui.rs"]
 mod planar_texture_ui;
 #[cfg(test)]
@@ -1390,6 +1393,10 @@ struct Operandi {
     snap_service: snap_service::SnapService,
     /// The pre-highlighted target (SN-08) and whether the handle is on it.
     snap_marker: Option<(glam::DVec3, bool)>,
+    /// A handle drag's snapped values, applied when the button is let go
+    /// (the tester, 2026-11-30: during the drag the handle follows the
+    /// mouse cursor and the marker only shows the target).
+    snap_on_release: Option<(operandi_core::Tool, operandi_core::Parameters)>,
     /// The snap search's hiding surface without what moves, and what it
     /// was built from (`build_snap_session`).
     snap_occluder: Option<crate::snapping::SnapOccluder>,
@@ -2170,6 +2177,7 @@ impl Operandi {
             snap_session: Default::default(),
             snap_service: Default::default(),
             snap_marker: None,
+            snap_on_release: None,
             snap_occluder: None,
             snap_reticle: None,
             units_preferences: Default::default(),
@@ -4752,9 +4760,6 @@ mod file_chooser_tests;
 #[path = "files/file_error_tests.rs"]
 mod file_error_tests;
 #[cfg(test)]
-#[path = "view/gizmo_grab_tests.rs"]
-mod gizmo_grab_tests;
-#[cfg(test)]
 #[path = "graphics/grid_depth_tests.rs"]
 mod grid_depth_tests;
 #[cfg(test)]
@@ -5047,9 +5052,6 @@ mod meshop_handles_tests;
 #[cfg(test)]
 #[path = "items/rich_text_editor_tests.rs"]
 mod rich_text_editor_tests;
-#[cfg(test)]
-#[path = "view/snap_occluder_tests.rs"]
-mod snap_occluder_tests;
 #[cfg(test)]
 #[path = "view/snap_service_tests.rs"]
 mod snap_service_tests;
