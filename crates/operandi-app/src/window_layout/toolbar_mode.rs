@@ -126,6 +126,11 @@ pub(crate) const STRIP_HIDE_SECONDS: f64 = 0.35;
 pub(crate) const TOUCH_SHOW_SECONDS: f64 = 4.;
 /// How far either side of the bar's edge a tap shows the strip (TMB-07).
 const EDGE_TAP_REACH: f32 = 10.;
+/// How far the strip's tabs sit from the bar: room for the column's resize
+/// line, which stays live under the strip's inner edge. The gap is painted
+/// in the strip's colours (paint only, no input), so the strip looks
+/// attached to the bar (Jason, 2026-11-30).
+const STRIP_GAP: f32 = operandi_layout::GAP + 5.;
 
 /// The tool bar's hover strip, frame to frame.
 pub(crate) struct ToolbarState {
@@ -998,11 +1003,7 @@ impl Operandi {
     ) {
         let ctx = ui.ctx().clone();
         let now = ctx.input(|i| i.time);
-        // Flush against the bar, so the strip reads as part of the tool
-        // panel (Jason, 2026-11-30). The old gap made room for the column's
-        // resize line, which TMB-13 moved to the strip's outer edge, and
-        // the tools' scroll bar, gone since 2026-11-28.
-        let left = column.right();
+        let left = column.right() + STRIP_GAP;
         // Below the views' header row, so the view's own grip and menus
         // at its top-left corner stay in reach while the strip shows.
         let top = (column.top() + crate::viewport_buttons::HEADER_CLEARANCE).min(column.bottom());
@@ -1030,7 +1031,7 @@ impl Operandi {
         let was_shown = self.toolbar.strip_rect.is_some();
         let pointer = ctx.input(|i| i.pointer.hover_pos());
         let inside = pointer.is_some_and(|p| {
-            column.contains(p) || (was_shown && strip.contains(p))
+            column.contains(p) || (was_shown && strip.expand2(vec2(STRIP_GAP, 0.)).contains(p))
         });
         if inside {
             self.toolbar.last_inside = now;
@@ -1119,10 +1120,28 @@ impl Operandi {
                     ))
                     .copied()
                     .unwrap_or(Rect::from_min_max(strip.min, strip.min));
-                let x = strip.left() + 0.5;
+                // The gap to the bar wears the strip's colours, so the strip
+                // reads as attached (Jason, 2026-11-30). Paint only: presses
+                // there still reach the bar's resize line and the view.
+                let gap = Rect::from_min_max(pos2(column.right(), full.top()), full.left_bottom());
+                let painter = ui
+                    .ctx()
+                    .layer_painter(ui.layer_id())
+                    .with_clip_rect(gap.union(full));
+                painter.rect_filled(gap, 0., chrome::header());
+                // The active tab carries on across the gap into the tools.
+                let opening = Rect::from_x_y_ranges(gap.x_range(), open.y_range()).intersect(gap);
+                if opening.is_positive() {
+                    let stroke = Stroke::new(1.0f32, chrome::border());
+                    painter.rect_filled(opening, 0., chrome::background());
+                    for y in [opening.top() + 0.5, opening.bottom() - 0.5] {
+                        painter.line_segment([pos2(gap.left(), y), pos2(gap.right(), y)], stroke);
+                    }
+                }
+                let x = gap.left() + 0.5;
                 for (from, to) in [(full.top(), open.top()), (open.bottom(), full.bottom())] {
                     if to > from {
-                        ui.painter().line_segment(
+                        painter.line_segment(
                             [pos2(x, from), pos2(x, to)],
                             Stroke::new(1.0f32, chrome::border()),
                         );

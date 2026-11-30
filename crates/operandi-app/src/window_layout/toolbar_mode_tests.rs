@@ -708,3 +708,33 @@ fn icons_needed() {
     }
     assert!(total > 0);
 }
+
+#[test]
+fn the_strip_looks_attached_to_the_bar_but_its_gap_takes_no_presses() {
+    // Jason, 2026-11-30: the gap between the bar and the strip is painted
+    // in the strip's colour; the bar's resize line under it stays live
+    // (layout_tests cover the drag).
+    let (mut a, ctx) = model();
+    let tools = leaf(&a, Pane::Toolbox);
+    hover(&mut a, &ctx, tools.center());
+    let out = draw(
+        &mut a,
+        &ctx,
+        SIZE,
+        vec![Event::PointerMoved(tools.center())],
+    );
+    let strip = a.toolbar.strip_rect.expect("shown over the bar");
+    assert!(strip.left() > tools.right(), "the tabs keep their place");
+    let fill = theme::chrome::header();
+    let bridged = out.shapes.iter().any(|s| match &s.shape {
+        egui::Shape::Rect(r) => {
+            r.fill == fill
+                && (r.rect.left() - tools.right()).abs() < 0.5
+                && (r.rect.right() - strip.left()).abs() < 0.5
+                && r.rect.top() <= strip.top()
+                && r.rect.bottom() >= strip.bottom()
+        }
+        _ => false,
+    });
+    assert!(bridged, "the gap is painted in the strip's colour");
+}
