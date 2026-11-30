@@ -145,7 +145,8 @@ fn fixed_centres_stay_put_under_a_press_in_item_mode() {
         let turned = [rig.rotation(rig.first), rig.rotation(rig.second)];
         rig.press(DVec3::new(-3., 12., 0.), Vec2::ZERO);
         assert_eq!(rig.held(), frame, "{center:?}: a press beside the items");
-        rig.press(DVec3::new(4., 3., 0.), Vec2::ZERO);
+        // On the first item, outside Rotate's white circle.
+        rig.press(DVec3::new(6.5, 5.5, 0.), Vec2::ZERO);
         assert_eq!(rig.held(), frame, "{center:?}: a press on an item");
         rig.press(DVec3::new(-3., 12., 0.), vec2(40., 0.));
         assert_eq!(rig.a.editor.action_context, ActionContext { center, axis });

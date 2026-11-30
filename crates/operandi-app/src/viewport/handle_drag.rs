@@ -339,31 +339,8 @@ impl Operandi {
         r: Rect,
         snapped: bool,
     ) -> input::GestureKind {
-        let center = self.transform_handle_center();
-        let (origin, direction) = self.camera.ray(pos, r);
-        // The work plane this view draws on: XZ, YZ or XY through the
-        // work plane's centre. `normal` is the axis square to it.
-        let normal = [1, 0, 2][self.actual_plane().min(2) as usize];
-        let height = self.workplane_center()[normal];
-        let hit = (direction[normal].abs() > 1e-9)
-            .then(|| (height - origin[normal]) / direction[normal])
-            .filter(|t| t.is_finite() && *t > 0.)
-            .map(|t| origin + direction * t);
-        let mut point = match hit {
-            Some(mut hit) => {
-                hit[normal] = center[normal];
-                hit
-            }
-            // The press never meets the work plane (it is seen edge-on, or
-            // lies behind the view): the press at the center's own depth.
-            None => {
-                let (_, _, _, forward) = self.camera.basis();
-                let along = direction.dot(forward);
-                if along.abs() < 1e-9 {
-                    return input::GestureKind::Blocked;
-                }
-                origin + direction * ((center - origin).dot(forward) / along)
-            }
+        let Some(mut point) = self.press_on_work_plane(pos, r) else {
+            return input::GestureKind::Blocked;
         };
         // The step so far is kept before the centre moves, so the snap
         // below sees the mesh as it now is.
@@ -384,6 +361,56 @@ impl Operandi {
             return input::GestureKind::Blocked;
         }
         self.free_transform_drag(tool)
+    }
+    /// Right-click or right-drag with Move, Rotate, Scale or Transform (the
+    /// tester, 2026-11-30): the gizmo goes where the mouse cursor is on the
+    /// work plane, snapped to what's under it when Snapping is on (a
+    /// point, an edge...). What was done before is kept as its own step,
+    /// as for a left press that places the centre; the selection doesn't
+    /// move. False if it can't go there.
+    pub(super) fn place_gizmo(&mut self, tool: Tool, pos: Pos2, r: Rect) -> bool {
+        let Some(mut point) = self.press_on_work_plane(pos, r) else {
+            return false;
+        };
+        if self.editor.session.live.as_ref().is_some_and(|l| l.applied) {
+            self.run(Command::Drop);
+            self.activate(tool);
+        }
+        if let Some(target) = self.snap_placed_center(point, pos, r) {
+            point = target;
+        }
+        self.run_ok(Command::SetActionCenter(point))
+    }
+    /// Where a press at `pos` lands on the work plane this view draws on,
+    /// keeping the current centre's height across it; at the centre's own
+    /// depth when the plane is seen edge-on or behind the view.
+    fn press_on_work_plane(&self, pos: Pos2, r: Rect) -> Option<DVec3> {
+        let center = self.transform_handle_center();
+        let (origin, direction) = self.camera.ray(pos, r);
+        // The work plane this view draws on: XZ, YZ or XY through the
+        // work plane's centre. `normal` is the axis square to it.
+        let normal = [1, 0, 2][self.actual_plane().min(2) as usize];
+        let height = self.workplane_center()[normal];
+        let hit = (direction[normal].abs() > 1e-9)
+            .then(|| (height - origin[normal]) / direction[normal])
+            .filter(|t| t.is_finite() && *t > 0.)
+            .map(|t| origin + direction * t);
+        match hit {
+            Some(mut hit) => {
+                hit[normal] = center[normal];
+                Some(hit)
+            }
+            // The press never meets the work plane (it is seen edge-on, or
+            // lies behind the view): the press at the center's own depth.
+            None => {
+                let (_, _, _, forward) = self.camera.basis();
+                let along = direction.dot(forward);
+                if along.abs() < 1e-9 {
+                    return None;
+                }
+                Some(origin + direction * ((center - origin).dot(forward) / along))
+            }
+        }
     }
     /// C-ELEM's press with transform tool `tool` on: the polygon, edge or
     /// point under the pointer becomes the Element pick (any shown mesh,

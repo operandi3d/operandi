@@ -38,7 +38,10 @@ numbers match the list below.
    **Open**. **Rotate** shows a ring for each axis inside a white circle;
    drag the white circle around the handle's centre to turn the selection
    about the direction you are looking (hold **Ctrl** for whole steps of
-   the snap angle).
+   the snap angle). With any of the four on, right-click in the 3D view to
+   put the gizmo there, or right-drag to carry it; with **Snapping** on it
+   snaps to the point, edge or other target under the pointer. The
+   selection doesn't move.
    Every tool set shares this one row; the **Setup** and **Animation** sets
    add **World** and **Local** (where the tools pivot) just below it.
 6. **View dot**: drag it to move this view or tear it off into its own

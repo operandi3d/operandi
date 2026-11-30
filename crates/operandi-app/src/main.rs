@@ -460,6 +460,9 @@ mod picking;
 mod pie_forms;
 #[path = "menus/pie_menu.rs"]
 mod pie_menu;
+#[cfg(test)]
+#[path = "view/place_gizmo_tests.rs"]
+mod place_gizmo_tests;
 #[path = "uv/planar_texture_ui.rs"]
 mod planar_texture_ui;
 #[cfg(test)]

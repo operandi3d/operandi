@@ -604,6 +604,29 @@ impl Operandi {
                         });
                         continue;
                     }
+                    // Move, Rotate, Scale and Transform: a right-click puts
+                    // the gizmo there, a right-drag carries it (the tester,
+                    // 2026-11-30).
+                    if button == PointerButton::Secondary
+                        && input::navigation(modifiers).is_none()
+                        && let Some(tool) = self.editor.session.live.as_ref().map(|l| l.tool)
+                        && matches!(
+                            tool,
+                            Tool::Move | Tool::Rotate | Tool::Scale | Tool::Transform
+                        )
+                    {
+                        if self.place_gizmo(tool, pos, r) {
+                            self.navigation = Some(input::Navigation {
+                                kind: input::GestureKind::PlaceGizmo,
+                                start: pos,
+                                last: pos,
+                                modifiers,
+                                button,
+                            });
+                        }
+                        ui.ctx().request_repaint();
+                        continue;
+                    }
                     if self.editor.session.live.is_some()
                         || self.editor.session.pen_draft.is_some()
                         || input::navigation(modifiers).is_some()
@@ -1540,6 +1563,12 @@ impl Operandi {
                         }
                         if matches!(g.kind, input::GestureKind::WeldDrag) {
                             self.weld_move(pos, r);
+                        }
+                        if matches!(g.kind, input::GestureKind::PlaceGizmo)
+                            && let Some(tool) = self.editor.session.live.as_ref().map(|l| l.tool)
+                        {
+                            self.place_gizmo(tool, pos, r);
+                            ui.ctx().request_repaint();
                         }
                         if let input::GestureKind::Haul(drag) = &mut g.kind {
                             self.haul_move(drag, pos);
