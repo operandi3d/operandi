@@ -188,3 +188,57 @@ fn a_left_press_drag_stays_under_the_cursor_in_perspective() {
     }
     draw(&mut a, &ctx, SIZE, vec![left(to, false)]);
 }
+
+/// The tester (2026-11-30): with Snapping on, the dragged mesh kept
+/// jumping to targets and away from the mouse cursor. While the button is
+/// held it follows the cursor and the marker shows the target; when it's
+/// let go, it lands on that target.
+#[test]
+fn a_snapping_drag_follows_the_cursor_and_snaps_on_release() {
+    let ctx = Context::default();
+    let mut a = app_at(&ctx, Tool::Move, DVec3::new(0.8, 1.5, -0.6));
+    a.camera.view = View::Perspective;
+    a.camera.yaw = 0.7;
+    a.camera.pitch = 0.5;
+    draw(&mut a, &ctx, SIZE, vec![]);
+    a.snapping = SnappingPreferences {
+        enabled: true,
+        global: Targets::default(),
+        component: Targets {
+            grid: true,
+            ..Targets::NONE
+        },
+        ..Default::default()
+    };
+    let r = a.viewport_rect;
+    let at = r.center() + vec2(220., 120.);
+    let left = |pos: Pos2, pressed: bool| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    draw(&mut a, &ctx, SIZE, vec![Event::PointerMoved(at)]);
+    draw(&mut a, &ctx, SIZE, vec![left(at, true)]);
+    let to = at + vec2(-183., -57.);
+    let mut target = None;
+    for step in 1..=8 {
+        let p = at + (to - at) * (step as f32 / 8.);
+        draw(&mut a, &ctx, SIZE, vec![Event::PointerMoved(p)]);
+        assert!(
+            gizmo_on_screen(&a).distance(p) < 1.,
+            "step {step}: it follows the cursor"
+        );
+        target = a.snap_marker.filter(|m| m.1).map(|m| m.0);
+    }
+    let target = target.expect("a snap target shown at the end of the drag");
+    draw(&mut a, &ctx, SIZE, vec![left(to, false)]);
+    draw(&mut a, &ctx, SIZE, vec![]);
+    // The gizmo, which the drag carried, is on the target, and the mesh
+    // moved with it.
+    let gizmo = a.transform_handle_center();
+    assert!(
+        gizmo.distance(target) < 1e-6,
+        "on the target: {gizmo} vs {target}"
+    );
+}

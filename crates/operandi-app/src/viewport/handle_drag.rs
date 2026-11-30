@@ -341,7 +341,7 @@ impl Operandi {
         r: Rect,
         snapped: bool,
     ) -> input::GestureKind {
-        let Some(mut point) = self.press_on_work_plane(pos, r) else {
+        let Some(point) = self.press_on_work_plane(pos, r) else {
             return input::GestureKind::Blocked;
         };
         // The step so far is kept before the centre moves, so the snap
@@ -350,10 +350,10 @@ impl Operandi {
             self.run(Command::Drop);
             self.activate(tool);
         }
-        // SN-12: the new center snaps (Rotate's and Scale's centre too).
-        if snapped && let Some(target) = self.snap_placed_center(point, pos, r) {
-            point = target;
-        }
+        // SN-12: the new center snaps (Rotate's and Scale's centre too),
+        // when the button is let go without a drag (`release_snap`): during
+        // the press it stays under the mouse cursor (the tester,
+        // 2026-11-30).
         let placed = if snapped {
             self.run_ok(Command::SetActionCenter(point))
         } else {
@@ -370,7 +370,7 @@ impl Operandi {
     /// point, an edge...). What was done before is kept as its own step,
     /// as for a left press that places the centre; the selection doesn't
     /// move. False if it can't go there.
-    pub(super) fn place_gizmo(&mut self, tool: Tool, pos: Pos2, r: Rect) -> bool {
+    pub(super) fn place_gizmo(&mut self, tool: Tool, pos: Pos2, r: Rect, snap: bool) -> bool {
         let Some(mut point) = self.press_on_work_plane(pos, r) else {
             return false;
         };
@@ -378,10 +378,44 @@ impl Operandi {
             self.run(Command::Drop);
             self.activate(tool);
         }
-        if let Some(target) = self.snap_placed_center(point, pos, r) {
+        // The marker shows the target all along; the gizmo goes to it only
+        // when the button is let go (the tester, 2026-11-30).
+        let target = self.snap_placed_center(point, pos, r);
+        if snap && let Some(target) = target {
             point = target;
         }
         self.run_ok(Command::SetActionCenter(point))
+    }
+    /// A handle drag let go at `pos`, `moved` true if it went anywhere:
+    /// the snap it showed is applied now (the tester, 2026-11-30). A press
+    /// that placed the centre and didn't move snaps the centre instead,
+    /// moving nothing.
+    pub(super) fn release_snap(&mut self, axis: usize, pos: Pos2, moved: bool, r: Rect) {
+        let pending = self.snap_on_release.take();
+        if moved {
+            if let Some((tool, params)) = pending {
+                self.publish_handle_params(tool, params);
+            }
+            return;
+        }
+        let placed = matches!(axis, FREE_HANDLE | SCALE_UNIFORM_HANDLE)
+            && matches!(
+                self.editor.action_context.press(),
+                operandi_core::CenterPress::Place { snapped: true }
+            );
+        let tool = self.editor.session.live.as_ref().map(|l| l.tool);
+        if placed && let Some(tool) = tool {
+            let center = self.transform_handle_center();
+            if let Some(target) = self.snap_placed_center(center, pos, r) {
+                // A press that didn't move may still have made an empty
+                // step; it's kept, as when a press places the centre.
+                if self.editor.session.live.as_ref().is_some_and(|l| l.applied) {
+                    self.run(Command::Drop);
+                    self.activate(tool);
+                }
+                self.run_ok(Command::SetActionCenter(target));
+            }
+        }
     }
     /// Where a press at `pos` lands: on the plane through the current
     /// centre facing the same way as the work plane this view draws on, so
@@ -554,6 +588,15 @@ impl Operandi {
         }
         let (_, right, up, _) = self.camera.basis();
         let d = p - start;
+        // Where the handle was when the drag began. Each step is measured
+        // from there (the tester, 2026-11-30: measured from where the last
+        // step put it, a snap onto a point further back moved the plane of
+        // the drag back with it, so the mesh outran the mouse cursor and
+        // kept jumping away).
+        let start_center = self
+            .transform_handle_frame()
+            .map_or(frame.center, |f| f.center)
+            + frame.basis * base.delta;
         let mut params = base;
         match tool {
             Tool::Move | Tool::Transform if self.handle_constrain => {
@@ -570,7 +613,7 @@ impl Operandi {
                 // pointer; screen-scaled when the axis is end-on.
                 let along = self
                     .camera
-                    .axis_drag(self.transform_handle_center(), axis, start, p, r)
+                    .axis_drag(start_center, axis, start, p, r)
                     .unwrap_or(pixels as f64 * scale);
                 let world = axis.normalize_or_zero() * along;
                 params.delta += frame.basis.transpose() * world;
@@ -581,7 +624,7 @@ impl Operandi {
                 let scale = self.camera.distance / (r.height() as f64 * 0.9);
                 let world = self
                     .camera
-                    .view_plane_drag(self.transform_handle_center(), start, p, r)
+                    .view_plane_drag(start_center, start, p, r)
                     .unwrap_or_else(|| (right * d.x as f64 - up * d.y as f64) * scale);
                 params.delta += frame.basis.transpose() * world;
             }

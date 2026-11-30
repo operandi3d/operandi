@@ -143,9 +143,11 @@ What you did before the press is kept.
 
 ### None and Automatic
 
-The press lands on the view's work plane, the plane its grid is drawn on: usually the ground in a **Perspective** view, and the facing plane in **Front**, **Top** and **Right**. The center takes its two coordinates in that plane from where you pressed, and keeps its own height above the plane. So over the ground the handle slides under your pointer without rising or sinking.
+The press lands right under the pointer, on a plane facing the same way as the view's work plane (the plane its grid is drawn on: usually the ground in a **Perspective** view, and the facing plane in **Front**, **Top** and **Right**) at the center's own height. So the handle stays under your pointer without rising or sinking.
 
 With **Snapping** on, the center snaps to what is under the pointer: a point, an edge, a polygon or the grid, whichever your snapping settings allow. It can snap to the selection itself, so you can put a pivot on a corner of the piece you are about to turn.
+
+While you hold the mouse button, whatever you drag (the selection, or the handle you right-drag) stays under the pointer, and a marker shows the target it would snap to. It moves onto that target when you let go.
 
 ### Screen
 

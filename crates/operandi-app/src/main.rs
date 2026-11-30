@@ -1382,6 +1382,10 @@ struct Operandi {
     snap_service: snap_service::SnapService,
     /// The pre-highlighted target (SN-08) and whether the handle is on it.
     snap_marker: Option<(glam::DVec3, bool)>,
+    /// A handle drag's snapped values, applied when the button is let go
+    /// (the tester, 2026-11-30: during the drag the handle follows the
+    /// mouse cursor and the marker only shows the target).
+    snap_on_release: Option<(operandi_core::Tool, operandi_core::Parameters)>,
     /// SN2-43b: where the dragged point would be without snapping, the
     /// reticle that hunts for targets.
     snap_reticle: Option<glam::DVec3>,
@@ -2154,6 +2158,7 @@ impl Operandi {
             snap_session: Default::default(),
             snap_service: Default::default(),
             snap_marker: None,
+            snap_on_release: None,
             snap_reticle: None,
             units_preferences: Default::default(),
             defaults_preferences: Default::default(),

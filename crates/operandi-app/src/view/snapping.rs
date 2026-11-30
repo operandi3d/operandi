@@ -1027,7 +1027,7 @@ impl super::Operandi {
     pub(super) fn snap_move(
         &mut self,
         tool: operandi_core::Tool,
-        mut params: operandi_core::Parameters,
+        params: operandi_core::Parameters,
         line: Option<AxisDrag>,
         r: egui::Rect,
     ) -> operandi_core::Parameters {
@@ -1060,13 +1060,19 @@ impl super::Operandi {
             }
             None => handle,
         };
+        // The tester (2026-11-30): while the button is held the handle
+        // follows the mouse cursor and the marker shows the target; the
+        // snap is applied when it's let go (`snap_on_release`).
+        self.snap_on_release = None;
         if let Some(point) = self.snap_point(hunt, None, r) {
             let local = frame.basis.inverse() * (point - handle);
             if local.is_finite() {
+                let mut snapped = params.clone();
                 match line {
-                    Some(drag) => params.delta[drag.axis] += local[drag.axis],
-                    None => params.delta += local,
+                    Some(drag) => snapped.delta[drag.axis] += local[drag.axis],
+                    None => snapped.delta += local,
                 }
+                self.snap_on_release = Some((tool, snapped));
             }
         }
         params

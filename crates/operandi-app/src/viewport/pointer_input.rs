@@ -615,7 +615,7 @@ impl Operandi {
                             Tool::Move | Tool::Rotate | Tool::Scale | Tool::Transform
                         )
                     {
-                        if self.place_gizmo(tool, pos, r) {
+                        if self.place_gizmo(tool, pos, r, false) {
                             self.navigation = Some(input::Navigation {
                                 kind: input::GestureKind::PlaceGizmo,
                                 start: pos,
@@ -1567,7 +1567,7 @@ impl Operandi {
                         if matches!(g.kind, input::GestureKind::PlaceGizmo)
                             && let Some(tool) = self.editor.session.live.as_ref().map(|l| l.tool)
                         {
-                            self.place_gizmo(tool, pos, r);
+                            self.place_gizmo(tool, pos, r, false);
                             ui.ctx().request_repaint();
                         }
                         if let input::GestureKind::Haul(drag) = &mut g.kind {
@@ -1667,6 +1667,9 @@ impl Operandi {
                         // The right-click gizmo: its snap crosshair and ring go
                         // when it's let go.
                         if matches!(g.kind, input::GestureKind::PlaceGizmo) {
+                            if let Some(tool) = self.editor.session.live.as_ref().map(|l| l.tool) {
+                                self.place_gizmo(tool, pos, r, true);
+                            }
                             self.snap_marker = None;
                             self.snap_reticle = None;
                             ui.ctx().request_repaint();
@@ -1759,6 +1762,12 @@ impl Operandi {
                             {
                                 self.drop_items_from_view(pos);
                             }
+                        }
+                        // The snap the drag showed lands now.
+                        if let input::GestureKind::Handle(axis, _, _) = g.kind {
+                            self.release_snap(axis, pos, pos.distance(g.start) >= 3., r);
+                        } else {
+                            self.snap_on_release = None;
                         }
                         // Each transform drag is its own undo step; the tool
                         // stays active (Jason, 2026-11-03).

@@ -433,7 +433,11 @@ fn mc08_a_snapped_point_ends_on_the_background() {
         delta: DVec3::new(0.98, 0.49, 0.),
         ..a.editor.session.live.as_ref().unwrap().params.clone()
     };
-    let snapped = a.snap_move(Tool::Move, params, None, r);
+    // During the drag the handle follows the cursor; the snap is held for
+    // the release (the tester, 2026-11-30).
+    let follows = a.snap_move(Tool::Move, params.clone(), None, r);
+    assert_eq!(follows.delta, params.delta);
+    let (_, snapped) = a.snap_on_release.clone().expect("a snap for the release");
     assert!(
         (snapped.delta - DVec3::new(1., 0.5, 0.)).length() < 1e-9,
         "{:?}",
