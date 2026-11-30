@@ -30,6 +30,10 @@ impl Operandi {
             self.update_off_handle(base, start, p, tool, r);
             return;
         }
+        if axis == VIEW_RING_HANDLE {
+            self.update_view_ring(base, start, p, tool, r);
+            return;
+        }
         if is_plane_handle(axis) {
             self.update_plane_handle(axis, base, start, p, tool, r);
             return;
@@ -581,6 +585,64 @@ impl Operandi {
             _ => return,
         }
         let params = self.snap_move(tool, params, None, r);
+        self.publish_handle_params(tool, params);
+    }
+    /// Rotate's white circle (the tester, 2026-11-30): the selection turns
+    /// about the view direction by the angle the pointer travels around the
+    /// gizmo's centre, after the turn it already has; Ctrl turns in whole
+    /// steps of Rotation Snap Angle (HM-20/21). The result is written back
+    /// as the tool's three angles, so typed values and undo work as usual.
+    pub(super) fn update_view_ring(
+        &mut self,
+        base: Parameters,
+        start: Pos2,
+        p: Pos2,
+        tool: Tool,
+        r: Rect,
+    ) {
+        if tool != Tool::Rotate {
+            return;
+        }
+        let Some(mut frame) = self
+            .editor
+            .session
+            .live
+            .as_ref()
+            .and_then(|l| l.action_frame)
+        else {
+            return;
+        };
+        if let Some(handle) = self.editor.handle_frame() {
+            frame.basis = handle.basis;
+        }
+        let Some((centre, _)) = self.camera.project(self.transform_handle_center(), r) else {
+            return;
+        };
+        let (a, b) = (start - centre, p - centre);
+        if a.length() < 1. || b.length() < 1. {
+            return;
+        }
+        // Clockwise on screen (y runs down) is a turn about the view
+        // direction, into the screen.
+        let mut degrees = (a.x * b.y - a.y * b.x).atan2(a.dot(b)) as f64;
+        degrees = degrees.to_degrees();
+        if self.handle_constrain {
+            degrees = self.handle_preferences.round_to_snap_angle(degrees);
+        }
+        let (.., forward) = self.camera.basis();
+        let Some(axis) = (frame.basis.transpose() * forward).try_normalize() else {
+            return;
+        };
+        let start_turn = glam::DQuat::from_euler(
+            glam::EulerRot::XYZ,
+            base.delta.x.to_radians(),
+            base.delta.y.to_radians(),
+            base.delta.z.to_radians(),
+        );
+        let turn = glam::DQuat::from_axis_angle(axis, degrees.to_radians()) * start_turn;
+        let (x, y, z) = turn.to_euler(glam::EulerRot::XYZ);
+        let mut params = base;
+        params.delta = DVec3::new(x.to_degrees(), y.to_degrees(), z.to_degrees());
         self.publish_handle_params(tool, params);
     }
     /// A drag away from the handles (Jason, 2026-11-04): up/down acts like
