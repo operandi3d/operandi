@@ -114,7 +114,7 @@ These keys help you find your model again:
 | To | Press |
 |---|---|
 | Fit the whole scene in the view | **A** (**View > Frame All**) |
-| Fit the selection in the view | **Shift+A** (**View > Frame Selection**) |
+| Fit the selection in the view (in Items mode, every selected item, cameras and lights included) | **Shift+A** (**View > Frame Selection**) |
 | Zoom in or out a step | **.** (period) or **,** (comma) |
 | Top, Front or Right view | **Numpad 1**, **Numpad 2** or **Numpad 3** |
 | Back to the perspective view; again to look through the scene's camera, and again to come back | **Numpad .** |

@@ -76,6 +76,64 @@ fn t11_005_frame_selection_uses_explicit_vertex_edge_and_empty_targets() {
     a.frame(true);
     assert_eq!(a.camera.target, DVec3::new(0., -1., -1.));
 }
+/// #164: Shift+A in Item mode frames every selected item, through its
+/// world transform (a child follows its parent), and an item with no
+/// points (a camera) still frames.
+#[test]
+fn frame_selection_in_item_mode_frames_every_selected_item_in_world_space() {
+    let mut a = box_app();
+    let boxed = a.editor.scene.selection.item.unwrap();
+    a.run(Command::NewCamera);
+    let camera = a.editor.scene.selection.item.unwrap();
+    a.editor
+        .scene
+        .item_mut(camera)
+        .unwrap()
+        .transform
+        .translation = DVec3::new(10., 0., 0.);
+    a.run(Command::Mode(Mode::Item));
+    // The box alone: the unit box at the origin.
+    a.editor.scene.selection.item = Some(boxed);
+    a.editor.scene.selection.also.clear();
+    a.frame(true);
+    assert!(a.camera.target.length() < 1e-9, "{:?}", a.camera.target);
+    // The camera alone: framed at its position, not "Nothing visible".
+    a.editor.scene.selection.item = Some(camera);
+    a.frame(true);
+    assert!(
+        (a.camera.target - DVec3::new(10., 0., 0.)).length() < 1e-9,
+        "{:?} {}",
+        a.camera.target,
+        a.status
+    );
+    // Both: the middle of the two, wider than either alone.
+    let alone = a.camera.distance;
+    a.editor.scene.selection.also = vec![boxed];
+    a.frame(true);
+    assert!(
+        (a.camera.target.x - 4.75).abs() < 1e-9,
+        "{:?}",
+        a.camera.target
+    );
+    assert!(a.camera.distance > alone);
+    // A box parented to a moved camera frames where it's drawn.
+    a.editor.scene.item_mut(boxed).unwrap().parent = Some(camera);
+    a.editor.scene.selection.item = Some(boxed);
+    a.editor.scene.selection.also.clear();
+    a.frame(true);
+    assert!(
+        (a.camera.target - DVec3::new(10., 0., 0.)).length() < 1e-9,
+        "{:?}",
+        a.camera.target
+    );
+    // Frame All (A) uses world space too.
+    a.frame(false);
+    assert!(
+        (a.camera.target - DVec3::new(10., 0., 0.)).length() < 1e-9,
+        "{:?}",
+        a.camera.target
+    );
+}
 #[test]
 fn m15_paint_is_continuous_idempotent_and_one_history_checkpoint() {
     let mut a = box_app();

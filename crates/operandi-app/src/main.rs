@@ -3143,14 +3143,20 @@ impl Operandi {
         if self.uv_view_frame(selection) {
             return;
         }
-        fn selected_whole_item(scene: &operandi_core::Scene, id: u64) -> bool {
-            scene.selection.item == Some(id) && scene.selection.mode == Mode::Item
-        }
         // Frame what the views show: an open tool's preview included, and
         // for items with a Mesh Stack their result (AR-01), not their Base
         // Mesh, which may be empty.
         let snapshot = self.editor.shown_display();
         let scene = snapshot.as_ref().unwrap_or(&self.editor.scene);
+        // #164: in Item mode Shift+A frames every selected item, not only
+        // the primary one.
+        let item_mode = scene.selection.mode == Mode::Item;
+        let picked: std::collections::HashSet<u64> = if item_mode {
+            scene.selected_items().into_iter().collect()
+        } else {
+            scene.selection.item.into_iter().collect()
+        };
+        let selected_whole_item = |id: u64| item_mode && picked.contains(&id);
         // With a creation tool open, A frames the shape being made.
         let tool_points = (!selection)
             .then(|| self.creation_tool_frame_points())
@@ -3162,9 +3168,16 @@ impl Operandi {
             .iter()
             .filter(|i| !framing_tool && scene.shows(i))
         {
-            if selection && Some(i.id) != scene.selection.item {
+            if selection && !picked.contains(&i.id) {
                 continue;
             }
+            // #164: points go through the item's world transform, so a child
+            // of a group or locator is framed where the views draw it.
+            let world = scene
+                .world_matrix(i.id)
+                .unwrap_or_else(|_| i.transform.matrix());
+            let at = |p: DVec3| world.transform_point3(p);
+            let before = points.len();
             if selection {
                 let selected = &scene.selection;
                 match selected.mode {
@@ -3172,13 +3185,13 @@ impl Operandi {
                         selected
                             .vertices
                             .iter()
-                            .map(|&v| i.transform.point(i.mesh.vertices[v as usize])),
+                            .map(|&v| at(i.mesh.vertices[v as usize])),
                     ),
                     Mode::Edge => {
                         for &(a, b) in &selected.edges {
                             points.extend([
-                                i.transform.point(i.mesh.vertices[a as usize]),
-                                i.transform.point(i.mesh.vertices[b as usize]),
+                                at(i.mesh.vertices[a as usize]),
+                                at(i.mesh.vertices[b as usize]),
                             ]);
                         }
                     }
@@ -3188,21 +3201,19 @@ impl Operandi {
                                 i.mesh.faces[f as usize]
                                     .vertices
                                     .iter()
-                                    .map(|&v| i.transform.point(i.mesh.vertices[v as usize])),
+                                    .map(|&v| at(i.mesh.vertices[v as usize])),
                             );
                         }
                     }
-                    Mode::Item => {
-                        points.extend(i.mesh.vertices.iter().map(|&v| i.transform.point(v)))
-                    }
+                    Mode::Item => points.extend(i.mesh.vertices.iter().map(|&v| at(v))),
                 }
             } else {
-                points.extend(i.mesh.vertices.iter().map(|&v| i.transform.point(v)));
+                points.extend(i.mesh.vertices.iter().map(|&v| at(v)));
             }
             // BD-42: view fitting includes the Backdrops this view draws
             // (unless Include Backdrops in Viewport Fitting is off).
             if self.viewport_preferences.backdrop_fitting
-                && (!selection || selected_whole_item(scene, i.id))
+                && (!selection || selected_whole_item(i.id))
                 && self.display.settings.drawing.backdrops
                 && i.backdrop
                     .as_ref()
@@ -3212,12 +3223,12 @@ impl Operandi {
                 points.extend(corners);
             }
             // Gaussian Splats frame by their box.
-            if (!selection || selected_whole_item(scene, i.id))
+            if (!selection || selected_whole_item(i.id))
                 && let Some(s) = i.splats.as_deref()
                 && let Some([lo, hi]) = splat_ui::splat_box(&self.splat_clouds, s)
             {
                 points.extend((0..8).map(|k| {
-                    i.transform.point(DVec3::new(
+                    at(DVec3::new(
                         if k & 1 == 0 { lo.x } else { hi.x },
                         if k & 2 == 0 { lo.y } else { hi.y },
                         if k & 4 == 0 { lo.z } else { hi.z },
@@ -3225,17 +3236,24 @@ impl Operandi {
                 }));
             }
             // A VDB Volume frames by its box.
-            if (!selection || selected_whole_item(scene, i.id))
+            if (!selection || selected_whole_item(i.id))
                 && let Some(v) = i.volume.as_deref()
                 && let Some([lo, hi]) = volume_ui::volume_box(&self.volumes, v)
             {
                 points.extend((0..8).map(|k| {
-                    i.transform.point(DVec3::new(
+                    at(DVec3::new(
                         if k & 1 == 0 { lo.x } else { hi.x },
                         if k & 2 == 0 { lo.y } else { hi.y },
                         if k & 4 == 0 { lo.z } else { hi.z },
                     ))
                 }));
+            }
+            // #164 (provisional): a selected item with nothing else to frame
+            // (camera, light, locator, an empty mesh) frames a 1 m box around
+            // its position.
+            if selection && selected_whole_item(i.id) && points.len() == before {
+                let centre = world.w_axis.truncate();
+                points.extend([centre - DVec3::splat(0.5), centre + DVec3::splat(0.5)]);
             }
         }
         if points.is_empty() {
