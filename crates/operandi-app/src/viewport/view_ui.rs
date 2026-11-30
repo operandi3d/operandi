@@ -2254,6 +2254,28 @@ impl Operandi {
                     palette::selection(),
                 );
             }
+            // A full white circle around the rotate rings, always facing
+            // the view (the tester, 2026-11-30); with Rotate it turns the
+            // selection about the view direction (`update_view_ring`).
+            if let Some((centre, radius)) = self.view_ring(r) {
+                let active = self.navigation.as_ref().is_some_and(|g| {
+                    matches!(g.kind, input::GestureKind::Handle(VIEW_RING_HANDLE, ..))
+                }) || response
+                    .hover_pos()
+                    .is_some_and(|p| self.handle_hit(p, r) == Some(VIEW_RING_HANDLE));
+                painter.circle_stroke(
+                    centre,
+                    radius,
+                    Stroke::new(
+                        self.handle_preferences.line_width,
+                        if active {
+                            palette::handle_active()
+                        } else {
+                            Color32::WHITE
+                        },
+                    ),
+                );
+            }
             for (axis, origin, end, label) in self.handles(r) {
                 let handle_rect = Rect::from_center_size(
                     end,

@@ -97,6 +97,10 @@ pub(super) const EDGE_DOUBLE_CLICK_DISTANCE: f32 = 6.;
 /// up/down acts like the tool's move arrow (its first handle), left/right
 /// like its scale widget (its second handle). See `update_off_handle`.
 pub(super) const OFF_HANDLE: usize = 12;
+/// Rotate's white circle around its rings (the tester, 2026-11-30): it
+/// turns the selection about the view direction. Not 13..16, the plane
+/// circles (`PLANE_HANDLE_BASE`), nor 40.., the precision handles.
+pub(crate) const VIEW_RING_HANDLE: usize = 30;
 /// Edge Extend's Local handles (Inset, Shift); only Edge Extend uses these
 /// ids, as Extrude and Vertex Bevel use 9 and 10 for theirs.
 pub(super) const EXTEND_INSET_HANDLE: usize = 9;
