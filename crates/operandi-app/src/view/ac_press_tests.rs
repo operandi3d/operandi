@@ -477,3 +477,29 @@ fn choosing_another_action_center_ends_element_picking() {
     rig.press(DVec3::new(10., 10., 0.), Vec2::ZERO);
     assert_eq!(rig.a.editor.action_context, origin);
 }
+
+/// GitHub #145: with Automatic and Snapping on, a press with Move puts the
+/// centre on a polygon too: on the surface under the pointer (the other
+/// quad, 2 m in front of the work plane) with Polygon ticked, and on its
+/// middle with Polygon Center ticked.
+#[test]
+fn a_placed_centre_snaps_onto_polygons() {
+    use crate::snapping::Targets;
+    let mut rig = Rig::new(Mode::Polygon);
+    rig.context(CenterMode::Automatic, AxisOrientation::World);
+    rig.activate(Tool::Move);
+    rig.a.snapping.enabled = true;
+    rig.a.snapping.global = Targets {
+        polygon: true,
+        ..Targets::NONE
+    };
+    rig.a.snapping.component = Targets::NONE;
+    rig.press(DVec3::new(17., 1.5, 2.), Vec2::ZERO);
+    close(rig.center(), DVec3::new(17., 1.5, 2.), "on the other quad");
+    rig.a.snapping.global = Targets {
+        polygon_center: true,
+        ..Targets::NONE
+    };
+    rig.press(DVec3::new(18.3, 2.2, 2.), Vec2::ZERO);
+    close(rig.center(), DVec3::new(18., 2., 2.), "the quad's middle");
+}
