@@ -1014,12 +1014,17 @@ fn panel_name(kind: panel_registry::PanelKind) -> &'static str {
         PanelKind::MeshStack => "mesh_stack",
         PanelKind::PresetBrowser => "preset_browser",
         PanelKind::UvMaps => "uv_maps",
+        PanelKind::VertexMaps => "vertex_maps",
         PanelKind::CommandHistory => "command_history",
         PanelKind::VertexNormalTools => "vertex_normal_tools",
         PanelKind::Statistics => "statistics",
         PanelKind::RenderPasses => "render_passes",
         PanelKind::NodeView => "node_view",
+        PanelKind::ImportStructure => "import_structure",
         PanelKind::ToolProperties => "tool_properties",
+        PanelKind::Schematic => "schematic",
+        PanelKind::Preview => "preview",
+        PanelKind::Render => "render",
         // A layout's tab of a kind this build lacks (LAY-49).
         PanelKind::Missing(_) => "missing",
     }

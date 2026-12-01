@@ -675,6 +675,14 @@ folder picker (macOS NSOpenPanel/NSSavePanel; native dialogs on Windows and
 Linux too, untested there). On macOS it adds only `block2` 0.6.2 (MIT); the
 other AppKit bindings were already in use. Exact versions are in Cargo.lock.
 
+Online-only Dropbox files (2026-11-29): rfd 0.17.2 (MIT, Bartłomiej Maryńczak and
+the rfd contributors) is vendored in `vendor/rfd` with a small patch
+(`operandi.patch`, explained in `OPERANDI-PATCH.md`): when the macOS panel
+answers OK without a file URL, it resolves to no answer instead of
+panicking in the panel's callback, which crashed the app. The workspace uses
+it through `[patch.crates-io]`; the version and licence are unchanged, and
+its MIT text (`LICENSE`) is kept beside it.
+
 `operandi-core` adds three crates for interchange import/export (2026-11-02):
 `gltf` 1.4.1 (MIT OR Apache-2.0; with `gltf-json`/`gltf-derive` 1.4.1, same
 license) for reading glTF/GLB, built without its `import` feature so no image
@@ -1038,10 +1046,28 @@ counts, and its guide symmetry, from `Presets/Rigs/Biped.lxp`,
 `modules/spine.py`, `modules/base_twist.py`, `rs/guide_symmetry.py` and
 `rs/naming_schemes/standard.py`; the file carries the MIT notice.
 Phase 2 step 1, `acs3_controllers.rs` (also with the notice): the Biped
-preset's FK controllers (which joints, names, chains, shape kinds). Its
+preset's FK controllers (which joints, names, chains, shape kinds).
+Phase 2 step 2, `acs3_spline_spine.rs` (also with the notice): the Biped
+preset's Spine rig (Lower and Upper controllers, Tweaks, the Upper and
+Lower Item Influences with their linear falloffs, the output chain's
+Direction Constraints and up points, the chest output's turn), rebuilt
+from the preset's items and channel links with Operandi's own
+constraints. Its
 compiled plug-ins are not used, and nothing from the Modo SDK it builds
 against. Not a crate dependency. Credited in About, the Auto Rig tooltip,
 AUTHORS.md and the guide's Auto Rig page.
+
+## qk screws (2026-11-30, Screw op; GitHub #185)
+
+The Screw Mesh Stack op (`operandi-core/src/meshops/meshop_screw.rs`,
+`screw_parts.rs`, `screw_heads.rs`, `screw_marks.rs`, `screw_catalog.json`)
+is ported from **qk screws 3.0**, part of Leonard's own qk CAD kit
+(Quadratkollektiv, version 1.66.6), contributed by its author under
+Operandi's licence. Ported: the catalog, the ISO thread body, the
+procedural and hex heads, nut, washer and standoff shells and the stroke
+font for markings. Not ported: its modelled OBJ heads, its Shader Tree
+material setup and its batch exporter. Nothing from the Modo SDK or
+Foundry. Not a crate dependency.
 
 ## Curve fitting from VectorCraft (2026-11-17)
 
@@ -1110,6 +1136,26 @@ Unsafe Rust: `operandi-python/src/embed.rs` starts the interpreter with an
 isolated `PyConfig` and uses `PyThreadState_SetAsyncExc` for Stop; each
 block carries its safety reason.
 
+
+## Cable ops from qkCableKit (2026-11-28, `operandi-core/src/cable`)
+
+The Cable Geometry, Cable Grow and Cable Sim ops (`meshops/meshop_cable_geometry.rs`,
+`meshops/meshop_cable_grow.rs`, `meshops/meshop_cable_sim.rs`) and their core in `cable/cable_*.rs` are
+ported from qkCableKit, Leonard Billeke's own kit
+for Modo (github.com/Hesekiel2517/qkCableKit at commit
+9e0f9c2fb962b72cd5068806b80fdfbe824a3485; Copyright (c) 2026 Leonard Billeke; MIT). The
+numpy geometry code (`libs/qkcable/geo`) and the growth code
+(`libs/qkgrow`) were translated to Rust with the same algorithms, and so
+was the simulation (`libs/qkcable`: graph, newton, pins, collider, driver,
+cacheio, growth; the dense solve is hand-written Gaussian elimination
+instead of numpy's); the MIT notice is kept in `docs/licenses/qkcablekit/LICENSE`
+and named at the top of every ported file. The kit's Modo glue (`lxserv`,
+`qkcable_modo`) was not copied: the ops read and write Operandi's mesh and
+scene in their own way, and Cable Sim keeps its bake in the scene instead of
+a cache file. No Foundry or SDK code is involved; the kit's own credits
+(rotation minimizing frames after Wang, Jüttler, Zheng and Liu, ACM TOG
+27(1), 2008) carry over. numpy, which the kit bundles, isn't used. No new
+crate.
 
 ## glTF stage 1 import (2026-11-28, `operandi-core/src/interchange/gltf_scene.rs`)
 
@@ -1180,6 +1226,25 @@ Oblique, Bold Oblique), ships inside core (`typeop/fonts/`). Bitstream Vera
 licence with DejaVu's public-domain changes, GPL-compatible; text in
 `docs/licenses/DejaVu-fonts/LICENSE`.
 
+### TypeOp additions (2026-11-30): hyphenation, Lora, .docx
+
+- Hyphenation (`typeop/typeop_hyphen.rs`) reads LibreOffice/Hunspell
+  pattern files with Liang's method, written anew (no Pyphen or libhyphen
+  code). Shipped pattern files, each with its README in
+  `docs/licenses/hyphenation/`: `hyph_de_DE.dic` (LGPL 2 or later; from
+  the TeX tables, LPPL), `hyph_en_US.dic` (BSD-style / TeX hyphen.tex
+  terms, unmodified file name), `hyph_fr.dic` (LGPL), `hyph_es.dic`
+  (GPL-3.0+ / LGPL-3.0+ / MPL-1.1, used under GPL-3.0+) and
+  `hyph_it_IT.dic` (LGPL). All GPL-3.0-compatible; taken from the TypeOp
+  kit's bundled set.
+- Lora variable font (`typeop/fonts/Lora-Variable.ttf`), SIL Open Font
+  Licence 1.1 (`docs/licenses/Lora-font/LICENSE`), as the TypeOp kit
+  ships it. Fonts under the OFL may be bundled with software of any
+  licence; the font itself stays OFL.
+- `.docx` reading (`typeop/typeop_docx.rs`) follows the kit's
+  `docx_import.py` (MIT) with the zip reader and roxmltree already in the
+  tree. No new crate.
+
 ## Yoshiaki Tazaki's kits (2026-11-28, branch taz-kits)
 
 Ported with the author's agreement from https://github.com/tazee. Only the
@@ -1205,6 +1270,32 @@ its source and keeps its notice.
   (weights from geodesic distance); the solver is written from the paper
   K. Crane, C. Weischedel, M. Wardetzky, "Geodesics in Heat", ACM TOG 32(5),
   2013. No libigl code is used.
+- Straight Skeleton (`polygons/skeleton_tool.rs`, `polygons/straight_skeleton.rs`):
+  only the idea of the skeleton kit at 8489fb4 (GPL-3.0; its modes and
+  options). The kit gets the skeleton from CGAL; here it is written from the
+  papers O. Aichholzer, F. Aurenhammer, D. Alberts, B. Gärtner, "A Novel
+  Type of Skeleton for Polygons", J.UCS 1(12), 1995, and P. Felkel, Š.
+  Obdržálek, "Straight Skeleton Implementation", SCCG 1998. No kit or CGAL
+  code is used and no dependency is added.
+
+Second batch (2026-11-30, branch taz-kits-2):
+
+- Part Action Center (`transforms/part_action_center.rs`): PartActionCenter
+  at 64b9929, MPL-2.0 (part sources and box positions).
+- Smooth's Curvature Flow method (`deformers/laplacian_smooth.rs`): laplacian
+  at 81d80ba, MPL-2.0 (implicit cotangent smoothing, mass recomputed per
+  step, falloff blend, closed pieces refitted to their old size). The kit
+  calls libigl (MPL-2.0) and Eigen; neither is used: the solver is written
+  from M. Desbrun, M. Meyer, P. Schröder, A. Barr, "Implicit Fairing of
+  Irregular Meshes using Diffusion and Curvature Flow", SIGGRAPH 1999, with
+  faer (already listed).
+- Lasso Within Selection (`operandi-app/src/viewport/within_lasso.rs`):
+  SelectWithinSelection at 697d2ce, MPL-2.0.
+- Subdivide's Loop method (`polygons/loop_subdivide.rs`): only the idea of
+  the subdivide kit (b9b3e73, Apache-2.0, which calls OpenSubdiv); the
+  rules are written from C. Loop, "Smooth Subdivision Surfaces Based on
+  Triangles", MSc thesis, University of Utah, 1987. No kit or OpenSubdiv
+  code is used, so the file is Operandi's own (GPL-3.0-or-later).
 
 The MPL-2.0 files carry the MPL header; the licence text is in
 `LICENSES/MPL-2.0.txt`. MPL-2.0 is file-level copyleft and compatible with
@@ -1262,3 +1353,33 @@ whose notices are kept here:
 - Copyright (c) 2026 Leonard Billeke (PassMonkey, MIT)
 
 Source: https://github.com/Hesekiel2517/passmonkey (LICENSE). No new crate.
+
+## Python Mesh Op sandbox from pyMop (2026-11-30, `operandi-python/src/meshop_runtime.py`)
+
+The Python Mesh Op's sandbox follows the design of pyMop's `sandbox.py`
+(Python Mesh Operator for Modo, version 2.7.2; Copyright (c) 2020
+ShawnFrueh; MIT): an explicit namespace, builtins without the escape
+hatches, a guarded `__import__` with an allow list, and static refusal of
+double-underscore attribute access. Its module allow list and removed
+builtins are taken from it (pruned: no Modo modules, no `time`). The code
+is rewritten for Operandi; nothing of pyMop's Modo mesh API, operator,
+editor, utilities or AI glue is used, and the shipped example scripts
+(`operandi-core/src/meshops/python_presets/`) are new, written for
+Operandi's own `run(mesh, channels)` API. The MCP tools (`pymeshop_*`,
+`operandi-mcp/src/pymeshop.rs`) follow the shape of pyMop's agent loop
+(list, get, validate, set code, channels, presets), again rewritten. The
+MIT text is in `LICENSES/MIT-pyMop.txt` and at the top of
+`meshop_runtime.py`. No new crate.
+
+## Convert to Instancer from h3d_propagate_tools (2026-11-30, `operandi-core/src/duplication/best_fit.rs`)
+
+`best_fit.rs` (the best-fit rigid transform with one uniform scale, the
+Jacobi eigen-solver, point sampling and the copy checks: same point count,
+fit error against a tolerance, mirrors refused) is ported from the
+h3d_propagate_tools Modo kit, version 2.1 (`scripts/fit_utils.py`,
+`scripts/mesh_fit.py`), from Python to Rust and glam. Nothing of the kit's
+Modo glue (`lx`, `modo` modules) is used. Copyright (c) 2025-2026 Dmytro
+Holub; Copyright (c) 2026 Leonard Billeke (the 2026 update the two ported
+files belong to). MIT, confirmed by Dmytro Holub on 2026-11-30. The MIT text is in `LICENSES/MIT-h3d_propagate_tools.txt`;
+the notice is at the top of the file and in `NOTICE`. Thank you, Dmytro.
+No new crate.

@@ -43,6 +43,8 @@ mod ac_symmetry_rulebook;
 mod acs3_biped;
 #[path = "acs3_controllers.rs"]
 mod acs3_controllers;
+#[path = "acs3_spline_spine.rs"]
+mod acs3_spline_spine;
 #[path = "action_center_islands.rs"]
 mod action_center_islands;
 #[path = "action_center_local_axes.rs"]
@@ -232,6 +234,8 @@ mod editor_color;
 mod ellipsoid_clean_spec;
 #[path = "ellipsoid_numeric.rs"]
 mod ellipsoid_numeric;
+#[path = "empty_files.rs"]
+mod empty_files;
 #[path = "empty_mesh_item_transform.rs"]
 mod empty_mesh_item_transform;
 #[path = "env_texture_locator.rs"]
@@ -353,6 +357,8 @@ mod join_symmetry;
 mod kit_commands;
 #[path = "kit_live.rs"]
 mod kit_live;
+#[path = "kit_packages.rs"]
+mod kit_packages;
 #[path = "kit_reference.rs"]
 mod kit_reference;
 #[path = "kit_renderers.rs"]
@@ -471,6 +477,12 @@ mod meshop_assign_selection_set;
 mod meshop_bevel_regions;
 #[path = "meshop_bridge.rs"]
 mod meshop_bridge;
+#[path = "meshop_cable_geometry.rs"]
+mod meshop_cable_geometry;
+#[path = "meshop_cable_grow.rs"]
+mod meshop_cable_grow;
+#[path = "meshop_cable_sim.rs"]
+mod meshop_cable_sim;
 #[path = "meshop_chamfer_edit.rs"]
 mod meshop_chamfer_edit;
 #[path = "meshop_curve_boolean.rs"]
@@ -521,8 +533,12 @@ mod meshop_option_order;
 mod meshop_part_tag;
 #[path = "meshop_polygon_type.rs"]
 mod meshop_polygon_type;
+#[path = "meshop_python.rs"]
+mod meshop_python;
 #[path = "meshop_radial_sweep.rs"]
 mod meshop_radial_sweep;
+#[path = "meshop_screw.rs"]
+mod meshop_screw;
 #[path = "meshop_selection_items.rs"]
 mod meshop_selection_items;
 #[path = "meshop_selops_batch2.rs"]
@@ -613,6 +629,8 @@ mod paint_uv;
 mod parity_mesh_tools;
 #[path = "parity_selection.rs"]
 mod parity_selection;
+#[path = "part_action_center.rs"]
+mod part_action_center;
 #[path = "patch_live.rs"]
 mod patch_live;
 #[cfg(operandi_specs)]
@@ -832,6 +850,8 @@ mod skin_weights;
 mod slice_tools;
 #[path = "smart_inset.rs"]
 mod smart_inset;
+#[path = "smooth_curvature_flow.rs"]
+mod smooth_curvature_flow;
 #[path = "smooth_shading.rs"]
 mod smooth_shading;
 #[path = "smooth_shift.rs"]
@@ -859,6 +879,10 @@ mod stab02_ownership;
 mod stab02c_activation;
 #[path = "statistics.rs"]
 mod statistics;
+#[path = "straight_skeleton.rs"]
+mod straight_skeleton;
+#[path = "subdivide_loop.rs"]
+mod subdivide_loop;
 #[path = "subdivision_commands.rs"]
 mod subdivision_commands;
 #[path = "symmetrize_tool.rs"]
@@ -906,6 +930,8 @@ mod topology_cleanup;
 mod topology_pen;
 #[path = "topology_tools.rs"]
 mod topology_tools;
+#[path = "transform_duplicate.rs"]
+mod transform_duplicate;
 #[path = "transform_steps.rs"]
 mod transform_steps;
 #[path = "transformed_component_tools.rs"]
@@ -950,6 +976,8 @@ mod uv_seams_symmetry;
 mod uv_tools_spec;
 #[path = "uv_transform_pipe.rs"]
 mod uv_transform_pipe;
+#[path = "vdb_deformers.rs"]
+mod vdb_deformers;
 #[path = "vdb_volumes.rs"]
 mod vdb_volumes;
 #[path = "vertex_bevel_round.rs"]
@@ -972,6 +1000,8 @@ mod vertex_variation;
 mod weld_drag;
 #[path = "workflow.rs"]
 mod workflow;
+#[path = "workplane_fit.rs"]
+mod workplane_fit;
 
 /// Test files that build as their own program (`[[test]]` in Cargo.toml)
 /// because they count something process-wide, which every other test here

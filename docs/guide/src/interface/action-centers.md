@@ -10,6 +10,8 @@ The same choice also steers other tools that work about a center, such as **Flex
 1. Click **Action Center** under the viewport.
 2. Click a name in the list. The handle of the tool you are using moves and turns at once, and what you have already dragged is kept.
 
+You can also use a key: **Alt+A** (Option+A on a Mac) chooses **Automatic**, **Alt+W** chooses **Origin** (the world origin) and **Alt+S** chooses **Selection**. The menu shows these keys next to the names, and you can change them in the Input Map.
+
 The top line of the menu shows the center and the axis in use. The **Center** and **Axis** submenus at the bottom change one of the two and keep the other.
 
 | Name | Center | Axes |
@@ -23,6 +25,7 @@ The top line of the menu shows the center and the axis in use. The **Center** an
 | **Selection** | Middle of the box around the selection. | Follow the selection's shape |
 | **Origin** | The world origin. | World |
 | **Local** | Each connected piece about its own middle. | Each piece's own |
+| **Part ▸** | Each part about a spot on its own box: the middle, or the middle of its bottom, top, back, front, left or right side (see below). | World |
 | **Parent** | The parent item's position. | The parent item's |
 | **Pivot** | The item's own position. | The item's own, turned with the item |
 | **Pivot Center Parent Axis** | The item's own position. | The parent item's |
@@ -109,7 +112,7 @@ When the center is not the item's own pivot, the item goes round it. Choose **Or
 
 With several items selected, each one uses its own center and its own axes. Under **Parent**, two items with different parents each go round their own parent. Under **Local** or **Pivot**, each turns about itself along its own axes, however it has been rotated. The one handle sits on the item you selected last and shows that item's center and axes.
 
-A press in the view works as it does on a mesh. Under **None** and **Automatic** it places the center, and the placed center is one center for every selected item, so they all go round it together. Under **Element** it picks the polygon, edge or point under the pointer.
+A press in the view works as it does on a mesh. Under **None** and **Automatic** it places the center, and the placed center is one center for every selected item, so they all go round it together. Under **Automatic** a drag only moves the center, as on a mesh. Under **Element** it picks the polygon, edge or point under the pointer.
 
 **Symmetry** has no effect in **Items** mode. Locked items stay put, and so does an item whose parent is selected too: it follows its parent and is not moved twice.
 
@@ -130,11 +133,12 @@ A scale along axes that line up with the item's own, in any order, is fine. The 
 
 ## Press in the view to move the center
 
-With **Move**, **Rotate**, **Scale** or **Transform** on, a press in the view that is not on the tool's handle does one of three things, depending on the Action Center. The same press then drags the tool, so you can press and drag in one go. A press on a handle always works the handle.
+With **Move**, **Rotate**, **Scale** or **Transform** on, a press in the view that is not on the tool's handle does one of three things, depending on the Action Center. Except under **Automatic**, the same press then drags the tool, so you can press and drag in one go. A press on a handle always works the handle.
 
 | Action Center | What a press does |
 | --- | --- |
-| **None**, **Automatic** | Puts the center where you pressed. Every press moves it again. |
+| **Automatic** | Puts the center where you pressed. Keep the button down and drag to move the handle further; nothing else moves. |
+| **None** | Puts the center where you pressed. Every press moves it again. |
 | **Screen** | Puts the center where you pressed and turns the axes to face the view. |
 | **Element** | Picks the polygon, edge or point under the pointer. |
 | All the others | Nothing: the center stays where its rule puts it. |
@@ -146,6 +150,8 @@ What you did before the press is kept.
 The press lands on the view's work plane, the plane its grid is drawn on: usually the ground in a **Perspective** view, and the facing plane in **Front**, **Top** and **Right**. The center takes its two coordinates in that plane from where you pressed, and keeps its own height above the plane. So over the ground the handle slides under your pointer without rising or sinking.
 
 With **Snapping** on, the center snaps to what is under the pointer: a point, an edge, a polygon or the grid, whichever your snapping settings allow. It can snap to the selection itself, so you can put a pivot on a corner of the piece you are about to turn.
+
+Under **Automatic** a drag beside the handle moves only the handle: it follows the pointer and, with **Snapping** on, jumps onto the points, edges and polygons it passes over, so you can push it onto a corner and let go there. Your model stays where it is. Then drag the handle itself to move, turn or scale about that spot. Under **None** the same drag works the tool from the new center straight away.
 
 ### Screen
 
@@ -169,6 +175,27 @@ The axes come from what you picked:
 - **Y** (green) is the direction left over.
 
 Until you pick something, the handle is at the world origin with the World axes. A point or an edge with no polygons has no normal, so it gets the World axes too.
+
+## Part
+
+**Part** turns and scales every part of what the tool moves about a spot on that part's own bounding box. Choose the spot and what counts as a part in the **Part** submenu:
+
+| Box position | The spot |
+| --- | --- |
+| **Center** | The middle of the part's box. |
+| **Bottom**, **Top** | The middle of the box's lowest or highest side (world Y). |
+| **Back**, **Front** | The middle of the box's back or front side (world Z). |
+| **Left**, **Right** | The middle of the box's left or right side (world X). |
+
+| Source | A part is |
+| --- | --- |
+| **Selection Island** | Each connected piece of the selection; with nothing selected, each connected piece of the mesh. |
+| **Part Tag** | Every polygon with the same part tag, even when they don't touch. Untagged polygons make one part. |
+| **All Selected** | Everything the tool moves, in one box. |
+
+The box is measured in world space, so **Bottom** is always the lowest point, even on a turned item. The axes are the ones the menu's **Axis** submenu sets (World to start with). The handle sits on the part you selected last.
+
+To scale a row of crates taller without lifting any of them off the floor: select them, choose **Part ▸ Bottom**, and drag **Scale** up.
 
 ## Pivot
 

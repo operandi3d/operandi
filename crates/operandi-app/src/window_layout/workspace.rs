@@ -179,7 +179,13 @@ impl Operandi {
     /// The Mesh Stack tab is in front with an op of the active mesh selected:
     /// Properties shows that op (MO-10, MO-19).
     pub(super) fn mesh_op_tab(&self) -> bool {
-        self.front_panel(panel_registry::PanelKind::MeshStack) && self.selected_mesh_op().is_some()
+        let Some((item, op)) = self.selected_mesh_op() else {
+            return false;
+        };
+        // #162: an op picked in the Item List shows its values too.
+        self.front_panel(panel_registry::PanelKind::MeshStack)
+            || matches!(self.rig_row, Some(crate::items_tree::ItemKey::MeshOp(_, i, o))
+                if i == item.id && o == op)
     }
     /// Is `kind` the front tab of either panel group?
     pub(super) fn front_panel(&self, kind: panel_registry::PanelKind) -> bool {
@@ -1049,7 +1055,12 @@ impl Operandi {
         } else if item.texture.is_some() {
             ui.weak("Holds the scene's Texture Locators.");
         } else if item.is_group_locator() {
-            ui.weak("Moves, rotates and scales the items parented under it.");
+            if let Some(rep) = self.group_replicator(item.id) {
+                // An Instancer's group shows its settings.
+                self.replicator_properties(ui, &rep);
+            } else {
+                ui.weak("Moves, rotates and scales the items parented under it.");
+            }
         } else if item.replicator.is_some() {
             self.replicator_properties(ui, &item);
         } else if item.volume.is_some() {
@@ -1318,13 +1329,17 @@ impl Operandi {
                 Button::selectable(current == ActionContext::default(), "None"),
                 ActionContext::default(),
             );
+            // #144: the shortcuts at the entries' right end (UIC-22).
+            let automatic_key = self.menu_shortcut("Action Center Automatic");
+            let selection_key = self.menu_shortcut("Action Center Selection");
             let automatic = ActionContext {
                 center: CenterMode::Automatic,
                 axis: AxisOrientation::World,
             };
             self.action_context_choice(
                 ui,
-                Button::selectable(current == automatic, "Automatic"),
+                Button::selectable(current == automatic, "Automatic")
+                    .shortcut_text(automatic_key.trim_start()),
                 automatic,
             )
             .on_hover_text("Centre of the bounding box of what the tool moves (the whole mesh with nothing selected)");
@@ -1386,7 +1401,9 @@ impl Operandi {
             };
             self.action_context_choice(
                 ui,
-                Button::new("Selection").selected(current == selection),
+                Button::new("Selection")
+                    .selected(current == selection)
+                    .shortcut_text(selection_key.trim_start()),
                 selection,
             )
             .on_hover_text(
@@ -1397,7 +1414,12 @@ impl Operandi {
                 center: CenterMode::Origin,
                 axis: AxisOrientation::World,
             };
-            self.action_context_choice(ui, Button::selectable(current == origin, "Origin"), origin);
+            let origin_key = self.menu_shortcut("Action Center Origin");
+            self.action_context_choice(
+                ui,
+                Button::selectable(current == origin, "Origin").shortcut_text(origin_key.trim_start()),
+                origin,
+            );
             // C-LOCAL with A-LOCAL: each cluster's own centre and axes.
             self.action_context_choice(
                 ui,
@@ -1405,6 +1427,7 @@ impl Operandi {
                 ActionContext::LOCAL,
             )
             .on_hover_text("Each connected piece about its own centre, with axes from its own polygons");
+            self.part_center_menu(ui, current);
             // The rulebook's item rows (ACS table, pivot_service.rs): one
             // centre rule plus one axis rule each. Tooltips per UIC-04.
             for (label, center, axis, tip) in [
@@ -1538,12 +1561,17 @@ impl Operandi {
         if snapping.secondary_clicked() {
             self.open_snapping_options();
         }
-        let workplane = icons::button(ui, icons::Icon::Workplane, "Work Plane…");
-        if ui
-            .add(workplane)
-            .on_hover_text("Work plane construction and display settings")
-            .clicked()
-        {
+        // Issue #142: a click aligns the work plane to the selection (back
+        // to automatic with nothing selected); a right-click opens its
+        // settings, as Snapping's button does.
+        let workplane = icons::button(ui, icons::Icon::Workplane, "Work Plane");
+        let workplane = ui.add(workplane).on_hover_text(
+            "Click: align the work plane to the selection (nothing selected: back to automatic). Right-click: Work Plane Settings",
+        );
+        if workplane.clicked() {
+            self.execute(operandi_core::workplane_fit::ALIGN_TO_SELECTION);
+        }
+        if workplane.secondary_clicked() {
             self.show_plane = !self.show_plane;
         }
         // DA-1: Drop Action, after Work Plane and before Render.
@@ -1805,6 +1833,11 @@ impl Operandi {
                             plane.plane = axis;
                             plane.fixed = true;
                         }
+                        // Runs after this frame's edits below, so the
+                        // fitted plane isn't overwritten by `plane`.
+                        let align = rows::button(ui, "Align to Selection")
+                            .on_hover_text("Fix the work plane through the selection, in the major plane that faces it; nothing selected: back to automatic")
+                            .clicked();
                         if rows::button(ui, "Reset / Automatic")
                             .on_hover_text("Back to the automatic plane through the origin")
                             .clicked()
@@ -1814,6 +1847,9 @@ impl Operandi {
                         }
                         if plane != app.editor.scene.workplane {
                             app.run(Command::Workplane(plane));
+                        }
+                        if align {
+                            app.execute(operandi_core::workplane_fit::ALIGN_TO_SELECTION);
                         }
                         rows::section(ui, "Display", false, |ui| {
                             rows::check(ui, "Ground Grid", &mut app.display.settings.drawing.grid)

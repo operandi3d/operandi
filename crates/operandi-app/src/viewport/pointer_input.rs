@@ -1205,17 +1205,19 @@ impl Operandi {
                             && let Some(axis) = self.handle_hit(pos, r)
                         {
                             // IT-PHY-04: Ctrl+Shift on a handle duplicates the
-                            // item and drags the copy, leaving the original.
-                            // Provisional: a plain copy, not a linked instance.
+                            // selected items and drags the copies, leaving the
+                            // originals. Duplicate Mode (#184) picks plain
+                            // copies or Mesh Instances.
                             // HM-06: in Vertex/Edge/Polygon mode it copies the
                             // whole selected polygons into the same mesh.
                             let tool = l.tool;
+                            let mode = l.params.transform_duplicate;
                             let component = self.editor.scene.selection.mode != Mode::Item;
                             self.run(Command::Drop);
                             let copied = if component {
                                 self.run_ok(Command::DuplicateSelectedPolygons)
                             } else {
-                                self.run_ok(Command::DuplicateItem)
+                                self.run_ok(Command::DuplicateForDrag(mode))
                             };
                             let status = self.status.clone();
                             self.activate(tool);
@@ -1390,6 +1392,14 @@ impl Operandi {
                                     // own centre with its one click.
                                     CenterPress::Pick if self.snap_preset.is_none() => {
                                         self.element_press(l.tool, pos, r)
+                                    }
+                                    // #145: under Automatic the drag
+                                    // moves only the centre.
+                                    CenterPress::Place { snapped: true }
+                                        if self.editor.action_context.center
+                                            == operandi_core::CenterMode::Automatic =>
+                                    {
+                                        self.begin_center_drag(l.tool, pos, r)
                                     }
                                     CenterPress::Place { snapped } => {
                                         self.place_center_press(l.tool, pos, r, snapped)
@@ -1625,6 +1635,12 @@ impl Operandi {
                             ui.ctx().request_repaint();
                             continue;
                         }
+                        if let input::GestureKind::CenterDrag { height_from } = g.kind {
+                            self.center_drag_move(height_from, pos, r);
+                            self.end_center_drag();
+                            ui.ctx().request_repaint();
+                            continue;
+                        }
                         if let input::GestureKind::PenDrag { .. }
                         | input::GestureKind::PenOffset { .. } = g.kind
                         {
@@ -1845,6 +1861,7 @@ pub(super) fn latest_position_only(kind: &input::GestureKind) -> bool {
     matches!(
         kind,
         input::GestureKind::Handle(..)
+            | input::GestureKind::CenterDrag { .. }
             | input::GestureKind::ItemHandle(_)
             | input::GestureKind::Falloff(..)
             | input::GestureKind::FalloffDraw { .. }

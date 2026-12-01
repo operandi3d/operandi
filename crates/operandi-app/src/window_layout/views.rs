@@ -33,7 +33,14 @@ struct Views<'a> {
 
 impl egui_tiles::Behavior<Pane> for Views<'_> {
     fn tab_title_for_pane(&mut self, pane: &Pane) -> egui::WidgetText {
-        self.app.views.title_of(*pane).into()
+        let title = self.app.views.title_of(*pane);
+        // A kit view's tab shows its label (Octane Render).
+        if let Some(id) = operandi_core::kit_panel::view_of_kind(&title)
+            && let Some(v) = operandi_core::kit_panel::kit_view(id)
+        {
+            return v.decl.label.into();
+        }
+        title.into()
     }
 
     /// The grab hand on every tab: a tab reorders along its own row, or
@@ -48,9 +55,30 @@ impl egui_tiles::Behavior<Pane> for Views<'_> {
         _tile: egui_tiles::TileId,
         pane: &mut Pane,
     ) -> egui_tiles::UiResponse {
+        // A viewport zone and the views beside one wear a strip of content
+        // icons on top (window_pie.rs).
+        let mut strip_body;
+        let ui: &mut Ui = match self.app.zone_strip(ui, *pane) {
+            Some(body) => {
+                strip_body = ui.new_child(UiBuilder::new().max_rect(body));
+                &mut strip_body
+            }
+            None => ui,
+        };
         // 3D and UV views draw alike; a UV pane's view shows UV space.
         if let Some(view) = pane.view_key() {
             self.app.view_pane(ui, view);
+        } else if let Pane::Missing(key) = *pane
+            && let Some(id) = self
+                .app
+                .views
+                .missing
+                .get(&key)
+                .and_then(|k| operandi_core::kit_panel::view_of_kind(k))
+                .map(str::to_owned)
+        {
+            // A kit's [[view]] (kit_view.rs).
+            self.app.kit_view_pane(ui, key, &id);
         } else if let Pane::Missing(key) = *pane {
             // LAY-49: a kind this build lacks is an empty panel with its
             // name. LAY-74: an Empty slot is one to build from. Both take
