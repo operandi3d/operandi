@@ -227,11 +227,7 @@ fn remap_corners<T: Clone>(
             .collect();
     }
 }
-pub fn bridge_geometry(
-    source: &Mesh,
-    selected: &[u32],
-    p: BridgeParameters,
-) -> Result<BridgeResult> {
+fn check_request(source: &Mesh, selected: &[u32], p: BridgeParameters) -> Result<()> {
     source.validate()?;
     source.require_surface_elements()?;
     if selected.iter().any(|&i| i as usize >= source.faces.len()) {
@@ -240,6 +236,11 @@ pub fn bridge_geometry(
     if !p.tension.is_finite() || p.twist == i32::MIN {
         return Err("Bridge requires finite Tension and normalized Twist".into());
     }
+    Ok(())
+}
+
+/// Every edge's uses: (polygon, from, to).
+fn edge_uses(source: &Mesh) -> EdgeUses {
     let mut edges: EdgeUses = BTreeMap::new();
     for (fi, f) in source.faces.iter().enumerate() {
         for i in 0..f.vertices.len() {
@@ -248,30 +249,11 @@ pub fn bridge_geometry(
             edges.entry(edge_key(a, b)).or_default().push((fi, a, b));
         }
     }
-    // Nothing selected, or a single polygon: nothing happens, no message
-    // (bridge-2026-11-05, BR18/BR19).
-    if selected.len() < 2 {
-        return Ok(BridgeResult {
-            mesh: source.clone(),
-            selected: selected.to_vec(),
-        });
-    }
-    let groups = clusters(source, selected, &edges);
-    let [first, second] = &groups[..] else {
-        return Err(
-            "Bridge needs two separate selections (polygons or clusters that share no edge)".into(),
-        );
-    };
-    let a = section(source, first, &edges)?;
-    let b = section(source, second, &edges)?;
-    let n = a.cycle.len();
-    if a.cycle.iter().any(|v| b.cycle.contains(v)) {
-        return Err("Bridge sections cannot share vertices".into());
-    }
-    if n != b.cycle.len() {
-        return unequal(source, selected, &a, &b, p);
-    }
-    let s = p.segments.max(1) as usize;
+    edges
+}
+
+/// Refuses a bridge of `n` points a ring and `s` segments that is too big.
+fn check_budget(source: &Mesh, n: usize, s: usize) -> Result<()> {
     if n.checked_mul(n).is_none_or(|v| v > 4_000_000)
         || n.checked_mul(s).is_none_or(|v| v > 100_000)
         || source
@@ -299,6 +281,18 @@ pub fn bridge_geometry(
     {
         return Err("Bridge implementation budget: 8,000,000 generated corner-map slots".into());
     }
+    Ok(())
+}
+
+/// The second section's loop, turned and rotated to pair with the first's
+/// points: the nearest matching, then Twist.
+fn matched_target(
+    source: &Mesh,
+    a: &Section,
+    b: &Section,
+    p: BridgeParameters,
+) -> Result<Vec<u32>> {
+    let n = a.cycle.len();
     let mut target = b.cycle.clone();
     if !p.reverse {
         target.reverse();
@@ -325,12 +319,22 @@ pub fn bridge_geometry(
     let twist = (p.twist as u32 as usize) % n;
     let phase = (costs[0].1 + twist) % n;
     target.rotate_left(phase);
-    let mut out = source.clone();
-    let mut rings = vec![a.cycle.clone()];
+    Ok(target)
+}
+
+/// Each pair's curve tangents (out of the first section, into the second).
+fn pair_tangents(
+    source: &Mesh,
+    a: &Section,
+    b: &Section,
+    target: &[u32],
+    mode: BridgeMode,
+) -> Result<Vec<(DVec3, DVec3)>> {
+    let n = a.cycle.len();
     let mut tangents = Vec::with_capacity(n);
-    for (&av, &bv) in a.cycle.iter().zip(&target) {
+    for (&av, &bv) in a.cycle.iter().zip(target) {
         let d = source.vertices[bv as usize] - source.vertices[av as usize];
-        tangents.push(match p.mode {
+        tangents.push(match mode {
             BridgeMode::Linear => (d, d),
             // Sections whose normals are both perpendicular to the span (for
             // example two holes in one plane) give no curve tangent; arc out
@@ -343,8 +347,8 @@ pub fn bridge_geometry(
             }
             BridgeMode::Curve => derivatives(d, a.normal, b.normal),
             BridgeMode::Smooth => {
-                let u = departure(source, &a, av, d)?;
-                let v = departure(source, &b, bv, d)?;
+                let u = departure(source, a, av, d)?;
+                let v = departure(source, b, bv, d)?;
                 if d.dot(u).abs() <= d.length() * 1e-14 && d.dot(v).abs() <= d.length() * 1e-14 {
                     (d, d)
                 } else {
@@ -353,6 +357,22 @@ pub fn bridge_geometry(
             }
         });
     }
+    Ok(tangents)
+}
+
+/// Adds the in-between rings' points to `out` and returns every ring, from
+/// the first section's loop to the second's.
+fn add_rings(
+    source: &Mesh,
+    a: &Section,
+    target: Vec<u32>,
+    tangents: &[(DVec3, DVec3)],
+    s: usize,
+    tension: f64,
+    out: &mut Mesh,
+) -> Result<Vec<Vec<u32>>> {
+    let n = a.cycle.len();
+    let mut rings = vec![a.cycle.clone()];
     for k in 1..s {
         let t = k as f64 / s as f64;
         let t2 = t * t;
@@ -364,7 +384,7 @@ pub fn bridge_geometry(
             let (m0, m1) = tangents[i];
             let point = x * (2. * t3 - 3. * t2 + 1.)
                 + y * (-2. * t3 + 3. * t2)
-                + p.tension * ((t3 - 2. * t2 + t) * m0 + (t3 - t2) * m1);
+                + tension * ((t3 - 2. * t2 + t) * m0 + (t3 - t2) * m1);
             if !point.is_finite() || point.abs().max_element() > 1e9 {
                 return Err("Bridge candidate exceeds finite coordinate limits".into());
             }
@@ -374,6 +394,21 @@ pub fn bridge_geometry(
         rings.push(ring);
     }
     rings.push(target);
+    Ok(rings)
+}
+
+/// Rebuilds `out`'s faces (the kept source faces, then the bridge's quads)
+/// with their corner maps, sets and per-face data. Returns where each source
+/// face went.
+fn rebuild_faces(
+    source: &Mesh,
+    selected: &[u32],
+    p: BridgeParameters,
+    a: &Section,
+    rings: &[Vec<u32>],
+    out: &mut Mesh,
+) -> Vec<Option<u32>> {
+    let n = a.cycle.len();
     out.faces.clear();
     let attr = &source.attributes;
     let mut donors = Vec::new();
@@ -438,9 +473,14 @@ pub fn bridge_geometry(
             .map(|&i| attr.smoothing_labels[i].clone())
             .collect();
     }
-    // R05 explicitly permits retained caps/Flip/Reverse to produce exceptional
-    // boundary incidences. Reuse the versioned exact-incidence integrity ledger
-    // (historically named extrude_edge_uses), never a global validation bypass.
+    remap
+}
+
+/// R05 explicitly permits retained caps/Flip/Reverse to produce exceptional
+/// boundary incidences. Reuse the versioned exact-incidence integrity ledger
+/// (historically named extrude_edge_uses), never a global validation bypass.
+fn rebuild_edge_uses(out: &mut Mesh) {
+    let at = &mut out.attributes;
     at.extrude_edge_uses.clear();
     let mut uses: BTreeMap<_, Vec<_>> = BTreeMap::new();
     for (fi, f) in out.faces.iter().enumerate() {
@@ -457,6 +497,46 @@ pub fn bridge_geometry(
             at.extrude_edge_uses.insert(format!("{x}:{y}"), u);
         }
     }
+}
+
+pub fn bridge_geometry(
+    source: &Mesh,
+    selected: &[u32],
+    p: BridgeParameters,
+) -> Result<BridgeResult> {
+    check_request(source, selected, p)?;
+    let edges = edge_uses(source);
+    // Nothing selected, or a single polygon: nothing happens, no message
+    // (bridge-2026-11-05, BR18/BR19).
+    if selected.len() < 2 {
+        return Ok(BridgeResult {
+            mesh: source.clone(),
+            selected: selected.to_vec(),
+        });
+    }
+    let groups = clusters(source, selected, &edges);
+    let [first, second] = &groups[..] else {
+        return Err(
+            "Bridge needs two separate selections (polygons or clusters that share no edge)".into(),
+        );
+    };
+    let a = section(source, first, &edges)?;
+    let b = section(source, second, &edges)?;
+    let n = a.cycle.len();
+    if a.cycle.iter().any(|v| b.cycle.contains(v)) {
+        return Err("Bridge sections cannot share vertices".into());
+    }
+    if n != b.cycle.len() {
+        return unequal(source, selected, &a, &b, p);
+    }
+    let s = p.segments.max(1) as usize;
+    check_budget(source, n, s)?;
+    let target = matched_target(source, &a, &b, p)?;
+    let tangents = pair_tangents(source, &a, &b, &target, p.mode)?;
+    let mut out = source.clone();
+    let rings = add_rings(source, &a, target, &tangents, s, p.tension, &mut out)?;
+    let remap = rebuild_faces(source, selected, p, &a, &rings, &mut out);
+    rebuild_edge_uses(&mut out);
     out.validate()?;
     Ok(BridgeResult {
         mesh: out,
