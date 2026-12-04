@@ -13,5 +13,6 @@ pub mod packed_mesh;
 pub mod polygon_kind;
 pub mod shared;
 pub(crate) mod slice_cut;
+pub mod static_geometry;
 pub mod topology;
 pub mod topology_cache;

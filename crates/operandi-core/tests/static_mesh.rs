@@ -171,3 +171,117 @@ fn a_static_mesh_survives_save_and_reopen() {
     assert!(text(&e.scene).contains("static_mesh"));
     assert!(!text(&plain).contains("static_mesh"));
 }
+
+/// Round trip: a mesh packed as a Static Mesh holds it comes back equal
+/// in every field, whatever it held.
+#[test]
+fn hs_11_packed_geometry_gives_the_same_mesh_back() {
+    use operandi_core::geometry::static_geometry::StaticGeometry;
+    let round = |mesh: &Mesh| {
+        let packed = StaticGeometry::of(mesh).expect("packs");
+        assert_eq!(packed.polygons(), mesh.faces.len());
+        assert!(packed.mesh() == *mesh);
+    };
+    // Triangles with materials, from an import.
+    let e = imported("round.obj", TWO_OBJECTS);
+    for item in &e.scene.items {
+        round(&item.mesh);
+    }
+    // Quads (not all triangles), with a UV map, a map that leaves corners
+    // out, normals, a weight map, parts and a list that doesn't fit.
+    let mut mesh = Mesh::box_mesh(DVec3::ZERO, DVec3::ONE, 1).unwrap();
+    let corners: Vec<usize> = mesh.faces.iter().map(|f| f.vertices.len()).collect();
+    let lists = |k: f64| -> Vec<Vec<Option<DVec2>>> {
+        corners
+            .iter()
+            .enumerate()
+            .map(|(f, &n)| {
+                (0..n)
+                    .map(|c| (c != 1 || f != 2).then(|| DVec2::new(f as f64 * k, (c % 2) as f64)))
+                    .collect()
+            })
+            .collect()
+    };
+    mesh.uv_maps.insert("Texture".into(), lists(0.25));
+    mesh.uv_maps.insert("Short".into(), lists(1.)[..2].to_vec());
+    mesh.attributes.corner_normals.insert(
+        "Normals".into(),
+        corners.iter().map(|&n| vec![Some(DVec3::Y); n]).collect(),
+    );
+    mesh.attributes.corner_weights.insert(
+        "Weight".into(),
+        corners.iter().map(|&n| vec![Some(-0.0); n]).collect(),
+    );
+    mesh.attributes
+        .vertex_sets
+        .insert("Set".into(), [0, 3].into());
+    mesh.faces[1].part = Some("Lid".into());
+    mesh.faces[1].smooth = !mesh.faces[1].smooth;
+    mesh.faces[4].material = "Other".into();
+    mesh.faces[5].material_label = Some("Label".into());
+    round(&mesh);
+    // A polygon's own UV list.
+    mesh.faces[3].uv = Some(vec![DVec2::X; corners[3]]);
+    round(&mesh);
+    mesh.faces[3].uv = Some(vec![DVec2::X]);
+    assert!(
+        StaticGeometry::of(&mesh).is_none(),
+        "a list that doesn't fit"
+    );
+    round(&Mesh::default());
+}
+
+/// Probe (run by hand): the bytes a triangle takes packed, against the
+/// editable mesh's own lists. 2 million triangles with UVs, in 200
+/// objects.
+/// `cargo test --release --locked --workspace -- static_mesh::static_memory_probe --ignored --nocapture`
+#[test]
+#[ignore]
+fn static_memory_probe() {
+    use operandi_core::geometry::static_geometry::StaticGeometry;
+    let n = 1000usize;
+    let per = n / 200;
+    let mut t = String::new();
+    for y in 0..=n {
+        for x in 0..=n {
+            let (u, v) = (x as f64 / n as f64, y as f64 / n as f64);
+            t.push_str(&format!("v {x} {y} 0\nvt {u} {v}\n"));
+        }
+    }
+    for y in 0..n {
+        if y % per == 0 {
+            t.push_str(&format!(
+                "o Part{}\nusemtl Material_{}\n",
+                y / per,
+                y / per % 7
+            ));
+        }
+        for x in 0..n {
+            let a = y * (n + 1) + x + 1;
+            let (b, c, d) = (a + 1, a + n + 2, a + n + 1);
+            t.push_str(&format!(
+                "f {a}/{a} {b}/{b} {c}/{c}\nf {a}/{a} {c}/{c} {d}/{d}\n"
+            ));
+        }
+    }
+    let e = imported("probe.obj", &t);
+    let (mut triangles, mut editable, mut packed) = (0, 0, 0);
+    for mesh in e.scene.items.iter().map(|i| &i.mesh) {
+        triangles += mesh.faces.len();
+        editable += mesh.vertices.len() * 24 + mesh.faces.len() * std::mem::size_of::<Face>();
+        for f in mesh.faces.iter() {
+            editable += f.vertices.capacity() * 4 + f.material.capacity();
+        }
+        for lists in mesh.uv_maps.values() {
+            editable += lists.iter().map(|l| 24 + l.capacity() * 24).sum::<usize>();
+        }
+        let geometry = StaticGeometry::of(mesh).unwrap();
+        assert!(geometry.mesh() == **mesh);
+        packed += geometry.bytes();
+    }
+    eprintln!(
+        "PROBE static geometry: {triangles} triangles, editable lists {} B/triangle, packed {} B/triangle",
+        editable / triangles,
+        packed / triangles
+    );
+}
