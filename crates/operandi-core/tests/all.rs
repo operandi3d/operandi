@@ -535,6 +535,8 @@ mod mesh_paint_spec;
 mod mesh_size_limit;
 #[path = "mesh_stack_boolean_merge.rs"]
 mod mesh_stack_boolean_merge;
+#[path = "mesh_stack_group_scripts.rs"]
+mod mesh_stack_group_scripts;
 #[path = "mesh_stack_links.rs"]
 mod mesh_stack_links;
 #[path = "mesh_stack_selops.rs"]
@@ -601,6 +603,8 @@ mod meshop_element_selection;
 mod meshop_falloff_batch7;
 #[path = "meshop_falloff_groups.rs"]
 mod meshop_falloff_groups;
+#[path = "meshop_falloff_helpers.rs"]
+mod meshop_falloff_helpers;
 #[path = "meshop_falloff_stack.rs"]
 mod meshop_falloff_stack;
 #[path = "meshop_ghost_view.rs"]
