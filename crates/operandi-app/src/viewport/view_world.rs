@@ -445,6 +445,12 @@ impl WorldFrame<'_> {
             let Ok(matrix) = display_scene.world_matrix(item.id) else {
                 continue;
             };
+            // Hidden whole (Hide Selected on every polygon), it draws
+            // nothing and keeps what it had built for Unhide
+            // (gpu_scene.rs `Resident::park`).
+            if self.resident_cache.parked(item.id) {
+                continue;
+            }
             if self.draws_stand_in(draw, item, matrix, pass) {
                 continue;
             }

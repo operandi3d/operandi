@@ -117,6 +117,9 @@ pub struct FaceSummary {
     pub plain_triangles: u64,
     /// Every distinct `Face::part`, sorted.
     pub parts: Vec<String>,
+    /// How many distinct points the polygons use: fewer than the mesh's
+    /// points when some belong to no polygon.
+    pub points_used: usize,
 }
 impl Mesh {
     pub fn face_summary(&self) -> std::sync::Arc<FaceSummary> {
@@ -124,7 +127,18 @@ impl Mesh {
             let mut out = FaceSummary::default();
             let mut materials = BTreeSet::new();
             let mut parts = BTreeSet::new();
+            let mut used: Vec<bool> = Vec::new();
             for f in faces {
+                for &v in &f.vertices {
+                    let v = v as usize;
+                    if v >= used.len() {
+                        used.resize(v + 1, false);
+                    }
+                    if !used[v] {
+                        used[v] = true;
+                        out.points_used += 1;
+                    }
+                }
                 if let Some(part) = &f.part
                     && !parts.contains(part)
                 {

@@ -683,3 +683,33 @@ fn show_meshes_off_hides_meshes_drawn_from_the_graphics_card() {
     assert!(!a.resident_cache.parked(id));
     assert_eq!(a.resident_cache.builds(), builds, "nothing built again");
 }
+
+/// Hide Selected on every polygon of a mesh, then Unhide: the mesh keeps
+/// what it had built, so it comes back without being built again (about
+/// half a minute on a tester's 13-million-polygon part, 2026-12-05).
+#[test]
+fn hide_selected_on_a_whole_mesh_then_unhide_builds_nothing() {
+    let ctx = Context::default();
+    theme::install(&ctx);
+    let size = vec2(1440., 900.);
+    let mut a = app();
+    a.force_resident = true;
+    draw(&mut a, &ctx, size, vec![]);
+    let id = a.editor.scene.active().unwrap().id;
+    let builds = a.resident_cache.builds();
+    let polygons = a.editor.scene.active().unwrap().mesh.faces.len() as u32;
+    a.editor.scene.selection.mode = Mode::Polygon;
+    a.editor.scene.selection.faces = (0..polygons).collect();
+    a.execute("hide.sel");
+    assert_eq!(
+        a.editor.scene.active().unwrap().elements.hidden.faces.len(),
+        polygons as usize
+    );
+    draw(&mut a, &ctx, size, vec![]);
+    assert!(a.resident_cache.parked(id), "kept, not drawn");
+    a.execute("unhide");
+    draw(&mut a, &ctx, size, vec![]);
+    assert!(!a.resident_cache.parked(id));
+    assert!(a.resident_cache.cached(id).is_some(), "back again");
+    assert_eq!(a.resident_cache.builds(), builds, "nothing built again");
+}

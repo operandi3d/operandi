@@ -2786,6 +2786,16 @@ fn corners(mesh: &Mesh, face: usize) -> Vec<[usize; 3]> {
     })
 }
 
+/// Whether every polygon of `item` is hidden (HID-03) and every point
+/// belongs to a polygon, so the item draws nothing at all: a hidden
+/// polygon's points and edges stay only while a shown polygon uses them.
+pub fn hidden_whole(item: &Item) -> bool {
+    let polygons = item.mesh.faces.len();
+    polygons > 0
+        && item.elements.hidden.faces.len() == polygons
+        && item.mesh.face_summary().points_used == item.mesh.vertices.len()
+}
+
 impl Resident {
     /// The item's geometry, rebuilt only when its key changed. `selection`
     /// is (whole item selected, selected polygons, mirrored polygons) for
@@ -3953,8 +3963,10 @@ impl Resident {
     /// few small compares, and the fill is a plain triangle list.
     pub fn drawn_triangles(&self, item: &Item) -> Option<u64> {
         let e = self.items.get(&item.id)?;
+        // Hidden whole, an item keeps what was built before the hide
+        // (`park`).
         let current = Shared::same(&e.key.mesh.0, item.mesh.shared())
-            && e.key.elements == item.elements
+            && (e.key.elements == item.elements || hidden_whole(item))
             && e.key
                 .subdivision
                 .as_ref()
@@ -4110,6 +4122,11 @@ impl Resident {
     /// mesh of tens of millions of triangles again took half a minute
     /// (a tester's scene, 2026-12-04), and two views of which one hid
     /// the meshes built every item again each frame.
+    ///
+    /// A shown item whose polygons are all hidden (Hide Selected on a
+    /// whole mesh, `hidden_whole`) is parked too, with the geometry it
+    /// had before (`drawn_triangles`): it draws nothing either way, and
+    /// Unhide then shows what is already built.
     pub fn park<'a>(
         &mut self,
         items: impl Iterator<Item = &'a Item>,
@@ -4121,7 +4138,10 @@ impl Resident {
         if room {
             parked.extend(
                 items
-                    .filter(|i| !shown.contains(&i.id) && self.drawn_triangles(i).is_some())
+                    .filter(|i| {
+                        (!shown.contains(&i.id) || hidden_whole(i))
+                            && self.drawn_triangles(i).is_some()
+                    })
                     .map(|i| i.id),
             );
         }
@@ -6899,6 +6919,50 @@ mod tests {
         assert!(resident.park(scene.iter(), &nobody, false).is_empty());
         resident.retain(&nobody);
         assert!(!resident.holds(item.id));
+    }
+
+    /// Hide Selected on every polygon of a mesh keeps what was built, so
+    /// Unhide builds nothing; a mesh hidden in part, or one with points
+    /// that belong to no polygon (they still draw), is built as before.
+    #[test]
+    fn a_mesh_hidden_whole_keeps_its_geometry_for_unhide() {
+        let item = box_and_moved().0;
+        let shown = BTreeSet::from([item.id]);
+        let mut resident = Resident::default();
+        drawn(&mut resident, &item);
+        let polygons = item.mesh.faces.len() as u32;
+        let mut hidden = item.clone();
+        hidden.elements.hidden.faces = (0..polygons).collect();
+        assert!(hidden_whole(&hidden));
+        // Hidden whole: parked though its eye is on, nothing built.
+        assert_eq!(resident.park([hidden.clone()].iter(), &shown, true), &shown);
+        resident.retain(&shown);
+        assert!(resident.holds(item.id));
+        // Unhide: the same geometry, nothing built.
+        assert!(
+            resident
+                .park([item.clone()].iter(), &shown, true)
+                .is_empty()
+        );
+        drawn(&mut resident, &item);
+        assert_eq!(resident.builds(), 1);
+        // No room: not parked, so the views build it hidden.
+        assert!(
+            resident
+                .park([hidden.clone()].iter(), &shown, false)
+                .is_empty()
+        );
+        // Hidden in part: drawn, so built.
+        let mut part = item.clone();
+        part.elements.hidden.faces = (1..polygons).collect();
+        assert!(!hidden_whole(&part));
+        assert!(resident.park([part].iter(), &shown, true).is_empty());
+        // A point of no polygon still draws.
+        let mut loose = hidden.clone();
+        let mut mesh = (*loose.mesh).clone();
+        mesh.vertices.push(DVec3::splat(2.));
+        loose.mesh = mesh.into();
+        assert!(!hidden_whole(&loose));
     }
 
     #[test]
