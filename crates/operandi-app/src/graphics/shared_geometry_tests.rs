@@ -657,15 +657,15 @@ fn a_tiny_unselected_item_is_not_drawn_and_the_picture_is_the_same() {
             a.editor.scene.select_item(Some(made[1]));
             // (A frame may take more than one pass, so items left out are
             // counted only as some or none.)
-            let before = crate::viewport::out_of_view::left_out();
+            let before = crate::viewport::out_of_view::left_small();
             picture(&mut a, &ctx);
             let small = picture(&mut a, &ctx);
-            let left_small = crate::viewport::out_of_view::left_out() - before;
+            let left_small = crate::viewport::out_of_view::left_small() - before;
             // Only the selected one is tiny now: nothing is left out.
             a.editor.scene.item_mut(made[0]).unwrap().transform.scale = DVec3::ONE;
-            let before = crate::viewport::out_of_view::left_out();
+            let before = crate::viewport::out_of_view::left_small();
             let grown = picture(&mut a, &ctx);
-            let left_grown = crate::viewport::out_of_view::left_out() - before;
+            let left_grown = crate::viewport::out_of_view::left_small() - before;
             (small, grown, (left_small, left_grown))
         });
         crate::gpu_scene::set_reference_drawing(false);

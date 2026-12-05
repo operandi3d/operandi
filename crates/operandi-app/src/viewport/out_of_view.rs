@@ -99,6 +99,22 @@ thread_local! {
     /// Items left undrawn for being out of view, on this thread (tests).
     static LEFT_OUT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
+#[cfg(test)]
+thread_local! {
+    /// Items left undrawn for being too small, on this thread (tests).
+    static LEFT_SMALL: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+/// Counts an item left undrawn for being too small (tests read it).
+pub(super) fn count_left_small() {
+    #[cfg(test)]
+    LEFT_SMALL.with(|n| n.set(n.get() + 1));
+}
+/// How many times this thread's frames left an item undrawn for being
+/// too small (`too_small`).
+#[cfg(test)]
+pub(crate) fn left_small() -> u64 {
+    LEFT_SMALL.with(std::cell::Cell::get)
+}
 /// Counts an item left undrawn for being out of view (tests read it).
 pub(super) fn count_left_out() {
     #[cfg(test)]
