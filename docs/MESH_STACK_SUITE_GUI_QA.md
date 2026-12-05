@@ -193,23 +193,6 @@ Stack tab in front.
 19. Repeat 16-18 with two falloffs on a Push step (right-click > Group,
     Ungroup, drags in and out).
 
-## Tight Conversion (GitHub #502, 2026-12-05)
-
-Start: a new mesh with a Cube step, a Polygon Bevel step (Inset 0.1,
-Shift 0.1), then a Loop Slice step, the Mesh Stack tab in front.
-
-1. On the Loop Slice step add **Select by Previous Operation** naming the
-   bevel's side polygons: the slice cuts every edge those polygons touch
-   (rims included).
-2. Turn **Tight Conversion** on in that row's tab: only the edges running
-   across the side polygons are sliced; the row's tooltip says "tight".
-3. On a Polygon Bevel step add a Select by Index of edges with **Convert
-   From** Edges, picking one polygon's four edges: the bevel takes only
-   that polygon (all its edges are picked; Tight Conversion changes
-   nothing here). Pick three of its edges: no polygon.
-4. Ctrl+Z / Ctrl+Shift+Z flip the setting back and forth; save and
-   reopen keeps it.
-
 ## Grow / Shrink and Boundary Edges (GitHub #494, 2026-12-05)
 
 Start: a new mesh with a Plane step (5 x 5 segments), then a Polygon
@@ -258,4 +241,45 @@ Bevel two Select by Index rows. Polygons mode, Mesh Stack tab in front.
    green crosses. A Select by Border row on a closed cube: no green
    (whole mesh, nothing to outline).
 9. Preferences > Colors: Selection Operations changes the green.
+
+## Ghosted view, Hide and the Base Mesh row (GitHub #494, 2026-12-05)
+
+Start: a new mesh with a Cube step and a Polygon Bevel step. Polygons
+mode, Mesh Stack tab in front.
+
+1. The list's header shows **Ghosted** and **Hide**, both on. Click the
+   Cube row: the viewport shows the plain cube; no ghost.
+2. Turn **Hide** off: the bevelled result shows as a faint light-blue
+   see-through fill over the cube. Click on the ghost where it sticks
+   out past the cube: nothing is picked from it.
+3. Preferences > Display > Ghosted Mesh Drawing: Drawing Style now reads
+   Shade. Set Wireframe: the ghost becomes light-blue edges. Set Hide:
+   the header's Hide button turns on. Opacity 50: the ghost is stronger.
+   Colors > Ghosted Mesh changes its colour.
+4. Click the Bevel row (the top): no ghost (it is the result).
+5. Turn **Ghosted** off, click the Cube row: the viewport shows the
+   bevelled result and polygons are picked on it.
+6. Switch to Items mode. Click the **Base Mesh** row: Edit Base Mesh is
+   on (Base button lit), the mode is Polygons, Ghosted turned back on,
+   and the empty Base Mesh shows with the ghost (Hide off).
+7. Click the Bevel row: Edit Base Mesh turns off.
+8. Right-click the mesh in the Items list: **Edit Base Mesh** turns it
+   on; the same menu then says **Stop Editing Base Mesh**.
+
+## Tight Conversion (GitHub #502, 2026-12-05)
+
+Start: a new mesh with a Cube step, a Polygon Bevel step (Inset 0.1,
+Shift 0.1), then a Loop Slice step, the Mesh Stack tab in front.
+
+1. On the Loop Slice step add **Select by Previous Operation** naming the
+   bevel's side polygons: the slice cuts every edge those polygons touch
+   (rims included).
+2. Turn **Tight Conversion** on in that row's tab: only the edges running
+   across the side polygons are sliced; the row's tooltip says "tight".
+3. On a Polygon Bevel step add a Select by Index of edges with **Convert
+   From** Edges, picking one polygon's four edges: the bevel takes only
+   that polygon (all its edges are picked; Tight Conversion changes
+   nothing here). Pick three of its edges: no polygon.
+4. Ctrl+Z / Ctrl+Shift+Z flip the setting back and forth; save and
+   reopen keeps it.
 
