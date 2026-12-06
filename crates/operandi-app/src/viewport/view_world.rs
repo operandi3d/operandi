@@ -346,6 +346,22 @@ impl WorldFrame<'_> {
         // time are made on worker threads before the items are
         // walked (subdivision_view.rs `prepare`; they are over
         // half the work of opening a film set).
+        // While the view is being used, a frame builds for a much shorter
+        // time (gpu_memory.rs `FILL_TIME_INTERACTING`). Not for a tool
+        // that is merely live: it stays live between drags.
+        let used = self.navigation.is_some()
+            || ctx.input(|i| {
+                i.pointer.any_down()
+                    || i.events.iter().any(|e| {
+                        matches!(
+                            e,
+                            eframe::egui::Event::Key { .. }
+                                | eframe::egui::Event::Text(_)
+                                | eframe::egui::Event::MouseWheel { .. }
+                        )
+                    })
+            });
+        self.gpu_memory.fill.interact(used);
         let ahead = self.gpu_memory.fill.ahead();
         let later = if ahead.is_some() && self.gpu_memory.fill.limited() {
             self.built_later(draw, &ready_ids, remembered)
@@ -441,7 +457,8 @@ impl WorldFrame<'_> {
     }
 
     /// The next small plain items not built yet, built ahead on every core
-    /// (gpu_scene.rs `prebuild`), up to `PREBUILD_POLYGONS`: the item walk
+    /// (gpu_scene.rs `prebuild`), up to `PREBUILD_POLYGONS` (fewer while the
+    /// view is being used): the item walk
     /// then takes them instead of building them one at a time.
     fn prebuild_waiting(
         &mut self,
@@ -453,6 +470,11 @@ impl WorldFrame<'_> {
         let selection = &display_scene.selection;
         let selected: std::collections::HashSet<u64> =
             display_scene.selected_items().into_iter().collect();
+        let most = if self.gpu_memory.fill.interacting() {
+            crate::gpu_scene::PREBUILD_POLYGONS_INTERACTING
+        } else {
+            crate::gpu_scene::PREBUILD_POLYGONS
+        };
         let mut polygons = 0;
         let waiting: Vec<(&operandi_core::Item, glam::DMat4)> = display_scene
             .items
@@ -474,7 +496,7 @@ impl WorldFrame<'_> {
             .filter_map(|i| Some((i, display_scene.world_matrix(i.id).ok()?)))
             .take_while(|(i, _)| {
                 polygons += i.mesh.polygon_count();
-                polygons <= crate::gpu_scene::PREBUILD_POLYGONS
+                polygons <= most
             })
             .collect();
         self.resident_cache
