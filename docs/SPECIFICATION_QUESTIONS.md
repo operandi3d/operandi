@@ -6,6 +6,10 @@ out on 2026-11-20; the tools they covered were re-checked against the clean
 specs in `specifications/`. Route behaviour questions to the separate research
 side and ask for observable setup, actions and results only.
 
+## Move handles after release (GitHub #697)
+
+- Section 4 of the Action Center rule sheet keeps the combined Transform pivot at Origin between drags. With Origin in Item mode, activate Move, drag, and release. *Provisional:* the Move handles follow the translation. Should subsequent rotations and scales also use a translated handle position?
+
 ## M1.5 selection continuation and fill — 2026-10-30 (provisional)
 
 - SEL-Q-M1: Select Between with two equally short routes (e.g. opposite faces of

@@ -136,9 +136,11 @@ impl Editor {
         // Item mode: the frame is the Action Center's own answer for the
         // items where they now are (section 4), so Origin stays the
         // origin and a placed centre stays where it was put; an item's
-        // own pivot has moved with it.
+        // own pivot has moved with it. For Move at Origin (#697), keep the
+        // translated handle. Moving does not use that point as a pivot.
         if self.scene.selection.mode == Mode::Item
             && live.tool.transforms_items()
+            && !(live.tool == Tool::Move && self.action_context.center == crate::CenterMode::Origin)
             && live.action_frame.is_some()
             && let Ok(frame) = (crate::pivot_service::PivotRequest {
                 placed: live.placed_centre,
