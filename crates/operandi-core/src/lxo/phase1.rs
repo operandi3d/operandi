@@ -952,6 +952,7 @@ fn scene(
             multires: None,
             usd_origin: None,
             reference: None,
+            surface_generator: None,
             visible,
             parent,
             transform,
@@ -996,6 +997,7 @@ fn scene(
             multires: None,
             usd_origin: None,
             reference: None,
+            surface_generator: None,
             visible: true,
             parent: None,
             transform: Transform {

@@ -19,7 +19,14 @@ pub(super) const MAX_LOAD_BYTES: u64 = 256 << 30;
 /// Newest native version this build reads and writes.
 // Version numbers: renumber here (and in the tests that name them) when
 // branches merge in another order.
-const CURRENT_VERSION: u32 = BLOCKS_VERSION;
+const CURRENT_VERSION: u32 = SURFACE_GENERATOR_VERSION;
+/// Version 95: Surface Generator items (`Item::surface_generator`). An
+/// older build would refuse the unknown field; a scene without one keeps
+/// its older number.
+const SURFACE_GENERATOR_VERSION: u32 = 95;
+fn has_v95_surface_generators(scene: &Scene) -> bool {
+    scene.items.iter().any(|i| i.surface_generator.is_some())
+}
 /// Version 94: a scene with big mesh lists is saved with them outside its
 /// JSON, as raw blocks (block_file.rs). Not a thing a scene holds but a
 /// way its file is laid out, so it is the writer that stamps it
@@ -928,7 +935,9 @@ fn native_version(
     preset: Option<&crate::preset::PresetHeader>,
     has_graphs: bool,
 ) -> u32 {
-    if has_v93_packed_normals(scene) {
+    if has_v95_surface_generators(scene) {
+        SURFACE_GENERATOR_VERSION
+    } else if has_v93_packed_normals(scene) {
         PACKED_NORMALS_VERSION
     } else if has_v92_tight_convert(scene) {
         TIGHT_CONVERT_VERSION
