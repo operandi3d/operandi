@@ -196,6 +196,17 @@ impl Fill {
             false
         }
     }
+    /// Whether this view's building is bounded at all: `admit` can say no.
+    /// (Not in tests and picture captures, which build everything.)
+    pub fn limited(&self) -> bool {
+        self.time.is_some() && !self.whole
+    }
+    /// An item not built yet is left for a later frame without asking for
+    /// time (view_world.rs `built_later`: the view can't see it, and items
+    /// it can see are still to build).
+    pub fn wait(&mut self) {
+        self.waiting += 1;
+    }
     /// The view is prepared, in `took` (a frame takes at least that).
     pub fn end(&mut self, took: Duration) {
         self.last = self.last.max(took);
