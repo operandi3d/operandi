@@ -78,6 +78,16 @@ const BUDGET_ENV: &str = "OPERANDI_GPU_BUDGET_MB";
 pub const FILL_TIME: Duration = Duration::from_millis(200);
 /// ...and the most, however slow the frames are.
 const FILL_MOST: Duration = Duration::from_secs(2);
+/// The time a frame may spend on them while the view is being used
+/// (`Fill::interact`: orbiting, dragging, typing): about half of a frame
+/// at 60 a second, so the pointer and the keys stay smooth while the scene
+/// fills in. Slow frames don't stretch it. (Huge-scene plan F1: with 200 ms
+/// and up, orbiting a scene that was still loading moved in jumps.)
+pub const FILL_TIME_INTERACTING: Duration = Duration::from_millis(8);
+/// How long after its last input a view still counts as being used: wheel
+/// steps and typed keys arrive with gaps between them, and the time would
+/// otherwise jump back to `FILL_TIME` between two of them.
+const INTERACTING_TAIL: Duration = Duration::from_millis(250);
 
 /// A big scene fills in over frames (Jason's film sets, big-scene-perf
 /// 2026-11-29): a frame builds the items the card doesn't hold yet for a
@@ -111,6 +121,8 @@ pub struct Fill {
     pending: bool,
     /// This view builds everything (`begin`).
     whole: bool,
+    /// When the view was last being used (`interact`).
+    interacted: Option<Instant>,
 }
 impl Default for Fill {
     fn default() -> Self {
@@ -126,6 +138,7 @@ impl Default for Fill {
             taken_before: 0,
             pending: true,
             whole: false,
+            interacted: None,
         }
     }
 }
@@ -146,10 +159,26 @@ impl Fill {
         self.waiting_polygons = 0;
         self.taken_before = std::mem::take(&mut self.taken);
     }
+    /// Says whether the view is being used this frame (a view gesture, a
+    /// pointer button held, a key, text or wheel event): while it is, and
+    /// for `INTERACTING_TAIL` after, a frame builds for
+    /// `FILL_TIME_INTERACTING` at most.
+    pub fn interact(&mut self, used: bool) {
+        if used {
+            self.interacted = Some(Instant::now());
+        }
+    }
+    /// Whether the view is being used (`interact`).
+    pub fn interacting(&self) -> bool {
+        self.interacted
+            .is_some_and(|at| at.elapsed() < INTERACTING_TAIL)
+    }
     /// The time this view may spend on unbuilt items (`admit`).
     fn most(&self, time: Duration) -> Duration {
         if time.is_zero() {
             time
+        } else if self.interacting() {
+            time.min(FILL_TIME_INTERACTING)
         } else {
             time.max(self.last / 2).min(FILL_MOST.max(time))
         }
@@ -195,6 +224,17 @@ impl Fill {
             self.waiting += 1;
             false
         }
+    }
+    /// Whether this view's building is bounded at all: `admit` can say no.
+    /// (Not in tests and picture captures, which build everything.)
+    pub fn limited(&self) -> bool {
+        self.time.is_some() && !self.whole
+    }
+    /// An item not built yet is left for a later frame without asking for
+    /// time (view_world.rs `built_later`: the view can't see it, and items
+    /// it can see are still to build).
+    pub fn wait(&mut self) {
+        self.waiting += 1;
     }
     /// The view is prepared, in `took` (a frame takes at least that).
     pub fn end(&mut self, took: Duration) {
@@ -922,6 +962,35 @@ mod tests {
 
     fn none() -> BTreeSet<u64> {
         BTreeSet::new()
+    }
+
+    /// While the view is being used a frame builds for
+    /// `FILL_TIME_INTERACTING` at most, however slow the frames; a little
+    /// after the last input it has `FILL_TIME` again (huge-scene plan F1).
+    #[test]
+    fn a_view_being_used_builds_for_a_shorter_time() {
+        let mut fill = Fill {
+            time: Some(FILL_TIME),
+            ..Default::default()
+        };
+        fill.begin(false);
+        assert_eq!(fill.most(FILL_TIME), FILL_TIME);
+        fill.interact(true);
+        assert!(fill.interacting());
+        assert_eq!(fill.most(FILL_TIME), FILL_TIME_INTERACTING);
+        // Slow frames stretch the idle time, never this one.
+        fill.last = Duration::from_secs(1);
+        assert_eq!(fill.most(FILL_TIME), FILL_TIME_INTERACTING);
+        // A frame without input right after one with: still being used.
+        fill.interact(false);
+        assert_eq!(fill.most(FILL_TIME), FILL_TIME_INTERACTING);
+        // "One item a frame" (a time of zero) stays that.
+        assert_eq!(fill.most(Duration::ZERO), Duration::ZERO);
+        // The input is a while ago: the idle time, half the slow frame.
+        fill.interacted = Instant::now().checked_sub(2 * INTERACTING_TAIL);
+        assert!(fill.interacted.is_some(), "the clock has run that long");
+        assert!(!fill.interacting());
+        assert_eq!(fill.most(FILL_TIME), Duration::from_millis(500));
     }
 
     #[test]

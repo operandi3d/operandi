@@ -95,6 +95,9 @@ struct ItemPass {
     remembered: Option<u64>,
     /// Every selected item (N09).
     item_picked: std::collections::HashSet<u64>,
+    /// Items not built yet that this view can't see, while ones it can
+    /// see are still to build: those are built first (`built_later`).
+    later: std::collections::HashSet<u64>,
 }
 
 use gpu_scene::Picked as PickedFill;
@@ -343,9 +346,30 @@ impl WorldFrame<'_> {
         // time are made on worker threads before the items are
         // walked (subdivision_view.rs `prepare`; they are over
         // half the work of opening a film set).
+        // While the view is being used, a frame builds for a much shorter
+        // time (gpu_memory.rs `FILL_TIME_INTERACTING`). Not for a tool
+        // that is merely live: it stays live between drags.
+        let used = self.navigation.is_some()
+            || ctx.input(|i| {
+                i.pointer.any_down()
+                    || i.events.iter().any(|e| {
+                        matches!(
+                            e,
+                            eframe::egui::Event::Key { .. }
+                                | eframe::egui::Event::Text(_)
+                                | eframe::egui::Event::MouseWheel { .. }
+                        )
+                    })
+            });
+        self.gpu_memory.fill.interact(used);
         let ahead = self.gpu_memory.fill.ahead();
+        let later = if ahead.is_some() && self.gpu_memory.fill.limited() {
+            self.built_later(draw, &ready_ids, remembered)
+        } else {
+            Default::default()
+        };
         if ahead.is_some() {
-            self.prebuild_waiting(&ready_ids, remembered);
+            self.prebuild_waiting(&ready_ids, remembered, &later);
         }
         if self.viewport_gpu.is_some()
             && crate::subd_gpu::on()
@@ -362,6 +386,7 @@ impl WorldFrame<'_> {
                             && !muscle_wire.contains_key(&i.id)
                             && !active_ids.contains(&i.id)
                             && remembered != Some(i.id)
+                            && !later.contains(&i.id)
                             && !self.resident_cache.holds(i.id)
                     })
                     .take(count),
@@ -374,21 +399,82 @@ impl WorldFrame<'_> {
             ready_ids,
             remembered,
             item_picked: self.editor.scene.selected_items().into_iter().collect(),
+            later,
+        }
+    }
+
+    /// The items not built yet that lie wholly outside this view
+    /// (out_of_view.rs), when some item not built yet lies inside it:
+    /// this frame's building time goes to what the view shows, and the
+    /// rest is built once that is done. A model of a couple of thousand
+    /// parts was built in list order, so the part filling the view could
+    /// be the last to appear. Empty while the view draws shadows (an item
+    /// out of view may cast one into it) or in the Advanced style
+    /// (displacement moves a surface out of its mesh's box), and for the
+    /// meshes being edited, which never wait.
+    fn built_later(
+        &self,
+        draw: &crate::gpu::WorldDraw,
+        ready_ids: &std::collections::HashSet<u64>,
+        remembered: Option<u64>,
+    ) -> std::collections::HashSet<u64> {
+        let advanced = draw
+            .looks
+            .iter()
+            .any(|look| look.style == crate::view_display::Style::Advanced);
+        if draw.shadows || advanced || crate::gpu_scene::reference_drawing() {
+            return Default::default();
+        }
+        let display_scene = self.display_scene;
+        let mut outside = std::collections::HashSet::new();
+        let mut any_inside = false;
+        for item in display_scene.items.iter().filter(|i| {
+            self.resident.contains(&i.id)
+                && !self.boxed.contains(&i.id)
+                && !self.muscle_wire.contains_key(&i.id)
+                && !ready_ids.contains(&i.id)
+                && remembered != Some(i.id)
+                && !self.resident_cache.holds(i.id)
+        }) {
+            let Ok(matrix) = display_scene.world_matrix(item.id) else {
+                continue;
+            };
+            let out = item
+                .mesh
+                .bounds()
+                .is_some_and(|(lo, hi)| out_of_view::out_of_view(&draw.camera, lo, hi, matrix));
+            if out {
+                outside.insert(item.id);
+            } else {
+                any_inside = true;
+            }
+        }
+        if any_inside {
+            outside
+        } else {
+            Default::default()
         }
     }
 
     /// The next small plain items not built yet, built ahead on every core
-    /// (gpu_scene.rs `prebuild`), up to `PREBUILD_POLYGONS`: the item walk
+    /// (gpu_scene.rs `prebuild`), up to `PREBUILD_POLYGONS` (fewer while the
+    /// view is being used): the item walk
     /// then takes them instead of building them one at a time.
     fn prebuild_waiting(
         &mut self,
         active_ids: &std::collections::HashSet<u64>,
         remembered: Option<u64>,
+        later: &std::collections::HashSet<u64>,
     ) {
         let display_scene = self.display_scene;
         let selection = &display_scene.selection;
         let selected: std::collections::HashSet<u64> =
             display_scene.selected_items().into_iter().collect();
+        let most = if self.gpu_memory.fill.interacting() {
+            crate::gpu_scene::PREBUILD_POLYGONS_INTERACTING
+        } else {
+            crate::gpu_scene::PREBUILD_POLYGONS
+        };
         let mut polygons = 0;
         let waiting: Vec<(&operandi_core::Item, glam::DMat4)> = display_scene
             .items
@@ -402,6 +488,7 @@ impl WorldFrame<'_> {
                     && !selected.contains(&i.id)
                     && selection.faces_of(i.id).is_empty()
                     && !self.whole.as_ref().is_some_and(|(base, _)| base.id == i.id)
+                    && !later.contains(&i.id)
                     && !self.resident_cache.holds(i.id)
                     && i.mesh.polygon_count() < crate::gpu_scene::PARALLEL_BUILD
                     && !operandi_core::subdivision::slot_has_smooth(&i.mesh)
@@ -409,7 +496,7 @@ impl WorldFrame<'_> {
             .filter_map(|i| Some((i, display_scene.world_matrix(i.id).ok()?)))
             .take_while(|(i, _)| {
                 polygons += i.mesh.polygon_count();
-                polygons <= crate::gpu_scene::PREBUILD_POLYGONS
+                polygons <= most
             })
             .collect();
         self.resident_cache
@@ -644,13 +731,21 @@ impl WorldFrame<'_> {
         // An item not built yet waits as a box once this
         // frame has built for long enough (gpu_memory.rs
         // `Fill`); the meshes being edited never wait.
-        let waits = !pass.ready_ids.contains(&item.id)
+        let unbuilt = !pass.ready_ids.contains(&item.id)
             && remembered != Some(item.id)
-            && !self.resident_cache.holds(item.id)
-            && !self.gpu_memory.fill.admit();
+            && !self.resident_cache.holds(item.id);
+        // One this view can't see waits for the ones it can
+        // (`built_later`), and needs no box.
+        let later = unbuilt && pass.later.contains(&item.id);
+        let waits = if later {
+            self.gpu_memory.fill.wait();
+            true
+        } else {
+            unbuilt && !self.gpu_memory.fill.admit()
+        };
         // How far the view has filled in (its loading bar).
         self.gpu_memory.fill.count(item.mesh.polygon_count(), waits);
-        if waits {
+        if waits && !later {
             box_strokes(
                 item.mesh.bounds(),
                 matrix,

@@ -2701,6 +2701,11 @@ pub struct Resident {
 /// about a second of one core's building, a fraction of a frame on all of
 /// them.
 pub const PREBUILD_POLYGONS: usize = 1_000_000;
+/// ...and while the view is being used (gpu_memory.rs
+/// `FILL_TIME_INTERACTING`): the same share of it as that time is of
+/// `FILL_TIME` (8 ms of 200), so building ahead doesn't hold the frame
+/// the time limit was meant to keep short.
+pub const PREBUILD_POLYGONS_INTERACTING: usize = PREBUILD_POLYGONS / 25;
 
 /// Polygons a frame rebuilds, at most, for items that only moved
 /// (heavy-mesh-speed). Until then an item draws through a matrix from
