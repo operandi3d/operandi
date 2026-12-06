@@ -8,6 +8,7 @@ pub(crate) mod build_behind;
 pub(crate) mod close_zoom_shading_tests;
 #[cfg(test)]
 pub(crate) mod drag_patch_tests;
+pub(crate) mod draw_calls;
 #[cfg(test)]
 pub(crate) mod draw_depth_tests;
 #[cfg(test)]
@@ -45,7 +46,9 @@ pub(crate) mod matcap_render;
 pub(crate) mod material_gpu;
 #[cfg(test)]
 pub(crate) mod material_gpu_tests;
+pub(crate) mod memory_readout;
 pub(crate) mod outline;
+pub(crate) mod process_memory;
 pub(crate) mod session_draw;
 #[cfg(test)]
 pub(crate) mod session_draw_tests;
