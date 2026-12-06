@@ -149,6 +149,7 @@ pub(crate) fn register(r: &mut Commands) {
 /// one command line.
 pub(crate) struct AnimDialog {
     kind: String,
+    camera_args: Vec<String>,
     title: &'static str,
     /// (label, argument, value).
     fields: Vec<(&'static str, &'static str, String)>,
@@ -157,6 +158,17 @@ pub(crate) struct AnimDialog {
     /// apply as they change, so it keeps its own window.
     pub(crate) form: Option<form::Dialog>,
 }
+
+// The presets span smaller previews and larger exports within the command's range.
+const PLAYBLAST_SCALES: &[(&str, &str)] = &[
+    ("25%", "0.25"),
+    ("50%", "0.5"),
+    ("100%", "1"),
+    ("200%", "2"),
+    ("400%", "4"),
+];
+const PLAYBLAST_FORMATS: &[(&str, &str)] =
+    &[("MP4", "mp4"), ("MOV", "mov"), ("PNG Sequence", "images")];
 
 impl AnimDialog {
     /// The one command OK runs: the dialog's command and each non-empty
@@ -169,11 +181,8 @@ impl AnimDialog {
         };
         let mut line = command.to_owned();
         for (_, arg, value) in &self.fields {
-            let v = match &self.form {
-                Some(form) => form.values.text(arg),
-                None => value.as_str(),
-            }
-            .trim();
+            let value = self.argument(arg, value);
+            let v = value.trim();
             if v.is_empty() {
                 continue;
             }
@@ -185,6 +194,43 @@ impl AnimDialog {
         }
         line
     }
+
+    fn argument(&self, arg: &str, default: &str) -> String {
+        let Some(form) = &self.form else {
+            return default.to_owned();
+        };
+        let values = &form.values;
+        if self.kind == "playblast" {
+            let index = values.choice(arg);
+            match arg {
+                "camera" => return self.camera_args[index].clone(),
+                "scale" => return PLAYBLAST_SCALES[index].1.into(),
+                "format" => return PLAYBLAST_FORMATS[index].1.into(),
+                "burnIn" => return values.bool(arg).to_string(),
+                _ => {}
+            }
+        }
+        values.text(arg).to_owned()
+    }
+}
+
+fn playblast_row(label: &str, arg: &str, value: &str, cameras: &[String]) -> form::Row {
+    let choices = |options: &[(&str, &str)], default| {
+        let names: Vec<_> = options.iter().map(|&(name, _)| name).collect();
+        form::Row::choice(arg, label, &names, default)
+    };
+    // UIC-87 and UIC-88: a checkbox and dropdowns in the shared dialog.
+    match arg {
+        "camera" => {
+            let names: Vec<_> = cameras.iter().map(String::as_str).collect();
+            form::Row::choice(arg, label, &names, 0)
+        }
+        "scale" => choices(PLAYBLAST_SCALES, 2),
+        "format" => choices(PLAYBLAST_FORMATS, 0),
+        "burnIn" => form::Row::check(arg, label, false),
+        _ => form::Row::text(arg, label, value),
+    }
+    .fresh()
 }
 
 /// A running frame render or playblast.
@@ -307,11 +353,11 @@ impl Operandi {
                 vec![
                     ("First Frame", "start", f(r0)),
                     ("Last Frame", "end", f(r1)),
-                    ("Camera (view, render or id)", "camera", "view".into()),
-                    ("Size (multiplier)", "scale", "1".into()),
-                    ("Format (mp4, mov, images)", "format", "mp4".into()),
+                    ("Camera", "camera", "view".into()),
+                    ("Size", "scale", "1".into()),
+                    ("Format", "format", "mp4".into()),
                     ("Frame Step", "step", "1".into()),
-                    ("Frame Numbers (true, false)", "burnIn", "false".into()),
+                    ("Frame Numbers", "burnIn", "false".into()),
                     ("Folder", "folder", folder),
                     (
                         "File Name",
@@ -325,15 +371,38 @@ impl Operandi {
                 return;
             }
         };
+        let mut camera_labels = vec!["View".to_owned()];
+        let mut camera_args = vec!["view".to_owned()];
+        if kind == "playblast" {
+            if s.render_camera().is_some() {
+                camera_labels.push("Render Camera".into());
+                camera_args.push("render".into());
+            }
+            for camera in s.items.iter().filter(|item| item.camera.is_some()) {
+                camera_labels.push(format!("{} ({})", camera.name, camera.id));
+                camera_args.push(camera.id.to_string());
+            }
+        }
         let form = (kind != "settings").then(|| {
-            let rows = fields
+            let mut rows: Vec<_> = fields
                 .iter()
-                .map(|(label, arg, value)| form::Row::text(arg, label, value).fresh())
+                .map(|(label, arg, value)| {
+                    if kind == "playblast" {
+                        playblast_row(label, arg, value, &camera_labels)
+                    } else {
+                        form::Row::text(arg, label, value).fresh()
+                    }
+                })
                 .collect();
+            if kind == "playblast" {
+                let folder = rows.iter().position(|row| row.key == "folder").unwrap();
+                rows.insert(folder + 1, form::Row::button("browse", "Browse…"));
+            }
             self.form_dialog(title, rows)
         });
         self.anim_ui.dialog = Some(AnimDialog {
             kind: kind.to_owned(),
+            camera_args,
             title,
             fields,
             form,
@@ -369,7 +438,35 @@ impl Operandi {
                 self.execute(&line);
             }
             Some(false) => {}
-            None => self.anim_ui.dialog = Some(d),
+            None => {
+                let browse = d.form.as_mut().and_then(|form| {
+                    form.take_clicked("browse")
+                        .then(|| PathBuf::from(form.values.text("folder")))
+                });
+                self.anim_ui.dialog = Some(d);
+                if let Some(folder) = browse {
+                    use crate::file_chooser::{Choose, Purpose};
+                    self.choose(
+                        Choose::Folder {
+                            folder,
+                            title: "Playblast Folder",
+                        },
+                        Purpose::PlayblastFolder,
+                    );
+                }
+            }
+        }
+    }
+
+    pub(crate) fn playblast_folder_chosen(&mut self, path: &std::path::Path) {
+        if let Some(d) = &mut self.anim_ui.dialog
+            && d.kind == "playblast"
+            && let Some(form) = &mut d.form
+        {
+            form.values.set(
+                "folder",
+                form::Value::Text(path.to_string_lossy().into_owned()),
+            );
         }
     }
 

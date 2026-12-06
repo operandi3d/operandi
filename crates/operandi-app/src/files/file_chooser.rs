@@ -137,6 +137,7 @@ pub(crate) enum Purpose {
     },
     SetProject,
     ProjectFolder,
+    PlayblastFolder,
     BackupDirectory,
     /// The picture for Backdrop item `0`.
     BackdropImage(u64),
@@ -820,6 +821,7 @@ impl crate::Operandi {
                 Ok(project) => self.set_project(project),
                 Err(error) => self.status = error,
             },
+            Purpose::PlayblastFolder => self.playblast_folder_chosen(&path),
             Purpose::ProjectFolder => self.project_dialog_folder(&path),
             Purpose::BackupDirectory => self.set_backup_dir(path),
             // Files the scene will refer to are first copied into the

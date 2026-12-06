@@ -7,9 +7,9 @@ A playblast records the 3D view over a frame range as a movie, so you can check 
 
 1. Choose **Animate > Playblast…**.
 2. Check **First Frame** and **Last Frame**. They start as the current range; a range that begins below 0 is fine.
-3. Pick a **Camera**: `view` records the view as it is, `render` looks through the scene's render camera, or type a camera's id.
-4. Set **Size (multiplier)**, for example `0.5` for a quick check, and a **Format**.
-5. For a long shot, set **Frame Step** to record only every second or third frame, and set **Frame Numbers** to `true` to print each frame's number in the movie's lower left corner.
+3. Pick **View**, **Render Camera**, or a named camera from the **Camera** list.
+4. Choose a **Size** such as **50%** for a quick check, and a **Format**. Use **Browse…** to pick an output folder.
+5. For a long shot, set **Frame Step** to record only every second or third frame, and turn on **Frame Numbers** to print each frame's number in the movie's lower left corner.
 6. Click **OK**. The timeline shows the progress; **Stop the frame render or playblast** on the timeline stops it.
 
 When it is done the movie opens in your system's player.
