@@ -38,6 +38,10 @@ pub struct FileIoPreferences {
     /// 2026-12-06): OBJ imports that don't ask turn exact copies into Mesh
     /// Instances. Off; files saved before it had no entry.
     pub obj_instances: bool,
+    /// Import Normals (core `IoOptions::obj_import_normals`; Jason
+    /// 2026-12-06): OBJ imports that don't ask keep the file's `vn`
+    /// normals. On; files saved before it had no entry.
+    pub obj_import_normals: bool,
     /// OI-11: interactive OBJ imports skip the Import OBJ dialog and use
     /// these preferences. Off; files saved before it had no entry.
     pub obj_suppress_dialog: bool,
@@ -74,6 +78,7 @@ impl Default for FileIoPreferences {
             obj_groups_as_meshes: o.obj_groups_as_meshes,
             obj_static_mesh: o.obj_static_mesh,
             obj_instances: o.obj_instances,
+            obj_import_normals: o.obj_import_normals,
             obj_suppress_dialog: false,
             obj_export_units: o.obj_export_units,
             obj_save_groups: o.obj_save_groups,
@@ -101,6 +106,7 @@ impl FileIoPreferences {
             obj_groups_as_meshes: self.obj_groups_as_meshes,
             obj_static_mesh: self.obj_static_mesh,
             obj_instances: self.obj_instances,
+            obj_import_normals: self.obj_import_normals,
             obj_export_units: self.obj_export_units,
             obj_save_groups: self.obj_save_groups,
             obj_save_mtl: self.obj_save_mtl,
@@ -217,6 +223,15 @@ fn obj_section(
             "Each mesh that is an exact moved, turned or scaled copy of an earlier one \
              comes in as an instance of it, sharing its mesh: editing one edits them all. \
              Ignored with Import as Static Mesh on",
+        );
+        rows::check_d(
+            ui,
+            "Import Normals",
+            &mut f.obj_import_normals,
+            d.obj_import_normals,
+            "Keep the file's own vertex normals (vn) as the Surface Normal map. \
+             Off: they're skipped and the polygons shade as if the file had none, \
+             which saves memory on very big files",
         );
         rows::check_d(
             ui,

@@ -32,7 +32,7 @@ pub(crate) const TITLE: &str = "Import OBJ";
 /// The command the dialog's OK runs (a placeholder name, like
 /// `operandi.usd.import`).
 pub(crate) const COMMAND: &str = "operandi.obj.import";
-const HELP: &str = "Help: operandi.obj.import [filename:<file.obj>] [units:m|cm|mm|in] [groups:true|false] [instances:true|false] [static:true|false] [into:new|current] imports an OBJ file with those options and never asks; units, groups, instances and static left out follow Preferences > File I/O > Wavefront OBJ. instances:true makes each exact moved, turned or scaled copy of an earlier mesh an instance of it. static:true makes Static Mesh items (groups and instances then don't apply). into:new (default) opens it as a new unsaved scene, into:current adds it to this one. Without a filename it opens the file panel.";
+const HELP: &str = "Help: operandi.obj.import [filename:<file.obj>] [units:m|cm|mm|in] [groups:true|false] [instances:true|false] [normals:true|false] [static:true|false] [into:new|current] imports an OBJ file with those options and never asks; units, groups, instances, normals and static left out follow Preferences > File I/O > Wavefront OBJ. instances:true makes each exact moved, turned or scaled copy of an earlier mesh an instance of it. normals:false skips the file's vn normals. static:true makes Static Mesh items (groups and instances then don't apply). into:new (default) opens it as a new unsaved scene, into:current adds it to this one. Without a filename it opens the file panel.";
 /// `units:` values, in `FileUnit::ALL` order (the dialog's choice order).
 const UNIT_ARGS: [&str; 4] = ["m", "cm", "mm", "in"];
 const INTO_ARGS: [&str; 2] = ["new", "current"];
@@ -74,6 +74,14 @@ pub(crate) fn rows() -> Vec<form::Row> {
              that mesh, so editing one edits them all. Saves memory on files with many \
              repeated parts. Ignored with Import as Static Mesh on",
         ),
+        // Operandi's own row (Jason 2026-12-06, an approved departure from
+        // the reference's dialog and OI-02/OI-14: a lever for testing
+        // shading and memory problems). On keeps today's behaviour.
+        Row::check("normals", "Import Normals", true).tip(
+            "On: the file's own vertex normals (vn) come in as the Surface Normal \
+             map. Off: they're skipped and the polygons shade as if the file had \
+             none, which saves memory on very big files",
+        ),
         Row::choice("units", "Import Units", &units, 0).tip(
             "The unit the file's numbers are in; points are scaled to meters \
              as they're read",
@@ -88,6 +96,7 @@ struct Asked {
     units: Option<FileUnit>,
     groups: Option<bool>,
     instances: Option<bool>,
+    normals: Option<bool>,
     static_mesh: Option<bool>,
 }
 
@@ -98,6 +107,7 @@ fn line(path: &Path, to: Destination, asked: Asked) -> String {
         units,
         groups,
         instances,
+        normals,
         static_mesh,
     } = asked;
     let mut line = format!(
@@ -113,6 +123,9 @@ fn line(path: &Path, to: Destination, asked: Asked) -> String {
     }
     if let Some(instances) = instances {
         line.push_str(&format!(" instances:{instances}"));
+    }
+    if let Some(normals) = normals {
+        line.push_str(&format!(" normals:{normals}"));
     }
     if let Some(static_mesh) = static_mesh {
         line.push_str(&format!(" static:{static_mesh}"));
@@ -134,6 +147,7 @@ pub(crate) fn command_line(path: &Path, to: Destination, values: &form::Values) 
         units: Some(unit),
         groups: Some(values.bool("groups")),
         instances: Some(values.bool("instances")),
+        normals: Some(values.bool("normals")),
         static_mesh: Some(values.bool("staticMesh")),
     };
     line(path, to, asked)
@@ -226,7 +240,15 @@ impl Operandi {
         let bound = operandi_core::command_args::bind(
             COMMAND,
             args,
-            &["filename", "units", "groups", "into", "static", "instances"],
+            &[
+                "filename",
+                "units",
+                "groups",
+                "into",
+                "static",
+                "instances",
+                "normals",
+            ],
         )?;
         let current = pick(bound[3], &INTO_ARGS)? == Some(1);
         let Some(path) = bound[0].map(PathBuf::from) else {
@@ -252,6 +274,10 @@ impl Operandi {
             Some(v) => operandi_core::command_args::boolean("instances", v)?,
             None => prefs.obj_instances,
         };
+        let normals = match bound[6] {
+            Some(v) => operandi_core::command_args::boolean("normals", v)?,
+            None => prefs.obj_import_normals,
+        };
         if !is_obj(&path) {
             return Err(format!("{COMMAND} reads .obj files"));
         }
@@ -271,6 +297,7 @@ impl Operandi {
             obj_groups_as_meshes: groups,
             obj_static_mesh: static_mesh,
             obj_instances: instances,
+            obj_import_normals: normals,
             ..prefs
         };
         self.import_obj(path, to, io);
@@ -362,6 +389,7 @@ mod tests {
                 "Import as Static Mesh",
                 "Import Groups as Separate Meshes",
                 "Import Repeated Meshes as Instances",
+                "Import Normals",
                 "Import Units",
             ]
         );
@@ -370,10 +398,12 @@ mod tests {
         assert_eq!(rows[1].when, form::When::Always);
         assert!(rows[1].tooltip.contains("Static Mesh items"));
         assert!(rows.iter().all(|r| !r.tooltip.is_empty()));
-        // OI-05: first use is off / off / off / Meters.
+        // OI-05: first use is off / off / off / off / Meters; Import
+        // Normals (Operandi's own) starts on, as imports were before it.
         let values = form::Dialog::with_defaults(TITLE, rows).values;
         assert!(!values.bool("ignoreAmbient") && !values.bool("staticMesh"));
         assert!(!values.bool("groups") && !values.bool("instances"));
+        assert!(values.bool("normals"));
         assert_eq!(values.choice("units"), 0);
     }
 
@@ -584,6 +614,53 @@ mod tests {
         let mut a = app();
         a.execute(&format!("{COMMAND} filename:{quoted} instances:true"));
         assert!(instance_of_a(&a), "{}", a.status);
+    }
+
+    /// Import Normals (Operandi's own row, Jason 2026-12-06): on by
+    /// default, the file's `vn` normals make the Surface Normal map; the
+    /// dialog's row, the command's `normals:false` and the preference
+    /// (dialog suppressed) skip them.
+    #[test]
+    fn import_normals_off_skips_the_files_normals() {
+        const NORMALS: &str = "v 0 0 0\nv 1 0 0\nv 0 1 0\nvn 0 0 1\nf 1//1 2//1 3//1\n";
+        let has_normals = |a: &Operandi| {
+            let mesh = a
+                .editor
+                .scene
+                .items
+                .iter()
+                .find(|i| !i.mesh.faces.is_empty());
+            let mesh = &mesh.expect("a mesh").mesh;
+            !mesh.attributes.corner_normals.is_empty()
+        };
+        let path = file("normals.obj", NORMALS);
+        let quoted = operandi_core::command_record::quote(&path.to_string_lossy());
+        // The dialog: on by default, off when the row is cleared.
+        let mut a = app();
+        a.open(path.clone());
+        press(&mut a, Key::Enter);
+        assert!(has_normals(&a), "{}", a.status);
+        let mut a = app();
+        a.open(path.clone());
+        let dialog = a.obj_import.as_mut().unwrap();
+        dialog.form.values.set("normals", form::Value::Bool(false));
+        press(&mut a, Key::Enter);
+        assert!(!has_normals(&a), "{}", a.status);
+        // The command: the preference (on) when left out.
+        let mut a = app();
+        a.execute(&format!("{COMMAND} filename:{quoted}"));
+        assert!(has_normals(&a), "{}", a.status);
+        let mut a = app();
+        a.execute(&format!("{COMMAND} filename:{quoted} normals:false"));
+        assert!(!has_normals(&a), "{}", a.status);
+        // The preference, with the dialog suppressed (OI-11, OI-12).
+        let mut a = app();
+        a.file_io_preferences.obj_import_normals = false;
+        a.file_io_preferences.obj_suppress_dialog = true;
+        a.file_io_preferences.apply();
+        a.open(path);
+        interchange::set_io_options(IoOptions::default());
+        assert!(!has_normals(&a), "{}", a.status);
     }
 
     /// Scripts never open the dialog; the command checks its arguments.

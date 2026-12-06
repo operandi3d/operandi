@@ -474,6 +474,7 @@ pub fn import_watched(path: &Path, usd: &UsdImportOptions, steps: Steps) -> Resu
                             groups: options.obj_groups_as_meshes,
                         },
                     },
+                    options.obj_import_normals,
                     &mut notes,
                     steps,
                 )?,
@@ -645,6 +646,11 @@ pub struct IoOptions {
     /// a moved, turned or scaled copy of an earlier one becomes a Mesh
     /// Instance of it. Ignored with Static Mesh on.
     pub obj_instances: bool,
+    /// Import Normals (Jason 2026-12-06, an Operandi-only option): the
+    /// file's `vn` normals come in as the "Surface Normal" map (OI-14..20).
+    /// Off, they're skipped and the polygons shade as from a file without
+    /// `vn` (a lever for testing: normals cost memory on huge files).
+    pub obj_import_normals: bool,
     pub obj_export_units: FileUnit,
     /// Write `g` instead of `o` per mesh.
     pub obj_save_groups: bool,
@@ -705,6 +711,7 @@ impl Default for IoOptions {
             obj_groups_as_meshes: false,
             obj_static_mesh: false,
             obj_instances: false,
+            obj_import_normals: true,
             obj_export_units: FileUnit::Meters,
             obj_save_groups: false,
             obj_save_mtl: true,
