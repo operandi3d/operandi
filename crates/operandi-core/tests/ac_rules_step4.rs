@@ -735,6 +735,29 @@ fn a_negative_scale_on_the_items_own_axes_flips_that_scale_channel() {
 }
 
 #[test]
+fn move_at_origin_keeps_the_handle_at_the_end_of_each_drag() {
+    let mut r = rig(with(CenterMode::Origin, AxisOrientation::World));
+    r.e.dispatch(Command::Activate(Tool::Move)).unwrap();
+    assert_eq!(r.e.handle_frame().unwrap().center, DVec3::ZERO);
+    let before = world(&r.e, r.a).w_axis.truncate();
+
+    for step in [1., 2.] {
+        r.e.dispatch(Command::Preview(MOVE.params(&r.e))).unwrap();
+        r.e.dispatch(Command::CommitTransformStep).unwrap();
+        assert!(near(r.e.handle_frame().unwrap().center, MOVE.moved * step));
+        assert!(near(
+            world(&r.e, r.a).w_axis.truncate(),
+            before + MOVE.moved * step
+        ));
+    }
+
+    r.e.dispatch(Command::Undo).unwrap();
+    assert!(near(r.e.handle_frame().unwrap().center, MOVE.moved));
+    r.e.dispatch(Command::Redo).unwrap();
+    assert!(near(r.e.handle_frame().unwrap().center, MOVE.moved * 2.));
+}
+
+#[test]
 fn between_drags_the_frame_is_the_action_centers_answer_for_the_moved_items() {
     // A drag ends as its own step and the tool stays on. Origin is still
     // the origin after a Move (the handle doesn't ride along), so the next
