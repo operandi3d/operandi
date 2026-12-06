@@ -3288,6 +3288,7 @@ impl Resident {
         live: bool,
         on_card: &dyn Fn(u64) -> bool,
     ) -> Option<Drawn> {
+        let t = std::time::Instant::now();
         let key = self.key(
             item,
             selection,
@@ -3295,6 +3296,7 @@ impl Resident {
             patches.is_some(),
             smoothing,
         );
+        edit_trace("key", t);
         let inputs = BuildInputs {
             smooth,
             patches,
@@ -3926,9 +3928,12 @@ impl Resident {
         let Some(entry) = self.items.get(&item.id) else {
             return ControlFlow::Continue(key);
         };
+        let t = std::time::Instant::now();
         let Some(dirty) = Self::edit_polygons(entry, item, &key, inputs.smooth.is_some()) else {
             return ControlFlow::Continue(key);
         };
+        edit_trace("edit_polygons", t);
+        let t_patch = std::time::Instant::now();
         let same_selection = entry.key.selected == key.selected;
         // Shared lists: the other items drawing them follow the edit, or
         // this one leaves them with a copy (`Others`).
@@ -3969,6 +3974,7 @@ impl Resident {
         // The clusters were measured before the points moved.
         geometry.wire = None;
         geometry.fill_cull = None;
+        edit_trace("patch", t_patch);
         self.patched_pieces += work.pieces;
         self.patch_piece_normals += work.piece_normals;
         let ranges = Patch {
@@ -9050,5 +9056,17 @@ mod tests {
         let rows = vec![uv(&[0, 1, 4, 3], 0.), uv(&[1, 2, 5, 4], 3.)];
         mesh.uv_maps.insert("Texture".into(), rows);
         assert!(uv_seams(&mesh).contains(&(1, 4)));
+    }
+}
+
+/// DIAGNOSTIC (never merge): prints how long a step took when
+/// `OPERANDI_EDIT_TRACE` is set.
+pub fn edit_trace(step: &str, since: std::time::Instant) {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *ON.get_or_init(|| std::env::var_os("OPERANDI_EDIT_TRACE").is_some()) {
+        let ms = since.elapsed().as_secs_f64() * 1000.;
+        if ms >= 0.5 {
+            eprintln!("TRACE {step} {ms:.1}");
+        }
     }
 }

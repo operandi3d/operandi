@@ -135,14 +135,27 @@ impl WorldFrame<'_> {
             }
             None => &display_scene.selection,
         };
+        let t = std::time::Instant::now();
         self.park_unshown();
+        crate::gpu_scene::edit_trace("park_unshown", t);
+        let t = std::time::Instant::now();
         let mut draw = self.start_draw(selection.mode);
         let pass = self.begin_items(&draw);
+        crate::gpu_scene::edit_trace("begin_items", t);
+        let t = std::time::Instant::now();
         self.add_items(&mut draw, selection, &pass);
+        crate::gpu_scene::edit_trace("add_items", t);
+        let t = std::time::Instant::now();
         self.add_point_dots(&mut draw, selection, &pass);
+        crate::gpu_scene::edit_trace("add_point_dots", t);
+        let t = std::time::Instant::now();
         self.add_edge_mode_edges(&mut draw, selection, &pass);
         self.add_tag_outline(&mut draw, selection);
+        crate::gpu_scene::edit_trace("edges_and_outline", t);
+        let t = std::time::Instant::now();
         self.resident_cache.retain(self.held);
+        crate::gpu_scene::edit_trace("retain", t);
+        eprintln_frame();
         if self.resident_cache.deferred() {
             self.ctx.request_repaint();
         }
@@ -1251,4 +1264,12 @@ mod selected_set_tests {
             println!("B2 {items} items, {selected} selected: per item {old:.2?}, set {new:.2?}");
         }
     }
+}
+
+/// DIAGNOSTIC (never merge): marks the end of a view's item walk.
+fn eprintln_frame() {
+    crate::gpu_scene::edit_trace(
+        "== view built at",
+        std::time::Instant::now() - std::time::Duration::from_millis(1),
+    );
 }

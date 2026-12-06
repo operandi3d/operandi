@@ -2047,6 +2047,11 @@ impl ViewportGpu {
     }
     /// Upload items whose geometry changed and drop ones no longer drawn.
     fn sync_resident(&mut self, world: &WorldDraw) {
+        let t = std::time::Instant::now();
+        self.sync_resident_timed(world);
+        crate::gpu_scene::edit_trace("sync_resident", t);
+    }
+    fn sync_resident_timed(&mut self, world: &WorldDraw) {
         self.sync_materials(world);
         for look in &world.looks {
             self.matcaps.ensure(&self.state.queue, look.matcap);
