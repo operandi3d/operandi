@@ -34,6 +34,7 @@ mod gltf_write;
 mod gltf_write_tests;
 mod iges;
 mod import_steps;
+pub(crate) mod import_trace;
 mod lwo;
 #[cfg(test)]
 mod lwo_tests;
@@ -435,6 +436,7 @@ pub fn import_watched(path: &Path, usd: &UsdImportOptions, steps: Steps) -> Resu
             .within(READING_FILE, READING_CONTENTS, done, "Reading the file")
             .is_ok()
     })?;
+    import_trace::lap("00 start (ignore)");
     steps.at(READING_CONTENTS, "Reading points and polygons")?;
     let stem = path
         .file_stem()
@@ -530,9 +532,13 @@ pub fn import_watched(path: &Path, usd: &UsdImportOptions, steps: Steps) -> Resu
     };
     // The file's bytes aren't needed any more: give their memory back
     // before the meshes are built (a 4 GB scan's text beside its meshes).
+    import_trace::lap("20 localize points + scale + turn normals");
     drop(bytes);
+    import_trace::lap("21 drop file bytes");
     steps.at(BUILDING_MESHES, "Building the meshes")?;
     let scene = scene_from(meshes, &mut notes, steps)?;
+    import_trace::lap("39 scene_from rest");
+    import_trace::report();
     Ok(Imported { scene, notes })
 }
 
@@ -1108,8 +1114,10 @@ fn build_mesh(raw: RawMesh, notes: &mut Vec<String>) -> Result<Option<Mesh>> {
     if raw.points.iter().any(|p| !p.is_finite()) {
         return Err(format!("{}: non-finite point coordinates", raw.name));
     }
+    import_trace::lap("39 scene_from rest");
     let cleaned = clean_faces(raw.faces, raw.face_normals, raw.points.len())
         .ok_or_else(|| format!("{}: polygon refers to a missing point", raw.name))?;
+    import_trace::lap("30 clean_faces");
     let skipped = cleaned.iter().filter(|f| f.is_none()).count();
     // Split on every core when every polygon is kept (one at a time this
     // was the longest stretch of importing a 48M-polygon scan). Only a
@@ -1123,7 +1131,9 @@ fn build_mesh(raw: RawMesh, notes: &mut Vec<String>) -> Result<Option<Mesh>> {
     } else {
         cleaned.into_iter().flatten().collect()
     };
+    import_trace::lap("31 kept");
     let (mut faces, uvs, normals) = split_clean_faces(kept);
+    import_trace::lap("32 split_clean_faces");
     if skipped > 0 {
         notes.push(format!(
             "{}: skipped {skipped} point/line element(s) with fewer than 3 corners",
@@ -1152,6 +1162,7 @@ fn build_mesh(raw: RawMesh, notes: &mut Vec<String>) -> Result<Option<Mesh>> {
             *v = remap[*v as usize];
         }
     });
+    import_trace::lap("33 point remap");
     let mut mesh = Mesh {
         vertices: points,
         faces: faces.into(),
@@ -1165,7 +1176,9 @@ fn build_mesh(raw: RawMesh, notes: &mut Vec<String>) -> Result<Option<Mesh>> {
         mesh.attributes.normal_map_order = vec![name.clone()];
         mesh.attributes.corner_normals.insert(name, normals);
     }
+    import_trace::lap("34 mesh + maps in");
     finish_mesh(&mut mesh, &raw.name, notes)?;
+    import_trace::lap("35 finish_mesh");
     Ok(Some(mesh))
 }
 
