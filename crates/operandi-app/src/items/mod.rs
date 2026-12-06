@@ -8,6 +8,7 @@ pub(crate) mod create_utility;
 #[cfg(test)]
 pub(crate) mod create_utility_tests;
 pub(crate) mod duplicate_item_rows;
+pub(crate) mod generator_ui;
 #[cfg(test)]
 pub(crate) mod group_eye_tests;
 pub(crate) mod groups_ui;
@@ -46,6 +47,7 @@ pub(crate) mod meshblend_strip_pick;
 pub(crate) mod meshblend_strip_pick_tests;
 pub(crate) mod meshblend_strip_start;
 pub(crate) mod meshblend_ui;
+pub(crate) mod push_apart_ui;
 pub(crate) mod python_meshop_ui;
 pub(crate) mod replica_rows;
 #[cfg(test)]
@@ -61,7 +63,6 @@ pub(crate) mod static_mesh_ui;
 pub(crate) mod statistics_ui;
 #[cfg(test)]
 pub(crate) mod statistics_ui_tests;
-pub(crate) mod surface_generator_ui;
 pub(crate) mod transform_target;
 #[cfg(test)]
 pub(crate) mod transform_target_tests;

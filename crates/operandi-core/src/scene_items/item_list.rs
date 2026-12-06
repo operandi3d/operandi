@@ -38,13 +38,17 @@ pub enum AddItemKind {
     /// An empty Instancer (Replicator, replicator.rs): Point Source and
     /// Prototype are picked in its Properties tab (issue #134).
     Replicator,
-    /// A Surface Generator (surface_generator.rs) with no source yet.
+    /// A Surface Generator (generator.rs) with no source yet.
     SurfaceGenerator,
+    /// A Curve Generator (generator.rs) with no source yet.
+    CurveGenerator,
+    /// A Push Apart point operator (push_apart.rs) with no input yet.
+    PushApart,
 }
 
 impl AddItemKind {
     /// Every kind, for scripts and tests.
-    pub const ALL: [AddItemKind; 20] = [
+    pub const ALL: [AddItemKind; 22] = [
         AddItemKind::Backdrop,
         AddItemKind::Camera,
         AddItemKind::Environment,
@@ -65,6 +69,8 @@ impl AddItemKind {
         AddItemKind::Muscle,
         AddItemKind::Replicator,
         AddItemKind::SurfaceGenerator,
+        AddItemKind::CurveGenerator,
+        AddItemKind::PushApart,
     ];
     /// The menu entry, which is also the new item's name (IL-03 point 2).
     pub fn label(self) -> &'static str {
@@ -80,7 +86,9 @@ impl AddItemKind {
             AddItemKind::Splats => crate::splat_item::SPLATS_NAME,
             AddItemKind::Muscle => "Muscle",
             AddItemKind::Replicator => crate::replicator::INSTANCER_NAME,
-            AddItemKind::SurfaceGenerator => crate::surface_generator::SURFACE_GENERATOR_NAME,
+            AddItemKind::SurfaceGenerator => crate::generator::GeneratorKind::Surface.name(),
+            AddItemKind::CurveGenerator => crate::generator::GeneratorKind::Curve.name(),
+            AddItemKind::PushApart => crate::push_apart::PUSH_APART_NAME,
         }
     }
     /// Script key (provisional, IL-CMD), e.g. "mesh", "light.spot".
@@ -112,6 +120,9 @@ impl AddItemKind {
             AddItemKind::Replicator => "replicator",
             // Provisional (RP2-Q05).
             AddItemKind::SurfaceGenerator => "generator.surface",
+            AddItemKind::CurveGenerator => "generator.curve",
+            // Provisional (RP2-Q07).
+            AddItemKind::PushApart => "operator.pushApart",
         }
     }
     pub fn from_key(key: &str) -> Option<Self> {

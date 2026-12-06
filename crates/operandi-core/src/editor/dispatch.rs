@@ -93,8 +93,11 @@ impl Editor {
         if let Command::SetReplicator { item, settings } = cmd {
             return self.set_replicator(item, *settings);
         }
-        if let Command::SetSurfaceGenerator { item, settings } = cmd {
-            return self.set_surface_generator(item, *settings);
+        if let Command::SetGenerator { item, settings } = cmd {
+            return self.set_generator(item, *settings);
+        }
+        if let Command::SetPushApart { item, settings } = cmd {
+            return self.set_push_apart(item, *settings);
         }
         if let Command::VertexNormals(c) = cmd {
             return self.vertex_normals(*c);

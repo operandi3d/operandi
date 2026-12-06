@@ -264,9 +264,9 @@ pub use duplication::best_fit;
 pub(crate) use duplication::duplicate_hierarchy;
 #[allow(unused_imports)]
 pub use duplication::{
-    duplicate, duplicate_copier, duplicate_items, duplicate_sweep, duplicate_transform,
-    merge_instance, mesh_instance, point_set, radial, replicator, surface_generator,
-    transform_duplicate,
+    curve_generator, duplicate, duplicate_copier, duplicate_items, duplicate_sweep,
+    duplicate_transform, generator, merge_instance, mesh_instance, point_set, push_apart, radial,
+    replicator, surface_generator, transform_duplicate,
 };
 pub use editor_color::EditorColor;
 pub use polygon_part::*;

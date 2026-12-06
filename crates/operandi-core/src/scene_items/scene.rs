@@ -339,11 +339,17 @@ pub struct ItemData {
     /// Native version 57.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replicator: Option<Box<crate::replicator::Replicator>>,
-    /// Set for a Surface Generator item (surface_generator.rs, RP-Q3):
-    /// points spread over a mesh's polygons, for an Instancer's Point
-    /// Source; its mesh stays empty. Native version 97 (95 and 96 are the physics branches').
+    /// Set for a generator item (generator.rs, RP-Q3): a Surface or Curve
+    /// Generator, points spread over a mesh's polygons or along its
+    /// curves for an Instancer's Point Source; its mesh stays empty.
+    /// Native version 97 (95 and 96 are the physics branches').
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub surface_generator: Option<Box<crate::surface_generator::SurfaceGenerator>>,
+    pub generator: Option<Box<crate::generator::Generator>>,
+    /// Set for a Push Apart item (push_apart.rs, RP2-Q07): a point operator
+    /// between a point source and an Instancer; its mesh stays empty.
+    /// Native version 97.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub push_apart: Option<Box<crate::push_apart::PushApart>>,
     /// Set for a falloff item (meshop_tool_chain.rs, MSF-03): a falloff
     /// that Mesh Stack operations link into their Tool Chain; its mesh
     /// stays empty. Native version 69.
@@ -675,7 +681,8 @@ impl Scene {
             multires: None,
             usd_origin: None,
             reference: None,
-            surface_generator: None,
+            generator: None,
+            push_apart: None,
         }));
         self.selection = Selection {
             item: Some(id),
@@ -845,10 +852,16 @@ impl Scene {
                 return Err("An Instancer holds no mesh or Mesh Stack".into());
             }
         }
-        if let Some(generator) = &i.surface_generator {
+        if let Some(generator) = &i.generator {
             generator.validate()?;
             if !i.mesh.vertices.is_empty() || i.mesh_stack.is_some() {
-                return Err("A Surface Generator holds no mesh or Mesh Stack".into());
+                return Err("A generator holds no mesh or Mesh Stack".into());
+            }
+        }
+        if let Some(push) = &i.push_apart {
+            push.validate()?;
+            if !i.mesh.vertices.is_empty() || i.mesh_stack.is_some() || i.generator.is_some() {
+                return Err("A Push Apart holds no mesh, Mesh Stack or generator".into());
             }
         }
         if let Some(volume) = &i.volume {
