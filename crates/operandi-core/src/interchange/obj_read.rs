@@ -117,20 +117,24 @@ pub(super) fn read_in_pieces(
         .into_par_iter()
         .map(|piece| join_continuations(String::from_utf8_lossy(piece)))
         .collect();
+    super::import_trace::lap("10 utf8 + continuations");
     let pieces: Vec<&str> = texts.iter().map(|t| t.as_ref()).collect();
     let counts: Vec<PieceCounts> = pieces.par_iter().map(|p| count_piece(p)).collect();
     // OI-10: only Import Groups as Separate Meshes splits on `g`; with it
     // off a file of groups and no objects is one mesh.
     let split_on_groups = items == ObjItems::Meshes { groups: true };
     let starts = piece_starts(&counts);
+    super::import_trace::lap("11 count");
     pass(PASS_POINTS, "Reading points")?;
     let (lists, point_error) = read_points(&pieces, &counts, &starts);
+    super::import_trace::lap("12 read points");
     pass(PASS_POLYGONS, "Reading polygons")?;
     let read: Vec<std::result::Result<Vec<ObjFace>, LineError>> = pieces
         .par_iter()
         .zip(&starts)
         .map(|(piece, start)| read_polygons(piece, start, &lists))
         .collect();
+    super::import_trace::lap("13 read polygons (parallel)");
     let first_error = read
         .iter()
         .filter_map(|r| r.as_ref().err())
@@ -159,9 +163,11 @@ pub(super) fn read_in_pieces(
             }
         }
     }
+    super::import_trace::lap("14 gather into one list (serial)");
     pass(PASS_SPLIT, "Sorting polygons into meshes")?;
     let cuts = mesh_cuts(&counts, &starts, stem, split_on_groups);
     let mut meshes = split_into_meshes(faces, normals, &cuts);
+    super::import_trace::lap("15 split_into_meshes");
     if items == ObjItems::Static {
         meshes = pack_static(meshes);
     }
