@@ -312,7 +312,7 @@ fn settings_save_reopen_undo_and_redo() {
     set_generator(&mut e, ids.generator, g.clone()).unwrap();
     let bytes = persistence::encode(&e.scene).unwrap();
     let doc: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(doc["version"], 95);
+    assert_eq!(doc["version"], 97);
     let back = persistence::decode(&bytes).unwrap();
     assert_eq!(back, e.scene);
     e.dispatch(Command::Undo).unwrap();
@@ -325,7 +325,7 @@ fn settings_save_reopen_undo_and_redo() {
     plain.dispatch(Command::NewMesh).unwrap();
     let bytes = persistence::encode(&plain.scene).unwrap();
     let doc: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    assert!(doc["version"].as_u64().unwrap() < 95);
+    assert!(doc["version"].as_u64().unwrap() < 97);
     assert!(!String::from_utf8_lossy(&bytes).contains("surface_generator"));
 }
 
