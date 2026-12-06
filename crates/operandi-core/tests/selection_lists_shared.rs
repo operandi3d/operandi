@@ -64,6 +64,17 @@ fn a_command_that_leaves_the_selection_alone_copies_none_of_it() {
         assert_eq!(address(&step.before.selection.faces), selected, "before");
         assert_eq!(address(&step.after.selection.faces), selected, "after");
     }
+    // A command that changes only the selection leaves the item list
+    // shared with the step before it.
+    let items = address(&e.scene.items);
+    e.dispatch(Command::Selection(SelectionOperation::Invert))
+        .unwrap();
+    let step = e.history.undo.last().unwrap();
+    assert!(e.scene.selection.faces.is_empty());
+    assert_eq!(address(&e.scene.items), items, "scene items");
+    assert_eq!(address(&step.before.items), items, "items before");
+    assert_eq!(address(&step.after.items), items, "items after");
+    e.dispatch(Command::Undo).unwrap();
     // Undo and redo hand the same list back.
     e.dispatch(Command::Undo).unwrap();
     assert_eq!(address(&e.scene.selection.faces), selected, "undo");
