@@ -803,3 +803,30 @@ fn clicks_on_every_item_transform_label_select_channels() {
     sweep_labels(&mut a, &ctx, at("pos.X"), &[at("pos.Z")], Modifiers::NONE);
     assert_eq!(names(&a), ["pos.X", "pos.Y", "pos.Z"], "{}", a.status);
 }
+
+#[test]
+fn playblast_dialog_submits_camera_id_and_typed_options() {
+    let (mut app, _) = items_app();
+    app.execute("item.add camera");
+    let camera = app.editor.scene.render_camera().unwrap();
+    app.execute("operandi.anim.dialog kind:playblast");
+    app.playblast_folder_chosen(std::path::Path::new("/tmp/Playblast Output"));
+    let dialog = app.anim_ui.dialog.as_mut().unwrap();
+    let values = &mut dialog.form.as_mut().unwrap().values;
+    values.set("camera", form::Value::Choice(2));
+    values.set("scale", form::Value::Choice(1));
+    values.set("format", form::Value::Choice(2));
+    values.set("burnIn", form::Value::Bool(true));
+
+    let line = dialog.command_line();
+    for argument in [
+        format!(" camera:{camera}"),
+        " scale:0.5".into(),
+        " format:images".into(),
+        " burnIn:true".into(),
+        " folder:{/tmp/Playblast Output}".into(),
+    ] {
+        assert!(line.contains(&argument), "{line}");
+    }
+    assert!(!line.contains(" browse:"));
+}

@@ -266,3 +266,5 @@ In **Items** mode, with several items selected, each item uses its own position 
 - [Interface](window.md)
 - [Tool Properties](../panels/tool-properties.md)
 - [Flex](../deform/flex.md)
+
+With **Origin** in **Item** mode, **Move** starts its handles at the world origin. The handles follow each move while the tool stays active.
