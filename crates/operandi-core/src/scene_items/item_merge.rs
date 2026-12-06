@@ -241,7 +241,8 @@ impl Editor {
             item.source_display_name = None;
             // Placed right after the original in the list.
             let at = scene.item_index(id).unwrap_or(0) + 1 + new_ids.len();
-            scene.items.insert(at.min(scene.items.len()), item);
+            let at = at.min(scene.items.len());
+            scene.items.insert(at, item);
             scene.next_id = next + 1;
             self.next_item_id = scene.next_id;
             new_ids.push(next);

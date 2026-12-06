@@ -229,7 +229,7 @@ impl WorldTargets {
             );
         }
         Self {
-            items: scene.items.clone(),
+            items: scene.items.to_vec(),
             spans,
             points,
             pivots,
@@ -767,7 +767,7 @@ impl SnapService {
             return surface.clone();
         }
         let surface = Arc::new(parts.cage(scene));
-        *self.cage.borrow_mut() = Some((scene.items.clone(), surface.clone()));
+        *self.cage.borrow_mut() = Some((scene.items.to_vec(), surface.clone()));
         surface
     }
     /// How many times a point grid was built (tests: a drag builds one).

@@ -1285,7 +1285,7 @@ impl crate::Operandi {
         });
         if !fresh {
             self.snap_occluder = Some(SnapOccluder {
-                items: base.items.clone(),
+                items: base.items.to_vec(),
                 mode: base.selection.mode,
                 moved: session.moved.clone(),
                 selected: base.selected_items(),

@@ -370,7 +370,7 @@ pub const MAX_SCENE_ITEMS: usize = 1_000_000;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Scene {
-    pub items: Vec<Item>,
+    pub items: SharedList<Item>,
     pub next_id: u64,
     pub selection: Selection,
     pub workplane: Workplane,
@@ -480,7 +480,7 @@ fn is_default_smoothing(s: &crate::shading::SmoothingSettings) -> bool {
 impl Default for Scene {
     fn default() -> Self {
         Self {
-            items: vec![],
+            items: Default::default(),
             next_id: 1,
             selection: Selection::default(),
             workplane: Workplane::default(),

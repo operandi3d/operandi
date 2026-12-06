@@ -387,7 +387,8 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Result<Option<crate::Command
                 let new = add_joint(&mut e.scene, Some(joint), mid, name)?;
                 // The new joint takes the child's place first under joint.
                 let at = e.scene.item_index(child).expect("child");
-                let item = e.scene.items.remove(e.scene.item_index(new).expect("made"));
+                let made = e.scene.item_index(new).expect("made");
+                let item = e.scene.items.remove(made);
                 e.scene.items.insert(at, item);
                 e.scene.set_parent(child, Some(new), true)?;
                 if !preserve {
