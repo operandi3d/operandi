@@ -52,6 +52,9 @@ fn instances(a: &mut Operandi, mesh: &Shared<operandi_core::Mesh>, count: usize)
         .collect()
 }
 
+/// Far enough to the side to be out of any view of the origin.
+const FAR_AWAY: f64 = 1e5;
+
 /// Nine 60 × 60 sheets at level 2: 57,600 smooth pieces each, together
 /// just over the line from which a scene is a big one.
 const SHEETS: usize = 9;
@@ -679,6 +682,50 @@ fn a_scene_fills_in_over_frames() {
     crate::tests::draw(&mut a, &ctx, size, vec![]);
     assert!(ids.iter().all(|&id| a.resident_cache.holds(id)));
     assert_eq!(a.gpu_memory.fill.waiting, 0);
+}
+
+/// What the view shows is built first (view_world.rs `built_later`): items
+/// not built yet that lie wholly outside the view wait, without a box,
+/// until the ones inside it are built, whatever their order in the scene.
+/// Then they are built too, so turning the view finds them ready.
+#[test]
+fn items_in_view_are_built_before_items_out_of_view() {
+    let ctx = Context::default();
+    theme::install(&ctx);
+    let mut a = Operandi::empty();
+    a.force_resident = true;
+    let mesh = Shared::new(sheet(4));
+    let ids = instances(&mut a, &mesh, 6);
+    // The first three in the scene's order are far out of view.
+    for (k, &id) in ids.iter().enumerate() {
+        let entry = a.editor.scene.items.iter_mut().find(|i| i.id == id);
+        entry.unwrap().transform.translation.x = if k < 3 {
+            FAR_AWAY + k as f64
+        } else {
+            0.4 * (k - 3) as f64
+        };
+    }
+    let built = |a: &Operandi| -> Vec<usize> {
+        (0..ids.len())
+            .filter(|&k| a.resident_cache.holds(ids[k]))
+            .collect()
+    };
+    // No time at all: the mesh being edited and one more each frame.
+    a.gpu_memory.fill.time = Some(std::time::Duration::ZERO);
+    let size = vec2(900., 600.);
+    crate::tests::draw(&mut a, &ctx, size, vec![]);
+    assert_eq!(built(&a), [3, 5], "the first in view, and the one edited");
+    assert_eq!(a.gpu_memory.fill.waiting, 4);
+    crate::tests::draw(&mut a, &ctx, size, vec![]);
+    assert_eq!(built(&a), [3, 4, 5], "the view is whole");
+    assert_eq!(a.gpu_memory.fill.waiting, 3, "the rest still count");
+    // Nothing in view is left to build: the others take their turns.
+    for left in (0..3).rev() {
+        crate::tests::draw(&mut a, &ctx, size, vec![]);
+        assert_eq!(a.gpu_memory.fill.waiting, left);
+    }
+    assert_eq!(built(&a), [0, 1, 2, 3, 4, 5]);
+    assert_eq!(a.gpu_memory.fill.note(), None);
 }
 
 /// `prepare` makes on worker threads the very patches `patches` would
