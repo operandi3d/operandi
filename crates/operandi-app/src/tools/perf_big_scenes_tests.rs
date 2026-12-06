@@ -338,6 +338,14 @@ fn perf_big_scene() {
             ..operandi_core::interchange::io_options()
         });
     }
+    // OPERANDI_PERF_INSTANCES: an OBJ's exact repeats import as Mesh
+    // Instances (core interchange/obj_repeats.rs).
+    if std::env::var_os("OPERANDI_PERF_INSTANCES").is_some() {
+        operandi_core::interchange::set_io_options(operandi_core::interchange::IoOptions {
+            obj_instances: true,
+            ..operandi_core::interchange::io_options()
+        });
+    }
 
     let t = Instant::now();
     import(&mut a, &path);

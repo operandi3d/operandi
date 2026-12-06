@@ -32,7 +32,7 @@ pub(crate) const TITLE: &str = "Import OBJ";
 /// The command the dialog's OK runs (a placeholder name, like
 /// `operandi.usd.import`).
 pub(crate) const COMMAND: &str = "operandi.obj.import";
-const HELP: &str = "Help: operandi.obj.import [filename:<file.obj>] [units:m|cm|mm|in] [groups:true|false] [static:true|false] [into:new|current] imports an OBJ file with those options and never asks; units, groups and static left out follow Preferences > File I/O > Wavefront OBJ. static:true makes Static Mesh items (groups then don't split). into:new (default) opens it as a new unsaved scene, into:current adds it to this one. Without a filename it opens the file panel.";
+const HELP: &str = "Help: operandi.obj.import [filename:<file.obj>] [units:m|cm|mm|in] [groups:true|false] [instances:true|false] [static:true|false] [into:new|current] imports an OBJ file with those options and never asks; units, groups, instances and static left out follow Preferences > File I/O > Wavefront OBJ. instances:true makes each exact moved, turned or scaled copy of an earlier mesh an instance of it. static:true makes Static Mesh items (groups and instances then don't apply). into:new (default) opens it as a new unsaved scene, into:current adds it to this one. Without a filename it opens the file panel.";
 /// `units:` values, in `FileUnit::ALL` order (the dialog's choice order).
 const UNIT_ARGS: [&str; 4] = ["m", "cm", "mm", "in"];
 const INTO_ARGS: [&str; 2] = ["new", "current"];
@@ -66,6 +66,14 @@ pub(crate) fn rows() -> Vec<form::Row> {
              Off: one mesh item per o object; g groups stay in it. \
              Ignored with Import as Static Mesh on",
         ),
+        // Operandi's own row (Jason 2026-12-06; the reference has none):
+        // after the other split choice, before the units.
+        Row::check("instances", "Import Repeated Meshes as Instances", false).tip(
+            "Each mesh that is an exact moved, turned or scaled copy of an earlier one \
+             comes in as an instance of it: it keeps its own name and place but shares \
+             that mesh, so editing one edits them all. Saves memory on files with many \
+             repeated parts. Ignored with Import as Static Mesh on",
+        ),
         Row::choice("units", "Import Units", &units, 0).tip(
             "The unit the file's numbers are in; points are scaled to meters \
              as they're read",
@@ -73,15 +81,25 @@ pub(crate) fn rows() -> Vec<form::Row> {
     ]
 }
 
-/// The command line for importing `path` `to` a scene with `units`,
-/// `groups` and `static_mesh` (`None`: the preference's, OI-12).
-fn line(
-    path: &Path,
-    to: Destination,
+/// The options a command line names; `None` leaves one to the
+/// preferences (OI-12).
+#[derive(Clone, Copy, Default)]
+struct Asked {
     units: Option<FileUnit>,
     groups: Option<bool>,
+    instances: Option<bool>,
     static_mesh: Option<bool>,
-) -> String {
+}
+
+/// The command line for importing `path` `to` a scene with the `asked`
+/// options.
+fn line(path: &Path, to: Destination, asked: Asked) -> String {
+    let Asked {
+        units,
+        groups,
+        instances,
+        static_mesh,
+    } = asked;
     let mut line = format!(
         "{COMMAND} filename:{}",
         operandi_core::command_record::quote(&path.to_string_lossy())
@@ -92,6 +110,9 @@ fn line(
     }
     if let Some(groups) = groups {
         line.push_str(&format!(" groups:{groups}"));
+    }
+    if let Some(instances) = instances {
+        line.push_str(&format!(" instances:{instances}"));
     }
     if let Some(static_mesh) = static_mesh {
         line.push_str(&format!(" static:{static_mesh}"));
@@ -109,13 +130,13 @@ pub(crate) fn command_line(path: &Path, to: Destination, values: &form::Values) 
         .get(values.choice("units"))
         .copied()
         .unwrap_or_default();
-    line(
-        path,
-        to,
-        Some(unit),
-        Some(values.bool("groups")),
-        Some(values.bool("staticMesh")),
-    )
+    let asked = Asked {
+        units: Some(unit),
+        groups: Some(values.bool("groups")),
+        instances: Some(values.bool("instances")),
+        static_mesh: Some(values.bool("staticMesh")),
+    };
+    line(path, to, asked)
 }
 
 /// What a bound argument picks from `names` (`None` when left out).
@@ -137,7 +158,7 @@ impl Operandi {
     /// have already passed unsaved-work protection (Open/Import).
     pub(crate) fn ask_obj_import(&mut self, path: PathBuf, to: Destination) {
         if self.file_io_preferences.obj_suppress_dialog {
-            self.execute(&line(&path, to, None, None, None));
+            self.execute(&line(&path, to, Asked::default()));
             return;
         }
         if self.has_modal() {
@@ -155,7 +176,7 @@ impl Operandi {
     /// with the preferences, anything else as File > Open does.
     pub(crate) fn open_without_asking(&mut self, path: PathBuf) {
         if is_obj(&path) {
-            self.execute(&line(&path, Destination::NewScene, None, None, None));
+            self.execute(&line(&path, Destination::NewScene, Asked::default()));
         } else {
             self.open(path);
         }
@@ -205,7 +226,7 @@ impl Operandi {
         let bound = operandi_core::command_args::bind(
             COMMAND,
             args,
-            &["filename", "units", "groups", "into", "static"],
+            &["filename", "units", "groups", "into", "static", "instances"],
         )?;
         let current = pick(bound[3], &INTO_ARGS)? == Some(1);
         let Some(path) = bound[0].map(PathBuf::from) else {
@@ -227,6 +248,10 @@ impl Operandi {
             Some(v) => operandi_core::command_args::boolean("static", v)?,
             None => prefs.obj_static_mesh,
         };
+        let instances = match bound[5] {
+            Some(v) => operandi_core::command_args::boolean("instances", v)?,
+            None => prefs.obj_instances,
+        };
         if !is_obj(&path) {
             return Err(format!("{COMMAND} reads .obj files"));
         }
@@ -245,6 +270,7 @@ impl Operandi {
             obj_import_units: units,
             obj_groups_as_meshes: groups,
             obj_static_mesh: static_mesh,
+            obj_instances: instances,
             ..prefs
         };
         self.import_obj(path, to, io);
@@ -335,6 +361,7 @@ mod tests {
                 "Ignore Ambient Color",
                 "Import as Static Mesh",
                 "Import Groups as Separate Meshes",
+                "Import Repeated Meshes as Instances",
                 "Import Units",
             ]
         );
@@ -346,7 +373,7 @@ mod tests {
         // OI-05: first use is off / off / off / Meters.
         let values = form::Dialog::with_defaults(TITLE, rows).values;
         assert!(!values.bool("ignoreAmbient") && !values.bool("staticMesh"));
-        assert!(!values.bool("groups"));
+        assert!(!values.bool("groups") && !values.bool("instances"));
         assert_eq!(values.choice("units"), 0);
     }
 
@@ -528,6 +555,35 @@ mod tests {
         press(&mut a, Key::Enter);
         assert_eq!(a.editor.scene.items.len(), items + 1, "{}", a.status);
         assert!(a.status.starts_with("Imported into.obj into this scene"));
+    }
+
+    /// Import Repeated Meshes as Instances: the dialog's row and the
+    /// command's `instances:` make the moved copy an instance of the first
+    /// mesh; left out, the preference (off) keeps it a mesh of its own.
+    #[test]
+    fn repeated_meshes_come_in_as_instances_when_asked() {
+        const TWO: &str = "o A\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n\
+                           o B\nv 5 0 0\nv 6 0 0\nv 5 1 0\nf 4 5 6\n";
+        let instance_of_a = |a: &Operandi| {
+            let scene = &a.editor.scene;
+            let id_a = scene.items.iter().find(|i| i.name == "A").map(|i| i.id);
+            let b = scene.items.iter().find(|i| i.name == "B").unwrap();
+            b.instance_of.is_some() && b.instance_of == id_a
+        };
+        let path = file("repeats.obj", TWO);
+        let mut a = app();
+        a.open(path.clone());
+        let dialog = a.obj_import.as_mut().unwrap();
+        dialog.form.values.set("instances", form::Value::Bool(true));
+        press(&mut a, Key::Enter);
+        assert!(instance_of_a(&a), "{}", a.status);
+        let quoted = operandi_core::command_record::quote(&path.to_string_lossy());
+        let mut a = app();
+        a.execute(&format!("{COMMAND} filename:{quoted}"));
+        assert!(!instance_of_a(&a), "off unless asked");
+        let mut a = app();
+        a.execute(&format!("{COMMAND} filename:{quoted} instances:true"));
+        assert!(instance_of_a(&a), "{}", a.status);
     }
 
     /// Scripts never open the dialog; the command checks its arguments.

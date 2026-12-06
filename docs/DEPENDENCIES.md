@@ -766,6 +766,19 @@ file. No ArtCraft names or logos are used.
   `compose` crates unchanged with their LICENSE-MIT, LICENSE-APACHE and
   NOTICE. They are not built or linked (see its README).
 
+## Forma: repeated meshes as instances (2026-12-06)
+
+`crates/operandi-core/src/interchange/obj_repeats.rs` (OBJ import's
+Import Repeated Meshes as Instances) adapts the approach of Forma's
+`deduplicate_scene_nodes` (<https://github.com/wrong-nebula/forma>,
+`crates/forma-core/src/instancing.rs` at
+20fd619dc243f4e904d3c71c2d15c256ec667dbd), **GPL-3.0**: meshes bucketed by
+a signature of everything but point positions, a four-point frame giving
+the matrix from one mesh to another, and every point checked against it.
+Rewritten for Operandi's import types (no Forma code copied verbatim);
+flat parts also turn and scale here. Credited at the top of the file. No
+new crates.
+
 ## Blender sculpt brush maths (2026-11-11)
 
 `crates/operandi-core/src/sculpt_blender/` is adapted from Blender's sculpt

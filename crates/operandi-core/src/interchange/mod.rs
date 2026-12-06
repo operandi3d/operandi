@@ -45,6 +45,9 @@ mod obj;
 mod obj_read;
 #[cfg(test)]
 mod obj_read_tests;
+mod obj_repeats;
+#[cfg(test)]
+mod obj_repeats_tests;
 mod ply;
 mod step;
 mod stl;
@@ -531,6 +534,7 @@ pub fn import_watched(path: &Path, usd: &UsdImportOptions, steps: Steps) -> Resu
     // The file's bytes aren't needed any more: give their memory back
     // before the meshes are built (a 4 GB scan's text beside its meshes).
     drop(bytes);
+    let meshes = obj_repeats::when_asked(&ext, &options, meshes, &mut notes);
     steps.at(BUILDING_MESHES, "Building the meshes")?;
     let scene = scene_from(meshes, &mut notes, steps)?;
     Ok(Imported { scene, notes })
@@ -637,6 +641,10 @@ pub struct IoOptions {
     /// Import as Static Mesh (HS-15): static items instead of editable
     /// meshes; the groups option is then ignored.
     pub obj_static_mesh: bool,
+    /// Import Repeated Meshes as Instances (obj_repeats.rs): a mesh that is
+    /// a moved, turned or scaled copy of an earlier one becomes a Mesh
+    /// Instance of it. Ignored with Static Mesh on.
+    pub obj_instances: bool,
     pub obj_export_units: FileUnit,
     /// Write `g` instead of `o` per mesh.
     pub obj_save_groups: bool,
@@ -696,6 +704,7 @@ impl Default for IoOptions {
             obj_import_units: FileUnit::Meters,
             obj_groups_as_meshes: false,
             obj_static_mesh: false,
+            obj_instances: false,
             obj_export_units: FileUnit::Meters,
             obj_save_groups: false,
             obj_save_mtl: true,
@@ -1044,6 +1053,10 @@ pub(crate) struct RawMesh {
     /// Becomes a Static Mesh item (static_mesh.rs; OBJ's Import as Static
     /// Mesh), triangulated.
     pub static_mesh: bool,
+    /// Set by Import Repeated Meshes as Instances (obj_repeats.rs): the
+    /// earlier mesh (its index in the import's list) this one repeats, and
+    /// the matrix carrying that mesh onto this one.
+    pub copy_of: Option<(usize, DMat4)>,
 }
 
 /// Build the new scene. Each non-empty raw mesh becomes one item; each
@@ -1059,15 +1072,22 @@ fn scene_from(meshes: Vec<RawMesh>, notes: &mut Vec<String>, steps: Steps) -> Re
         scene.new_mesh()?;
         first = scene.items.last().map(|i| i.id);
     }
+    // The item made for each raw mesh, for repeats to find (obj_repeats).
+    let mut ids: Vec<Option<u64>> = Vec::with_capacity(meshes.len());
     for mut raw in meshes {
         let static_mesh = raw.static_mesh;
         built += raw.faces.len();
         if steps.canceled() {
             return Err(CANCELED.into());
         }
+        if let Some(id) = obj_repeats::instance_item(&mut scene, &ids, &raw)? {
+            ids.push(Some(id));
+            continue;
+        }
         let name = raw.name.clone();
         scene.materials.append(&mut raw.materials);
         let Some(mut mesh) = build_mesh(raw, notes)? else {
+            ids.push(None);
             continue;
         };
         if static_mesh {
@@ -1081,6 +1101,7 @@ fn scene_from(meshes: Vec<RawMesh>, notes: &mut Vec<String>, steps: Steps) -> Re
         item.mesh = mesh.into();
         item.common.static_mesh = static_mesh;
         first.get_or_insert(item.id);
+        ids.push(Some(item.id));
         let done = built as f32 / total as f32;
         steps.within(BUILDING_MESHES, CHECKING, done, "Building the meshes")?;
     }
