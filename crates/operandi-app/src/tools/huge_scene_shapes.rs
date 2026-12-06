@@ -305,6 +305,34 @@ fn instanced_scene(path: &Path, scale: f64) -> std::io::Result<()> {
 }
 
 /// A box around everything in the scene at `scale`, for the first view.
+/// Scene `shape` as an OBJ file for other applications (guardrails G6:
+/// timing Blender on the same scenes). Scenes a and b already are OBJ;
+/// scene c is written as Operandi's own file and exported here, every
+/// instance as its own object. Returns the OBJ's path.
+pub(crate) fn as_obj(shape: Shape, dir: &Path, scale: f64) -> std::io::Result<PathBuf> {
+    let written = shape.write(dir, scale)?;
+    if shape != Shape::Instanced {
+        return Ok(written);
+    }
+    let obj = written.with_extension("obj");
+    if !obj.exists() {
+        let to_io = |e: String| std::io::Error::other(e);
+        let scene = operandi_core::persistence::load(&written).map_err(to_io)?;
+        let partial = obj.with_file_name(format!(
+            "partial_{}",
+            obj.file_name().unwrap_or_default().to_string_lossy()
+        ));
+        operandi_core::interchange::export(
+            &partial,
+            &scene,
+            operandi_core::interchange::ExportFormat::Obj,
+        )
+        .map_err(to_io)?;
+        std::fs::rename(&partial, &obj)?;
+    }
+    Ok(obj)
+}
+
 pub(crate) fn bounds(shape: Shape, scale: f64) -> (DVec3, DVec3) {
     let count = match shape {
         // The grid is 100 units across, its waves within 7 units.
@@ -442,5 +470,44 @@ mod tests {
             assert_eq!(drawn, triangles(shape, scale), "{shape:?}: {}", a.status);
         }
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Scene c as OBJ holds every instance's polygons.
+    #[test]
+    fn the_instanced_scene_exports_as_obj_with_every_instance() {
+        let dir = std::env::temp_dir().join(format!("operandi-huge-obj-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let scale = 0.002;
+        let obj = as_obj(Shape::Instanced, &dir, scale).unwrap();
+        let text = std::fs::read_to_string(&obj).unwrap();
+        let faces: u64 = text
+            .lines()
+            .filter(|l| l.starts_with("f "))
+            .map(|l| l.split_whitespace().count() as u64 - 3)
+            .sum();
+        assert_eq!(faces, triangles(Shape::Instanced, scale));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// G6: writes scenes a-c as OBJ into OPERANDI_HUGE_DIR (default
+    /// development/huge-scene/scenes) at OPERANDI_HUGE_SCALE (default 1)
+    /// and prints their paths, for timing other applications on them.
+    #[test]
+    #[ignore = "opt-in: writes the huge-scene OBJ files (docs/HUGE_SCENE_TEST.md)"]
+    fn write_huge_scenes_as_obj() {
+        let dir = std::env::var_os("OPERANDI_HUGE_DIR").map_or_else(
+            || PathBuf::from("development/huge-scene/scenes"),
+            PathBuf::from,
+        );
+        let scale = std::env::var("OPERANDI_HUGE_SCALE")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(1.);
+        std::fs::create_dir_all(&dir).unwrap();
+        for shape in Shape::ALL {
+            let obj = as_obj(shape, &dir, scale).unwrap();
+            println!("HUGE_OBJ {} {}", shape.label(), obj.display());
+        }
     }
 }
