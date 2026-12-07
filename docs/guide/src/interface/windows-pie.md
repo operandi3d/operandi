@@ -11,7 +11,7 @@ Around the views are three **viewport zones**: the **Left Viewport**, the **Righ
 
 A zone's button is lit while the zone is open. Pick it again to close the zone.
 
-You can also use the three small buttons at the right end of the top bar, one each for the **Left**, **Lower** and **Right Viewport**. Each shows a window with that side filled in. Click one to open its zone, and click it again to close it. A button is lit while its zone is open. The buttons stay in the top bar even when every zone is hidden, so one click brings a zone back.
+You can also use the three small buttons at the right end of the top bar, one each for the **Left Viewport**, **Lower Viewport** and **Right Viewport**. Each shows a window with that side filled in. Click one to open its zone, and click it again to close it. A button is lit while its zone is open. The buttons stay in the top bar even when every zone is hidden, so one click brings a zone back. Hover over a button to see its name and any keyboard shortcuts assigned to it.
 
 | Zone | Where | Shows at first |
 | --- | --- | --- |

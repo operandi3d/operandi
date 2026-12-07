@@ -10,7 +10,7 @@
 //!
 //! The glyphs are drawn here: a window outline with the zone's side filled
 //! in. Placeholder icons until the icon studio has rendered ones.
-use crate::window_pie::Zone;
+use crate::window_pie::{ZONE, Zone};
 use crate::*;
 
 /// The order the buttons sit in, left to right: as the zones lie around
@@ -36,6 +36,8 @@ impl Operandi {
         let line = zone.line();
         let open = self.line_state(&line).is_some_and(|state| state.on);
         let (rect, response) = ui.allocate_exact_size(vec2(BUTTON, BUTTON), Sense::click());
+        // UIC-06 / UIC-302: the zone command already has a guide page.
+        self.help_region(rect, ZONE);
         #[cfg(test)]
         self.window_pie.toggles.insert(zone, rect);
         if open {
@@ -45,14 +47,37 @@ impl Operandi {
             ui.painter().rect_filled(rect, 3., theme::hover());
         }
         paint_glyph(ui, rect, zone, open);
-        let tip = format!(
-            "{}{}\nShows or hides it",
-            zone.title(),
-            self.shortcut(&line)
-        );
-        if response.on_hover_text(tip).clicked() {
+        if response
+            .on_hover_text(self.zone_tooltip(zone, &line))
+            .clicked()
+        {
             self.execute(&line);
         }
+    }
+
+    pub(super) fn zone_tooltip(&self, zone: Zone, line: &str) -> String {
+        // UIC-04: the effective action map is per layout. Map Command to Key
+        // also supports extra bindings for arbitrary command lines.
+        let mut chords = Vec::new();
+        let primary = self.bindings.get(line).into_iter();
+        let extras = self
+            .global_keys
+            .extras
+            .iter()
+            .filter(|binding| binding.command.eq_ignore_ascii_case(line))
+            .map(|binding| &binding.chord);
+        for chord in primary.chain(extras).filter(|chord| !chord.is_empty()) {
+            let shown = input::display_chord(chord);
+            if !chords.contains(&shown) {
+                chords.push(shown);
+            }
+        }
+        let mut tip = zone.title().to_owned();
+        if !chords.is_empty() {
+            tip.push_str(&format!("  [{}]", chords.join(", ")));
+        }
+        tip.push_str("\nShows or hides it");
+        tip
     }
 }
 

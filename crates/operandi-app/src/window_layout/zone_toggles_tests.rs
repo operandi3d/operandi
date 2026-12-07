@@ -1,7 +1,8 @@
 //! The top bar's zone toggles (#809, zone_toggles.rs): always at the bar's
 //! right end, a click opens and closes its zone, lit while it is open.
 use crate::layouts_tests::{SIZE, data_root, frames, launch};
-use crate::tests::draw;
+use crate::tests::{draw, key};
+use crate::window_layout::window_state::MIN_SIZE;
 use crate::window_layout::zone_toggles::ORDER;
 use crate::window_pie::Zone;
 use crate::*;
@@ -24,10 +25,15 @@ fn pointer(at: Pos2, pressed: bool) -> Event {
 
 /// Press and release at `at`, hovering first, as a hand would.
 fn click_at(a: &mut Operandi, ctx: &Context, at: Pos2) {
-    draw(a, ctx, SIZE, vec![Event::PointerMoved(at)]);
-    draw(a, ctx, SIZE, vec![pointer(at, true)]);
-    draw(a, ctx, SIZE, vec![pointer(at, false)]);
-    frames(a, ctx, 2);
+    click_at_size(a, ctx, SIZE, at);
+}
+
+fn click_at_size(a: &mut Operandi, ctx: &Context, size: Vec2, at: Pos2) {
+    draw(a, ctx, size, vec![Event::PointerMoved(at)]);
+    draw(a, ctx, size, vec![pointer(at, true)]);
+    draw(a, ctx, size, vec![pointer(at, false)]);
+    draw(a, ctx, size, vec![]);
+    draw(a, ctx, size, vec![]);
 }
 
 fn open(a: &Operandi, zone: Zone) -> bool {
@@ -97,4 +103,65 @@ fn the_toggles_need_no_undo_step() {
             .map(|l| l.to_string()),
         history
     );
+}
+
+#[test]
+fn minimum_width_keeps_all_toggles_clickable_with_a_long_undo_label() {
+    let (mut a, ctx) = app();
+    a.menus_in_system_bar = false;
+    let mark = a.editor.history_mark();
+    a.run(Command::NewMesh);
+    let label = "Rebuild the front and side panels of the cabinet ".repeat(3);
+    operandi_core::command_exec::fold_steps(&mut a.editor, mark, &label);
+    assert_eq!(
+        a.editor.history_eligibility(HistoryAction::Undo).label,
+        Some(label.as_str())
+    );
+    let size = Vec2::from(MIN_SIZE);
+    draw(&mut a, &ctx, size, vec![]);
+    for zone in ORDER {
+        let rect = a.window_pie.toggles[&zone];
+        assert!(
+            Rect::from_min_size(Pos2::ZERO, size).contains_rect(rect),
+            "{rect:?}"
+        );
+        let was_open = open(&a, zone);
+        click_at_size(&mut a, &ctx, size, rect.center());
+        assert_eq!(open(&a, zone), !was_open, "{zone:?}");
+    }
+}
+
+#[test]
+fn the_tooltip_shows_the_bound_key_that_toggles_the_zone() {
+    let (mut a, ctx) = app();
+    let zone = Zone::Right;
+    let line = zone.line();
+    assert_eq!(
+        a.zone_tooltip(zone, &line),
+        "Right Viewport\nShows or hides it"
+    );
+    a.execute(&format!("operandi.key.bind key:F10 command:{{{line}}}"));
+    assert_eq!(
+        a.zone_tooltip(zone, &line),
+        "Right Viewport  [F10]\nShows or hides it"
+    );
+    let was_open = open(&a, zone);
+    draw(&mut a, &ctx, SIZE, vec![key(Key::F10)]);
+    frames(&mut a, &ctx, 2);
+    assert_eq!(open(&a, zone), !was_open, "{}", a.status);
+}
+
+#[test]
+fn f1_and_a_zone_toggle_open_the_viewport_zone_guide_without_toggling() {
+    let (mut a, ctx) = app();
+    let zone = Zone::Right;
+    let was_open = open(&a, zone);
+    draw(&mut a, &ctx, SIZE, vec![key(Key::F1)]);
+    let at = a.window_pie.toggles[&zone].center();
+    click_at(&mut a, &ctx, at);
+    assert_eq!(
+        a.opened_url,
+        Some(crate::help_mode::help_url(crate::window_pie::ZONE))
+    );
+    assert_eq!(open(&a, zone), was_open);
 }
