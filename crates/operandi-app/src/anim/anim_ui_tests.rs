@@ -945,7 +945,7 @@ fn playblast_frames_are_not_drawn_as_a_scrub() {
 /// #807: MP4 has no alpha channel, so the command refuses it, and the
 /// dialog greys Transparent Background unless MOV or PNG is chosen.
 #[test]
-fn transparent_background_needs_mov_or_png() {
+fn playblast_transparent_background_needs_mov_or_png() {
     let ctx = Context::default();
     let (mut a, _) = items_app();
     frames(&mut a, &ctx, 1);
@@ -983,7 +983,14 @@ fn transparent_playblast_reads_the_views_own_alpha() {
     let ctx = Context::default();
     let (mut a, _) = items_app();
     a.viewport_gpu = Some(gpu::ViewportGpu::new(state));
+    a.execute("operandi.time.set frame:12");
     frames(&mut a, &ctx, 3);
+    let initial = a
+        .viewport_gpu
+        .as_ref()
+        .unwrap()
+        .read_view(a.active_view)
+        .unwrap();
     let dir = std::env::temp_dir().join(format!("operandi-pb-alpha-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     a.execute(&format!(
@@ -994,6 +1001,17 @@ fn transparent_playblast_reads_the_views_own_alpha() {
         frames(&mut a, &ctx, 1);
     }
     assert!(!a.playblasting(), "{}", a.status);
+    assert!(a.editor.anim.progress.is_none());
+    assert_eq!(a.editor.scene.time.current_frame(), 12);
+    assert_eq!(
+        a.viewport_gpu
+            .as_ref()
+            .unwrap()
+            .read_view(a.active_view)
+            .unwrap(),
+        initial,
+        "the ordinary view and grid return after capture"
+    );
     let mut pngs: Vec<_> = std::fs::read_dir(dir.join("Clear_frames"))
         .unwrap()
         .flatten()
@@ -1020,5 +1038,50 @@ fn transparent_playblast_reads_the_views_own_alpha() {
         "mostly clear: {clear} of {}",
         w * h
     );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn transparent_playblast_restores_camera_and_time_on_stop_and_error() {
+    let Some(state) = crate::performance_tests::headless_gpu() else {
+        eprintln!("no graphics device here; skipped");
+        return;
+    };
+    let ctx = Context::default();
+    let (mut a, _) = items_app();
+    a.execute("item.add camera");
+    a.execute("operandi.time.set frame:12");
+    a.viewport_gpu = Some(gpu::ViewportGpu::new(state));
+    frames(&mut a, &ctx, 3);
+    let dir = std::env::temp_dir().join(format!("operandi-pb-alpha-stop-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+
+    for stop in [true, false] {
+        a.execute(&format!(
+            "operandi.view.playblast start:0 end:3 camera:render format:images alpha:true open:false name:Clear folder:{{{}}}",
+            dir.display()
+        ));
+        frames(&mut a, &ctx, 1);
+        let job = a.anim_ui.job.as_ref().expect("the playblast is running");
+        assert!(a.camera.through);
+        assert_eq!(a.editor.scene.time.current_frame(), 0);
+        if stop {
+            a.execute("operandi.render.cancelRange");
+        } else {
+            // Force a write failure after the camera and pose have changed.
+            std::fs::remove_dir(&job.folder).unwrap();
+        }
+        frames(&mut a, &ctx, 1);
+        assert!(!a.playblasting());
+        assert!(!a.camera.through);
+        assert!(a.editor.anim.progress.is_none());
+        assert_eq!(a.editor.scene.time.current_frame(), 12);
+        let message = if stop {
+            "Stopped after 0 frames"
+        } else {
+            ".png:"
+        };
+        assert!(a.status.contains(message), "{}", a.status);
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }

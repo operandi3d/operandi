@@ -40,7 +40,7 @@ mod anim;
 #[allow(unused_imports)]
 use anim::{
     anim_keys, anim_switch, anim_ui, channel_links_ui, channel_panel_ui, channel_row, clip_picker,
-    physics_cache_bar, playblast_alpha, playblast_output, timeline,
+    physics_cache_bar, playblast_output, timeline,
 };
 #[cfg(test)]
 #[allow(unused_imports)]
