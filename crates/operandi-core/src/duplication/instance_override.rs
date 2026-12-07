@@ -105,7 +105,7 @@ pub(crate) fn detach(
     let mut items = Vec::with_capacity(made.len());
     let (poses, times) = super::replicator::copy_poses(scene, &visible, Some(settings));
     for &(index, copy) in &made {
-        let posed = times.get(index).map_or(scene, |time| poses.at(*time));
+        let posed = times.get(index).map_or(&*scene, |time| poses.at(*time));
         let source = posed.item(copy.source).ok_or("The prototype is gone")?;
         let root = new_ids.take()?;
         let mut detached = super::replicator::virtual_copy(posed, source, root);
