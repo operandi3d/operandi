@@ -49,6 +49,7 @@ impl Operandi {
             return;
         };
         let mut next = current.clone();
+        let weighted = self.mesh_items_preferences.extended_instancer;
         let scene = &self.editor.scene;
         let left_out = operandi_core::replicator::copies_left_out(scene, item.id);
         let stable_ids = operandi_core::replicator::has_stable_ids(scene, item.id);
@@ -65,23 +66,28 @@ impl Operandi {
         let plain = |i: &operandi_core::Item| {
             i.is_mesh() && i.replicator.is_none() && i.environment.is_none()
         };
-        // Point Source: any mesh item. Prototype: a mesh item or a group.
-        // "(none)" (id 0) first, for an Instancer made empty from Add Item
-        // (issue #134).
+        // Any Item Type: lights, cameras and plain locators may be copied.
+        let any_item = |i: &operandi_core::Item| {
+            current.any_item && operandi_core::replicator::instanceable(i, true)
+        };
+        let light_copies = operandi_core::replicator::light_copies(scene, item.id);
+        // Point Source: any mesh item or Surface Generator. Prototype: a
+        // mesh item or a group. "(none)" (id 0) first, for an Instancer made
+        // empty from Add Item (issue #134).
         let none = || std::iter::once((0, "(none)".to_string()));
         let meshes: Vec<(u64, String)> = none()
             .chain(
                 scene
                     .items
                     .iter()
-                    .filter(|i| plain(i))
+                    .filter(|i| plain(i) || i.makes_points())
                     .map(|i| (i.id, i.name.clone())),
             )
             .collect();
         let geometry: Vec<(u64, String)> = scene
             .items
             .iter()
-            .filter(|i| plain(i) && !clouds.contains(&i.id))
+            .filter(|i| (plain(i) || any_item(i)) && !clouds.contains(&i.id))
             .map(|i| (i.id, i.name.clone()))
             .collect();
         // The Instancer's own groups would copy the Instancer into itself.
@@ -97,7 +103,8 @@ impl Operandi {
                     .items
                     .iter()
                     .filter(|i| {
-                        ((plain(i) && !clouds.contains(&i.id)) || i.is_group_locator())
+                        (((plain(i) || any_item(i)) && !clouds.contains(&i.id))
+                            || i.is_group_locator())
                             && i.id != item.id
                             && !own_groups.contains(&i.id)
                     })
@@ -105,9 +112,26 @@ impl Operandi {
             )
             .collect();
         let cloud_hidden = scene.item(current.point_source).is_some_and(|c| !c.visible);
+        let from_generator = scene
+            .item(current.point_source)
+            .is_some_and(|c| c.makes_points());
         let geometry_names: Vec<(u64, &str)> =
             geometry.iter().map(|(id, n)| (*id, n.as_str())).collect();
+        // Proxy candidates: plain meshes other than the point cloud.
+        let proxies: Vec<(u64, String)> = scene
+            .items
+            .iter()
+            .filter(|i| plain(i) && i.id != current.point_source)
+            .map(|i| (i.id, i.name.clone()))
+            .collect();
         let mut edit_points = false;
+        let mut detach = false;
+        let picked: Vec<u64> = self
+            .picked_copies
+            .iter()
+            .filter(|p| p.0 == item.id)
+            .map(|p| p.1)
+            .collect();
         crate::form::rows::section(ui, REPLICATOR_TAB, false, |ui| {
             ui.gated_ui(None, |ui| {
                 let source: Vec<(u64, &str)> =
@@ -120,8 +144,19 @@ impl Operandi {
                     &source,
                 )
                 .response
-                .on_hover_text("The mesh whose points place the copies");
-                if ui
+                .on_hover_text(
+                    "The mesh whose points place the copies, a Surface or Curve \
+                     Generator, or a Push Apart that keeps copies from overlapping",
+                );
+                if from_generator {
+                    if ui
+                        .button("Select Generator")
+                        .on_hover_text("Select the generator or Push Apart to change its points")
+                        .clicked()
+                    {
+                        edit_points = true;
+                    }
+                } else if ui
                     .button(if cloud_hidden {
                         "Show and Edit Points"
                     } else {
@@ -161,10 +196,37 @@ impl Operandi {
                 .on_hover_text(
                     "The item copied; with a group, each point picks one of its meshes at random",
                 );
-                // Weighted variants are parked (Leo, 2026-11-30): no button
-                // starts a list; a scene that already has one can still edit it.
-                if !next.variants.is_empty() {
+                // Weighted variants were parked (Leo, 2026-11-30); the
+                // Mesh Items preference brings the button back. A scene
+                // that already has a list can always edit it.
+                if weighted || !next.variants.is_empty() {
                     variants_rows(ui, &mut next, &geometry_names, &suggested);
+                }
+                if weighted || next.any_item {
+                    crate::option_row::check(ui, "Any Item Type", &mut next.any_item)
+                        .on_hover_text(
+                            "The Prototype, a group's members and variants may be lights, \
+                             cameras and locators too, not only meshes",
+                        );
+                }
+                if weighted || !next.time.is_default() {
+                    time_rows(ui, &mut next.time);
+                }
+                if weighted || !next.lod.is_default() {
+                    lod_rows(ui, &mut next.lod, &proxies);
+                }
+                if weighted || !next.overrides.is_empty() {
+                    detach = overrides_rows(ui, &mut next, &picked, &geometry_names);
+                }
+                if light_copies > operandi_core::replicator::LIGHT_COPY_WARNING {
+                    crate::form::rows::note(
+                        ui,
+                        &format!(
+                            "{} light and camera copies: each is a real light in renders, \
+                             which slows them down.",
+                            operandi_core::polygon_subdivide::group_thousands(light_copies as u64)
+                        ),
+                    );
                 }
                 crate::option_row::check(
                     ui,
@@ -174,85 +236,7 @@ impl Operandi {
                 .on_hover_text("Each copy also takes the prototype's own rotation and scale");
                 crate::option_row::check(ui, "Hierarchy", &mut next.hierarchy)
                     .on_hover_text("Copies include the prototype's children");
-                let vector = |ui: &mut Ui, label: &str, v: &mut DVec3, suffix: &str, hint: &str| {
-                    for (axis, value) in [("X", &mut v.x), ("Y", &mut v.y), ("Z", &mut v.z)] {
-                        ui.horizontal(|ui| {
-                            crate::option_row::label(ui, &format!("{label} {axis}"));
-                            crate::option_row::fill(ui, |ui| {
-                                ui.add(
-                                    crate::numeric_tab::DragValue::new(value)
-                                        .speed(0.1)
-                                        .suffix(suffix),
-                                )
-                                .on_hover_text(hint);
-                            });
-                        });
-                    }
-                };
-                vector(
-                    ui,
-                    "Random Position",
-                    &mut next.random_position,
-                    " m",
-                    "Each copy moves by up to this much either way",
-                );
-                vector(
-                    ui,
-                    "Random Rotation",
-                    &mut next.random_rotation,
-                    "°",
-                    "Each copy turns by up to this much either way",
-                );
-                vector(
-                    ui,
-                    "Random Scale",
-                    &mut next.random_scale,
-                    " %",
-                    "Each copy's size varies by up to this much either way",
-                );
-                crate::option_row::check(ui, "Uniform Scale", &mut next.uniform_scale)
-                    .on_hover_text("One random scale for all three axes");
-                let number = |ui: &mut Ui,
-                              label: &str,
-                              v: &mut f64,
-                              range: std::ops::RangeInclusive<f64>,
-                              hint: &str| {
-                    ui.horizontal(|ui| {
-                        crate::option_row::label(ui, label);
-                        crate::option_row::fill(ui, |ui| {
-                            ui.add(
-                                crate::numeric_tab::DragValue::new(v)
-                                    .range(range)
-                                    .speed(0.5)
-                                    .suffix(" %"),
-                            )
-                            .on_hover_text(hint);
-                        });
-                    });
-                };
-                number(
-                    ui,
-                    "Base Scale",
-                    &mut next.base_scale,
-                    0.0..=10_000.,
-                    "Every copy's size",
-                );
-                crate::option_row::check(ui, "Snap Rotation", &mut next.snap_rotation)
-                    .on_hover_text("Random rotation snaps to whole 90° steps (provisional, RP-Q1)");
-                number(
-                    ui,
-                    "Density",
-                    &mut next.density,
-                    0.0..=100.,
-                    "Share of points that get a copy in renders and exports",
-                );
-                number(
-                    ui,
-                    "Display Density",
-                    &mut next.display_density,
-                    0.0..=100.,
-                    "Share of the copies drawn in the viewport",
-                );
+                random_rows(ui, &mut next);
                 ui.horizontal(|ui| {
                     crate::option_row::label(ui, "Seed");
                     crate::option_row::fill(ui, |ui| {
@@ -294,6 +278,13 @@ impl Operandi {
             });
             self.editor.history.undo_fold = previous;
         }
+        if detach && !picked.is_empty() {
+            self.run(Command::DetachInstances {
+                item: item.id,
+                ids: picked,
+            });
+            self.picked_copies.clear();
+        }
         if edit_points {
             let cloud = current.point_source;
             if cloud_hidden {
@@ -318,9 +309,32 @@ impl Operandi {
             .cloned()
     }
 
+    /// Keeps the copies a click picked (`copy`: Instancer and instance id):
+    /// Shift adds to the copies of the same Instancer; any other click
+    /// starts over.
+    pub(crate) fn remember_picked_copy(&mut self, copy: Option<(u64, u64)>, add: bool) {
+        match copy {
+            Some(c) if add && self.picked_copies.first().is_some_and(|p| p.0 == c.0) => {
+                if let Some(at) = self.picked_copies.iter().position(|p| *p == c) {
+                    self.picked_copies.remove(at);
+                } else {
+                    self.picked_copies.push(c);
+                }
+            }
+            Some(c) => self.picked_copies = vec![c],
+            None => self.picked_copies.clear(),
+        }
+    }
+
     /// Item mode: a click that hits no document item but one of an
     /// Instancer's copies selects that Instancer (copies aren't items).
-    pub(crate) fn pick_replica_copy(&self, p: egui::Pos2, r: egui::Rect) -> Option<u64> {
+    /// Returns the Instancer and the copy's instance id (`None` for a
+    /// child copy of the prototype's hierarchy).
+    pub(crate) fn pick_replica_copy(
+        &self,
+        p: egui::Pos2,
+        r: egui::Rect,
+    ) -> Option<(u64, Option<u64>)> {
         if self.editor.scene.selection.mode != operandi_core::Mode::Item
             || !self
                 .editor
@@ -336,13 +350,99 @@ impl Operandi {
             .evaluated(operandi_core::evaluate::Purpose::Display { base_edit: None });
         let surface = self.surface_cache.get(&shown, &self.subdivision_cache);
         let (id, _, _) = surface.pick(&self.camera, p, r)?;
-        operandi_core::replicator::copy_replicator(id).filter(|rep| {
+        let rep = operandi_core::replicator::copy_replicator(id).filter(|rep| {
             self.editor
                 .scene
                 .item(*rep)
                 .is_some_and(|i| i.is_viewport_selectable())
-        })
+        })?;
+        let instance = operandi_core::replicator::copy_instance(&self.editor.scene, id, true);
+        Some((rep, instance))
     }
+}
+
+/// The random placement rows (Random Position, Rotation and Scale,
+/// Uniform Scale, Base Scale, Snap Rotation) and the two densities.
+fn random_rows(ui: &mut Ui, next: &mut operandi_core::replicator::Replicator) {
+    let vector = |ui: &mut Ui, label: &str, v: &mut DVec3, suffix: &str, hint: &str| {
+        for (axis, value) in [("X", &mut v.x), ("Y", &mut v.y), ("Z", &mut v.z)] {
+            ui.horizontal(|ui| {
+                crate::option_row::label(ui, &format!("{label} {axis}"));
+                crate::option_row::fill(ui, |ui| {
+                    ui.add(
+                        crate::numeric_tab::DragValue::new(value)
+                            .speed(0.1)
+                            .suffix(suffix),
+                    )
+                    .on_hover_text(hint);
+                });
+            });
+        }
+    };
+    vector(
+        ui,
+        "Random Position",
+        &mut next.random_position,
+        " m",
+        "Each copy moves by up to this much either way",
+    );
+    vector(
+        ui,
+        "Random Rotation",
+        &mut next.random_rotation,
+        "°",
+        "Each copy turns by up to this much either way",
+    );
+    vector(
+        ui,
+        "Random Scale",
+        &mut next.random_scale,
+        " %",
+        "Each copy's size varies by up to this much either way",
+    );
+    crate::option_row::check(ui, "Uniform Scale", &mut next.uniform_scale)
+        .on_hover_text("One random scale for all three axes");
+    let number = |ui: &mut Ui,
+                  label: &str,
+                  v: &mut f64,
+                  range: std::ops::RangeInclusive<f64>,
+                  hint: &str| {
+        ui.horizontal(|ui| {
+            crate::option_row::label(ui, label);
+            crate::option_row::fill(ui, |ui| {
+                ui.add(
+                    crate::numeric_tab::DragValue::new(v)
+                        .range(range)
+                        .speed(0.5)
+                        .suffix(" %"),
+                )
+                .on_hover_text(hint);
+            });
+        });
+    };
+    number(
+        ui,
+        "Base Scale",
+        &mut next.base_scale,
+        0.0..=10_000.,
+        "Every copy's size",
+    );
+    crate::option_row::check(ui, "Snap Rotation", &mut next.snap_rotation)
+        .on_hover_text("Random rotation snaps to whole 90° steps (provisional, RP-Q1)");
+    number(
+        ui,
+        "Density",
+        &mut next.density,
+        0.0..=100.,
+        "Share of points that get a copy in renders and exports",
+    );
+    number(
+        ui,
+        "Display Density",
+        &mut next.display_density,
+        0.0..=100.,
+        "Share of the copies drawn in the viewport",
+    );
 }
 
 /// Weighted variants (Replicators 2.0): the list of meshes with their
@@ -441,6 +541,214 @@ fn variants_rows(
             next.pick = VariantPick::default();
         }
     });
+}
+
+/// Per-instance time (instance_time.rs, RP2-Q09): each copy plays the
+/// prototype's animation at its own time.
+fn time_rows(ui: &mut Ui, time: &mut operandi_core::instance_time::InstanceTime) {
+    use operandi_core::instance_time::TimeLoop;
+    let number = |ui: &mut Ui, label: &str, v: &mut f64, suffix: &str, min: f64, hint: &str| {
+        ui.horizontal(|ui| {
+            crate::option_row::label(ui, label);
+            crate::option_row::fill(ui, |ui| {
+                ui.add(
+                    crate::numeric_tab::DragValue::new(v)
+                        .range(min..=1e6)
+                        .speed(0.05)
+                        .suffix(suffix),
+                )
+                .on_hover_text(hint);
+            });
+        });
+    };
+    number(
+        ui,
+        "Time Offset",
+        &mut time.offset,
+        " s",
+        -1e6,
+        "Every copy runs this far behind the scene",
+    );
+    number(
+        ui,
+        "Random Time Offset",
+        &mut time.random_offset,
+        " s",
+        0.,
+        "Each copy runs up to this much further behind, at random",
+    );
+    number(
+        ui,
+        "Speed",
+        &mut time.speed,
+        " %",
+        0.,
+        "How fast copies play their animation",
+    );
+    number(
+        ui,
+        "Random Speed",
+        &mut time.random_speed,
+        " %",
+        0.,
+        "Each copy plays up to this much faster or slower, at random",
+    );
+    let loops: Vec<(TimeLoop, &str)> = TimeLoop::ALL.iter().map(|l| (*l, l.label())).collect();
+    crate::option_row::choice(
+        ui,
+        "replicator-time-loop",
+        "Time Loop",
+        &mut time.looping,
+        &loops,
+    )
+    .response
+    .on_hover_text("Past the scene's range: hold the last pose, loop, or play back and forth");
+}
+
+/// Viewport level of detail rows (RP2-Q11, provisional).
+fn lod_rows(
+    ui: &mut Ui,
+    lod: &mut operandi_core::instance_lod::InstanceLod,
+    meshes: &[(u64, String)],
+) {
+    use operandi_core::instance_lod::LodStyle;
+    let styles: Vec<(LodStyle, &str)> = LodStyle::ALL.iter().map(|s| (*s, s.label())).collect();
+    crate::option_row::choice(
+        ui,
+        "replicator-lod-style",
+        "Viewport Detail",
+        &mut lod.style,
+        &styles,
+    )
+    .response
+    .on_hover_text(
+        "How copies draw in the viewport past the Detail Distance; renders always use the full copies",
+    );
+    if lod.style == LodStyle::Full {
+        return;
+    }
+    ui.horizontal(|ui| {
+        crate::option_row::label(ui, "Detail Distance");
+        crate::option_row::fill(ui, |ui| {
+            ui.add(
+                crate::numeric_tab::DragValue::new(&mut lod.distance)
+                    .range(0.0..=1e6)
+                    .speed(0.1)
+                    .suffix(" m"),
+            )
+            .on_hover_text("Copies nearer the view than this draw in full; 0: none do");
+        });
+    });
+    if lod.style == LodStyle::Proxy {
+        let mut options: Vec<(u64, &str)> = vec![(0, "(none)")];
+        options.extend(meshes.iter().map(|(id, name)| (*id, name.as_str())));
+        crate::option_row::choice(
+            ui,
+            "replicator-lod-proxy",
+            "Proxy",
+            &mut lod.proxy,
+            &options,
+        )
+        .response
+        .on_hover_text("A lighter mesh drawn in place of each far copy, placed like it");
+    }
+}
+
+/// Picked Copies (RP2-Q10, provisional): overrides for the copies a click
+/// in the viewport picked. Returns true when Detach Selected was pressed.
+fn overrides_rows(
+    ui: &mut Ui,
+    next: &mut operandi_core::replicator::Replicator,
+    picked: &[u64],
+    meshes: &[(u64, &str)],
+) -> bool {
+    let mut detach = false;
+    ui.separator();
+    if picked.is_empty() {
+        ui.weak("Click a copy in the viewport (Shift adds) to change it on its own");
+    } else {
+        ui.weak(format!("Picked copies: {}", picked.len()));
+    }
+    if picked.len() == 1 {
+        let id = picked[0];
+        let mut o = next.overrides.get(&id).cloned().unwrap_or_default();
+        let vector = |ui: &mut Ui, label: &str, v: &mut glam::DVec3, suffix: &str, speed: f64| {
+            ui.horizontal(|ui| {
+                crate::option_row::label(ui, label);
+                crate::option_row::fill(ui, |ui| {
+                    for value in [&mut v.x, &mut v.y, &mut v.z] {
+                        ui.add(
+                            crate::numeric_tab::DragValue::new(value)
+                                .speed(speed)
+                                .suffix(suffix),
+                        );
+                    }
+                });
+            });
+        };
+        vector(ui, "Copy Offset", &mut o.offset, " m", 0.01);
+        vector(ui, "Copy Rotation", &mut o.rotation, "°", 0.5);
+        vector(ui, "Copy Scale", &mut o.scale, "", 0.01);
+        if meshes.len() > 1 {
+            let mut options: Vec<(Option<u64>, &str)> = vec![(None, "As Picked")];
+            options.extend(meshes.iter().map(|(id, name)| (Some(*id), *name)));
+            crate::option_row::choice(
+                ui,
+                "replicator-copy-variant",
+                "Copy Variant",
+                &mut o.variant,
+                &options,
+            )
+            .response
+            .on_hover_text("Show this mesh for the copy instead of its random pick");
+        }
+        if o.is_default() {
+            next.overrides.remove(&id);
+        } else if o.validate().is_ok() {
+            next.overrides.insert(id, o);
+        }
+    }
+    ui.horizontal_wrapped(|ui| {
+        let some = !picked.is_empty();
+        let reason = (!some).then_some("Pick copies in the viewport first");
+        ui.gated_ui(reason, |ui| {
+            if ui
+                .button("Hide Copies")
+                .on_hover_text("The picked copies aren't shown")
+                .clicked()
+            {
+                for id in picked {
+                    next.overrides.entry(*id).or_default().hidden = true;
+                }
+            }
+            if ui
+                .button("Reset Copies")
+                .on_hover_text("The picked copies lose their overrides")
+                .clicked()
+            {
+                for id in picked {
+                    next.overrides.remove(id);
+                }
+            }
+            if ui
+                .button("Detach Selected")
+                .on_hover_text("The picked copies become real items and leave the Instancer")
+                .clicked()
+            {
+                detach = true;
+            }
+        });
+        let count = next.overrides.len();
+        if count > 0
+            && ui
+                .button(format!("Clear Overrides ({count})"))
+                .on_hover_text("Every copy goes back to what the Instancer gives it")
+                .clicked()
+        {
+            next.overrides.clear();
+        }
+    });
+    detach
 }
 
 #[cfg(test)]
