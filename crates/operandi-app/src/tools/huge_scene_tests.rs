@@ -640,6 +640,16 @@ fn shown(run: &Run, a: &mut Operandi) -> Vec<f64> {
         .filter(|i| a.resident_cache.looks_changed(i))
         .map(|i| i.mesh.polygon_count())
         .collect();
+    for i in a.editor.scene.items.iter() {
+        if a.resident_cache.looks_changed(i) {
+            println!(
+                "HUGE-DIAG {} sel {} hidden {:?}",
+                a.resident_cache.diag(i),
+                a.editor.scene.selected_items().contains(&i.id),
+                i.visible
+            );
+        }
+    }
     if !left.is_empty() {
         println!(
             "HUGE-NOTE parts left in old colours: {} ({} polygons, biggest {}); building behind: {}, waiting: {}",

@@ -2809,6 +2809,7 @@ pub struct Resident {
     /// Items this frame left in their old colours for a later frame to
     /// build again (`waits_relook`).
     relooks_left: bool,
+    pub diag_walked: std::collections::HashMap<u64, &'static str>,
     /// Items the walk took from those built ahead (`prebuild`; tests).
     taken_ahead: u64,
     /// Patches of moved polygons (speed guards).
@@ -3512,6 +3513,7 @@ impl Resident {
             smoothing,
         };
         self.carry_looks(item, &key.materials, &key.mesh);
+        self.diag_walked.insert(item.id, "walked");
         if !own_space(item, matrix) {
             return self.drawn_at(item, matrix, key, &inputs, live, false);
         }
@@ -3521,6 +3523,7 @@ impl Resident {
         let origin = DMat4::IDENTITY;
         let own = self.items.get(&item.id).is_some_and(|e| e.own);
         if !own && let Some(drawn) = self.reused(item, &key, origin, false) {
+            self.diag_walked.insert(item.id, "reused");
             return Some(placed(drawn, matrix));
         }
         // The item being edited keeps the copy an edit gave it: taking the
@@ -3529,7 +3532,10 @@ impl Resident {
             key
         } else {
             match self.adopted(item, key, on_card) {
-                ControlFlow::Break(drawn) => return Some(placed(drawn, matrix)),
+                ControlFlow::Break(drawn) => {
+                    self.diag_walked.insert(item.id, "adopted");
+                    return Some(placed(drawn, matrix));
+                }
                 ControlFlow::Continue(key) => key,
             }
         };
@@ -3730,6 +3736,7 @@ impl Resident {
         self.indexing = Some(editing);
         self.relooked_now = 0;
         self.relooks_left = false;
+        self.diag_walked.clear();
         self.shown.clear();
         self.shown
             .extend(shown.map(|(id, addr, source)| (id, (addr, source))));
@@ -3753,6 +3760,26 @@ impl Resident {
 
     /// Whether a mesh is being built behind the frames: another frame
     /// should follow to take it.
+    pub fn diag(&self, item: &Item) -> String {
+        let e = self.items.get(&item.id);
+        format!(
+            "id {} polys {} walked {:?} job {} entry {} own {:?} pool {:?} same_mesh {:?} same_looks {:?} released {:?} busy {} relooks_left {} behind_on {}",
+            item.id,
+            polygons(item),
+            self.diag_walked.get(&item.id),
+            self.behind.has(item.id),
+            e.is_some(),
+            e.map(|e| e.own),
+            e.map(|e| e.pool),
+            e.map(|e| e.key.mesh == KeyMesh::of(item)),
+            e.map(|e| e.key.materials == self.materials),
+            e.map(|e| e.geometry.released),
+            self.behind.busy(),
+            self.relooks_left,
+            self.behind_on,
+        )
+    }
+
     pub fn building_behind(&self) -> bool {
         self.behind.busy() || self.relooks_left
     }
@@ -3939,8 +3966,10 @@ impl Resident {
         pooled: bool,
     ) -> Option<Drawn> {
         if let Some(drawn) = self.reused(item, &key, matrix, live) {
+            self.diag_walked.insert(item.id, "drawn_at reused");
             return Some(drawn);
         }
+        self.diag_walked.insert(item.id, "drawn_at past reused");
         // An edit: the item's mesh and/or polygon selection changed,
         // nothing else. Its lists are then kept for the next edit to patch
         // (`release`); an item built for any other reason gives them back
@@ -3985,7 +4014,15 @@ impl Resident {
             if self.builds_behind(item, inputs, relooked) && !self.moved_now(item, &key, edited) {
                 let ways = (edited, patchable);
                 match self.built_behind(item, matrix, key, inputs, live, pooled, ways) {
-                    ControlFlow::Break(drawn) => return drawn,
+                    ControlFlow::Break(drawn) => {
+                        let how = if drawn.is_some() {
+                            "behind some"
+                        } else {
+                            "behind none"
+                        };
+                        self.diag_walked.insert(item.id, how);
+                        return drawn;
+                    }
                     ControlFlow::Continue(key) => key,
                 }
             } else {
