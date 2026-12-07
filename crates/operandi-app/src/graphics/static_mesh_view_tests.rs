@@ -55,7 +55,7 @@ fn a_static_mesh_stays_packed_while_the_views_draw_it() {
     let item = a.editor.scene.item(id).unwrap();
     assert!(item.is_static_mesh() && item.mesh.has_packed());
     assert!(packed(&a, id), "the frames gave the open copy back");
-    let triangles = a.resident_cache.drawn_triangles(item);
+    let triangles = a.resident_cache.geometry.drawn_triangles(item);
     assert_eq!(triangles, Some(2 * 64 * 30 + 2 * 64), "and drew all of it");
     let opens = read_opens();
     // The view turns and pulls back.
@@ -127,7 +127,7 @@ fn a_static_mesh_stays_packed_while_the_views_draw_it() {
     assert!(packed(&a, id));
     let item = a.editor.scene.item(id).unwrap();
     assert_eq!(
-        a.resident_cache.drawn_triangles(item),
+        a.resident_cache.geometry.drawn_triangles(item),
         triangles,
         "still drawn from what was built"
     );

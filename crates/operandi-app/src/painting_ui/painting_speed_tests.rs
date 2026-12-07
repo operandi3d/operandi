@@ -169,6 +169,7 @@ fn a_stroke_starts_without_rebuilding_or_uploading() {
     let image = a.current_image().unwrap();
     let key = a
         .resident_cache
+        .geometry
         .painted_texture(image)
         .expect("on the card");
     assert_eq!(
@@ -187,6 +188,7 @@ fn a_stroke_starts_without_rebuilding_or_uploading() {
     assert_eq!(gpu.image_traffic().0, uploads, "no upload at the redo");
     let key = a
         .resident_cache
+        .geometry
         .painted_texture(image)
         .expect("on the card");
     assert_eq!(

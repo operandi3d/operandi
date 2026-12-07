@@ -10,6 +10,7 @@ mod falloff_drag;
 mod gesture;
 mod handle_drag;
 mod handles;
+pub(crate) mod instance_batches;
 mod lasso_select;
 pub(crate) mod nav_cursor;
 mod numeric_drag;
@@ -23,11 +24,13 @@ mod pointer_press;
 mod pointer_press_gesture;
 mod pointer_release;
 pub(crate) mod precision_handles;
+pub(crate) mod replica_boxes;
 mod select_click;
 mod sketch_pen;
 mod stack_ghost;
 mod view_components;
 mod view_grids;
+mod view_item_sets;
 mod view_overlays;
 mod view_pen_draft;
 mod view_projected;
@@ -75,6 +78,16 @@ pub(crate) mod vertex_slide_drag;
 pub(crate) mod vertex_slide_drag_tests;
 #[cfg(test)]
 pub(crate) mod work_plane_tests;
+
+/// CPU-side state for GPU-resident drawing and picking in the active document.
+#[derive(Default)]
+pub(super) struct ResidentState {
+    pub(super) geometry: gpu_scene::Resident,
+    /// Instancer and instance IDs picked in the view for overrides and Detach Selected.
+    pub(super) picked_copies: Vec<(u64, u64)>,
+    pub(super) replica_boxes: replica_boxes::ReplicaBoxes,
+    pub(super) instance_batches: instance_batches::InstanceBatches,
+}
 
 #[cfg(test)]
 thread_local! {

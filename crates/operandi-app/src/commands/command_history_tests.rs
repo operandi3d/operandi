@@ -479,3 +479,66 @@ fn a_bare_line_that_opens_a_dialog_records_the_dialogs_line_instead() {
         lines(&a)
     );
 }
+
+#[test]
+fn instancer_property_records_replay_with_their_settings_and_picked_ids() {
+    use operandi_core::replicator::Replicator;
+    use operandi_core::{generator::Generator, item_list::AddItemKind, push_apart::PushApart};
+
+    let mut a = box_app();
+    let mesh = a.editor.scene.active().unwrap().id;
+    let mut add = |kind| {
+        a.run(Command::AddItem(kind));
+        a.editor.scene.selection.item.unwrap()
+    };
+    let generator = add(AddItemKind::SurfaceGenerator);
+    let push = add(AddItemKind::PushApart);
+    let instancer = add(AddItemKind::Replicator);
+    let mut replay = a.editor.clone();
+    a.execute_instancer_settings(
+        "operandi.generator.set",
+        generator,
+        &Generator {
+            source: mesh,
+            spacing: 0.25,
+            ..Default::default()
+        },
+    );
+    a.execute_instancer_settings(
+        "operandi.pushApart.set",
+        push,
+        &PushApart {
+            input: generator,
+            padding: 0.25,
+            ..Default::default()
+        },
+    );
+    a.execute_instancer_settings(
+        "operandi.replicator.set",
+        instancer,
+        &Replicator {
+            point_source: mesh,
+            prototype: mesh,
+            ..Default::default()
+        },
+    );
+    a.execute("operandi.replicator.detach");
+    // A malformed line is a reported failure, even though it reached the right handler.
+    assert!(!last(&a).ok);
+    a.execute(&format!(
+        "operandi.replicator.detach item:{instancer} ids:[0,1]"
+    ));
+    let records = &a.history.log.records;
+    for record in records.iter().filter(|record| record.ok) {
+        assert_eq!(record.class, CommandClass::Undoable);
+        let result = operandi_core::command_line::run_line(&mut replay, &record.line);
+        assert_eq!(result, Some(Ok(None)), "{}", record.line);
+    }
+    assert!(last(&a).ok, "{}", last(&a).message);
+    assert_eq!(records.iter().filter(|record| record.ok).count(), 4);
+    assert_eq!(replay.scene, a.editor.scene);
+    assert_eq!(
+        a.editor.history.undo.last().unwrap().records.0[0].line,
+        last(&a).line
+    );
+}

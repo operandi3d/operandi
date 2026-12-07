@@ -191,7 +191,7 @@ impl Operandi {
         let items = (self.editor.scene.items.capacity() * size_of::<operandi_core::Item>()) as u64;
         // gpu_scene.rs `Resident::bytes`: the CPU-side lists each shared
         // geometry keeps, counted once.
-        let drawing = self.resident_cache.bytes();
+        let drawing = self.resident_cache.geometry.bytes();
         // A card without memory of its own (Apple silicon, a chip in the
         // processor, a software renderer) keeps the viewport's buffers in
         // the process's memory: they count here. A card of its own

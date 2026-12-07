@@ -147,7 +147,7 @@ fn animated_scene_frames() {
     // at a time.
     // (The first frame after Stop still counts as moving time.)
     let mut settle = vec![b.frame(&mut a, vec![]), b.frame(&mut a, vec![])];
-    while a.resident_cache.deferred() && settle.len() < 200 {
+    while a.resident_cache.geometry.deferred() && settle.len() < 200 {
         settle.push(b.frame(&mut a, vec![]));
     }
     crate::perf_drags_tests::one("shot191/settle_frames", settle.len() as f64);
@@ -200,7 +200,7 @@ fn moving_items_reuse_their_geometry_then_settle_at_their_places() {
     let mut frames = 1;
     b.frame(&mut a, vec![]);
     b.frame(&mut a, vec![]);
-    while a.resident_cache.deferred() {
+    while a.resident_cache.geometry.deferred() {
         b.frame(&mut a, vec![]);
         frames += 1;
         assert!(frames < 50, "settles");
@@ -211,7 +211,7 @@ fn moving_items_reuse_their_geometry_then_settle_at_their_places() {
         .shown_display()
         .unwrap_or_else(|| a.editor.scene.clone());
     for item in shown.items.iter().filter(|i| i.is_mesh()) {
-        let (cached, _) = a.resident_cache.cached(item.id).expect("drawn");
+        let (cached, _) = a.resident_cache.geometry.cached(item.id).expect("drawn");
         let matrix = shown.world_matrix(item.id).unwrap();
         let fresh = crate::gpu_scene::Resident::default()
             .item(item, matrix, None, None, &shown.smoothing)
@@ -227,7 +227,7 @@ fn moving_items_reuse_their_geometry_then_settle_at_their_places() {
                 item.id
             );
             assert_eq!(
-                a.resident_cache.drawn_triangles(item),
+                a.resident_cache.geometry.drawn_triangles(item),
                 Some((fresh.fill.len() / 3) as u64)
             );
             continue;

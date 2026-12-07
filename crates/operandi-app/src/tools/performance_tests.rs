@@ -632,7 +632,7 @@ fn move_drag_subdivided() {
     );
     let picked = a.editor.scene.selection.vertices[0] as usize;
     let before_point = a.editor.scene.active().unwrap().mesh.vertices[picked];
-    let builds = a.resident_cache.builds();
+    let builds = a.resident_cache.geometry.builds();
     let mut step = 0f32;
     measure("drag/move_point_16k_quads_subdivided", || {
         step += 1.;
@@ -656,7 +656,7 @@ fn move_drag_subdivided() {
     println!(
         "moved {} builds {}",
         a.editor.scene.active().unwrap().mesh.vertices[picked] - before_point,
-        a.resident_cache.builds() - builds
+        a.resident_cache.geometry.builds() - builds
     );
 }
 
@@ -715,7 +715,7 @@ fn item_move_drag_large() {
         ],
     );
     let before = a.editor.scene.active().unwrap().transform.clone();
-    let builds = a.resident_cache.builds();
+    let builds = a.resident_cache.geometry.builds();
     let mut step = 0f32;
     measure("drag/item_move_65k_quads", || {
         step += 1.;
@@ -726,7 +726,7 @@ fn item_move_drag_large() {
     assert_ne!(a.editor.scene.active().unwrap().transform, before, "moved");
     println!(
         "item drag: full GPU geometry builds {}",
-        a.resident_cache.builds() - builds
+        a.resident_cache.geometry.builds() - builds
     );
 }
 
@@ -856,7 +856,7 @@ fn item_move_drag_gpu() {
             crate::tests::pointer(start, true, Modifiers::NONE),
         ],
     );
-    let builds = a.resident_cache.builds();
+    let builds = a.resident_cache.geometry.builds();
     let mut step = 0f32;
     measure("gpu/item_move_subdivided_19k", || {
         step += 1.;
@@ -866,7 +866,7 @@ fn item_move_drag_gpu() {
     assert!(a.navigation.is_some(), "still dragging");
     println!(
         "item drag on GPU: full geometry builds {}",
-        a.resident_cache.builds() - builds
+        a.resident_cache.geometry.builds() - builds
     );
     // Release, then drag anywhere off the handles (drag-anywhere rule).
     let end = start + vec2((step % 40.) * 0.7, (step % 40.) * -0.5);
@@ -885,7 +885,7 @@ fn item_move_drag_gpu() {
             crate::tests::pointer(off, true, Modifiers::NONE),
         ],
     );
-    let (builds, surfaces) = (a.resident_cache.builds(), a.surface_cache.builds());
+    let (builds, surfaces) = (a.resident_cache.geometry.builds(), a.surface_cache.builds());
     let mut step = 0f32;
     measure("gpu/item_move_off_handle_subdivided_19k", || {
         step += 1.;
@@ -895,7 +895,7 @@ fn item_move_drag_gpu() {
     println!(
         "off-handle drag: dragging {} builds {} picking surfaces {}",
         a.navigation.is_some(),
-        a.resident_cache.builds() - builds,
+        a.resident_cache.geometry.builds() - builds,
         a.surface_cache.builds() - surfaces
     );
 }
@@ -1018,7 +1018,7 @@ fn item_move_drag_scene_file() {
     println!("mesh shared with saved copy after 3 frames: {}", shares(&a));
     let counts = |a: &Operandi| {
         [
-            a.resident_cache.builds(),
+            a.resident_cache.geometry.builds(),
             a.surface_cache.builds(),
             a.subdivision_cache.full_builds(),
             operandi_core::topology_cache::computed(),
@@ -1184,7 +1184,7 @@ fn tweak_drag_subdivided() {
             crate::tests::pointer(start, true, Modifiers::NONE),
         ],
     );
-    let builds = a.resident_cache.builds();
+    let builds = a.resident_cache.geometry.builds();
     let surfaces = a.surface_cache.builds();
     let full = a.subdivision_cache.full_builds();
     let mut step = 0f32;
@@ -1201,7 +1201,7 @@ fn tweak_drag_subdivided() {
     assert!(a.navigation.is_some(), "still dragging");
     println!(
         "PERF tweak drag: gpu builds {} surface builds {} subdivision full builds {} status {}",
-        a.resident_cache.builds() - builds,
+        a.resident_cache.geometry.builds() - builds,
         a.surface_cache.builds() - surfaces,
         a.subdivision_cache.full_builds() - full,
         a.status
@@ -1458,7 +1458,7 @@ fn tool_frames_subdivided() {
             });
         }
         crate::tests::draw(&mut a, &ctx, size, vec![]);
-        let builds = a.resident_cache.builds();
+        let builds = a.resident_cache.geometry.builds();
         let mut k = 0.;
         measure(&format!("tool/{tool:?}_16k_quads_subdivided"), || {
             k += 1.;
@@ -1469,7 +1469,7 @@ fn tool_frames_subdivided() {
         });
         println!(
             "PERF tool/{tool:?} full_builds={} status={:?}",
-            a.resident_cache.builds() - builds,
+            a.resident_cache.geometry.builds() - builds,
             a.status
         );
     }
@@ -1509,7 +1509,7 @@ fn paint_select_subdivided() {
                 crate::tests::pointer(start, true, Modifiers::NONE),
             ],
         );
-        let builds = a.resident_cache.builds();
+        let builds = a.resident_cache.geometry.builds();
         let mut step = 0f32;
         measure(
             &format!("select/paint_{mode:?}_16k_quads_subdivided"),
@@ -1531,7 +1531,7 @@ fn paint_select_subdivided() {
             s.faces.len(),
             s.edges.len(),
             s.vertices.len(),
-            a.resident_cache.builds() - builds
+            a.resident_cache.geometry.builds() - builds
         );
     }
 }
@@ -1605,7 +1605,10 @@ fn whole_mesh_move_drag_gpu() {
             crate::tests::pointer(start, true, Modifiers::NONE),
         ],
     );
-    let (builds, patches) = (a.resident_cache.builds(), a.resident_cache.patches());
+    let (builds, patches) = (
+        a.resident_cache.geometry.builds(),
+        a.resident_cache.geometry.patches(),
+    );
     let mut step = 0f32;
     measure("gpu/whole_mesh_move_subdivided_19k", || {
         step += 1.;
@@ -1615,8 +1618,8 @@ fn whole_mesh_move_drag_gpu() {
     assert!(a.navigation.is_some(), "still dragging");
     println!(
         "whole-mesh drag: GPU builds {} patches {}",
-        a.resident_cache.builds() - builds,
-        a.resident_cache.patches() - patches
+        a.resident_cache.geometry.builds() - builds,
+        a.resident_cache.geometry.patches() - patches
     );
 }
 
@@ -1684,7 +1687,7 @@ fn uv_tool_frames_subdivided() {
             continue;
         };
         crate::tests::draw(&mut a, &ctx, size, vec![]);
-        let builds = a.resident_cache.builds();
+        let builds = a.resident_cache.geometry.builds();
         let mut k = 0.;
         measure(&format!("{tag}/{tool:?}_16k_quads_subdivided"), || {
             k += 1.;
@@ -1698,7 +1701,7 @@ fn uv_tool_frames_subdivided() {
         });
         println!(
             "PERF {tag}/{tool:?} full_builds={} status={:?}",
-            a.resident_cache.builds() - builds,
+            a.resident_cache.geometry.builds() - builds,
             a.status
         );
     }
@@ -1790,7 +1793,7 @@ fn camera_view_navigation() {
     }
     let counts = |a: &Operandi| {
         [
-            a.resident_cache.builds(),
+            a.resident_cache.geometry.builds(),
             a.surface_cache.builds(),
             a.subdivision_cache.full_builds(),
             a.editor.history.undo.len() as u64,

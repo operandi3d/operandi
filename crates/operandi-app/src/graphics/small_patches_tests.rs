@@ -366,6 +366,7 @@ fn a_big_scene_draws_catmull_clark_meshes_as_patches_unless_edited() {
     let it = item(&a, ids[0]).clone();
     let (geometry, ..) = a
         .resident_cache
+        .geometry
         .item_patched(
             &it,
             glam::DMat4::IDENTITY,
@@ -382,7 +383,7 @@ fn a_big_scene_draws_catmull_clark_meshes_as_patches_unless_edited() {
     assert!(Arc::ptr_eq(&draw.net, &net));
     assert_eq!(draw.looks.len(), 3_600);
     assert_eq!(
-        a.resident_cache.weight(&it, true, false, 1),
+        a.resident_cache.geometry.weight(&it, true, false, 1),
         (3_600, true),
         "as counted before it was built"
     );
@@ -650,12 +651,19 @@ fn a_scene_fills_in_over_frames() {
     a.force_resident = true;
     let mesh = Shared::new(sheet(4));
     let ids = instances(&mut a, &mesh, 6);
-    let built = |a: &Operandi| ids.iter().filter(|&&id| a.resident_cache.holds(id)).count();
+    let built = |a: &Operandi| {
+        ids.iter()
+            .filter(|&&id| a.resident_cache.geometry.holds(id))
+            .count()
+    };
     // No time at all: the mesh being edited and one more each frame.
     a.gpu_memory.fill.time = Some(std::time::Duration::ZERO);
     let size = vec2(900., 600.);
     crate::tests::draw(&mut a, &ctx, size, vec![]);
-    assert!(a.resident_cache.holds(ids[5]), "the mesh being edited");
+    assert!(
+        a.resident_cache.geometry.holds(ids[5]),
+        "the mesh being edited"
+    );
     assert_eq!((built(&a), a.gpu_memory.fill.waiting), (2, 4));
     assert_eq!(
         a.gpu_memory.fill.note().as_deref(),
@@ -680,7 +688,7 @@ fn a_scene_fills_in_over_frames() {
     assert_eq!(a.gpu_memory.fill.time, None);
     let ids = instances(&mut a, &mesh, 6);
     crate::tests::draw(&mut a, &ctx, size, vec![]);
-    assert!(ids.iter().all(|&id| a.resident_cache.holds(id)));
+    assert!(ids.iter().all(|&id| a.resident_cache.geometry.holds(id)));
     assert_eq!(a.gpu_memory.fill.waiting, 0);
 }
 

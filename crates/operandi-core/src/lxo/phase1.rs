@@ -848,6 +848,8 @@ fn layer_item(id: u64, name: String, mesh: Mesh) -> Item {
         multires: None,
         usd_origin: None,
         reference: None,
+        generator: None,
+        push_apart: None,
         visible: true,
         parent: None,
         transform: Transform {

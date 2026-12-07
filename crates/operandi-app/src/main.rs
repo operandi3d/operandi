@@ -205,8 +205,9 @@ use graphics::{
 #[allow(unused_imports)]
 use graphics::{
     drag_patch_tests, draw_depth_tests, drawing_equivalence_tests, gl_count_tests,
-    grid_depth_tests, heavy_mesh_frames_tests, list_release_tests, material_gpu_tests,
-    session_draw_tests, session_handles_tests, splat_draw_tests, subd_gpu_tests, volume_draw_tests,
+    grid_depth_tests, heavy_mesh_frames_tests, instancer_frames_tests, list_release_tests,
+    material_gpu_tests, session_draw_tests, session_handles_tests, splat_draw_tests,
+    subd_gpu_tests, volume_draw_tests,
 };
 mod render;
 #[cfg(all(test, feature = "cycles", feature = "usd"))]
@@ -473,8 +474,8 @@ struct Operandi {
     volumes: volume_cache::VolumeCache,
     /// Gaussian Splats clouds, read in the background (splat_cache.rs).
     splat_clouds: splat_cache::SplatCache,
-    /// Item geometry kept on the graphics card (CPU side).
-    resident_cache: gpu_scene::Resident,
+    /// Viewport geometry and per-document Instancer state.
+    resident_cache: viewport::ResidentState,
     /// Each mesh's edge list for edge picking, by item.
     edge_cache: std::cell::RefCell<EdgeCache>,
     /// Tweak's hover pick, reused while the pointer, view and mesh stay put.

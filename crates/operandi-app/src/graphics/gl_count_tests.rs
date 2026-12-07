@@ -105,13 +105,14 @@ fn gpu_geometry_count_matches_and_follows_changes() {
     a.editor.scene.active_mut().unwrap().visible = false;
     draw(&mut a, &ctx, size, vec![]);
     let id = a.editor.scene.active().unwrap().id;
-    assert!(a.resident_cache.parked(id));
+    assert!(a.resident_cache.geometry.parked(id));
     assert_eq!(gl_line(&a), "GL: 0");
 }
 
 /// The active item's cached GPU triangle count, when current.
 fn resident(a: &Operandi) -> Option<u64> {
     a.resident_cache
+        .geometry
         .drawn_triangles(a.editor.scene.active().unwrap())
 }
 

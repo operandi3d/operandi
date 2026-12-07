@@ -1001,17 +1001,23 @@ fn image_commands_reload_and_list() {
     let path = root.join(FIXTURE_DIR).join("image-layers.opscene");
     let mut a = crate::Operandi::empty();
     a.editor.scene = rooted(operandi_core::persistence::load(&path).unwrap(), &root);
-    a.resident_cache.sync_materials(&a.editor.scene, false);
-    assert_eq!(a.resident_cache.image_reads(), 4);
+    a.resident_cache
+        .geometry
+        .sync_materials(&a.editor.scene, false);
+    assert_eq!(a.resident_cache.geometry.image_reads(), 4);
     a.execute("image.list");
     assert!(a.status.contains("uv-grid"), "{}", a.status);
     a.execute("image.reload uv-grid");
     assert!(a.status.starts_with("Reloaded"), "{}", a.status);
-    a.resident_cache.sync_materials(&a.editor.scene, false);
-    assert_eq!(a.resident_cache.image_reads(), 5);
+    a.resident_cache
+        .geometry
+        .sync_materials(&a.editor.scene, false);
+    assert_eq!(a.resident_cache.geometry.image_reads(), 5);
     a.execute("image.reload all");
-    a.resident_cache.sync_materials(&a.editor.scene, false);
-    assert_eq!(a.resident_cache.image_reads(), 9);
+    a.resident_cache
+        .geometry
+        .sync_materials(&a.editor.scene, false);
+    assert_eq!(a.resident_cache.geometry.image_reads(), 9);
     a.execute("image.reload nothing-here");
     assert!(a.status.starts_with("No scene image"));
     a.execute("help image.reload");
