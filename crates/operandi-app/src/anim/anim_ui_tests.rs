@@ -273,6 +273,7 @@ fn playblast_frames_encode_to_a_movie() {
             size: [33, 21],
             keep: false,
             burn_in: Some(crate::playblast_output::BurnIn { first: 10, step: 2 }),
+            alpha: false,
         },
     )
     .unwrap();
@@ -387,10 +388,10 @@ fn playblast_frames_are_cropped_and_sized_exactly() {
         Rect::from_min_size(Pos2::ZERO, egui::vec2(200., 100.)),
         1.,
     );
-    let size = crate::anim_ui::save_view(&img, rect, 1., 1., Some([64, 64]), &path).unwrap();
+    let size = crate::anim_ui::save_view(&img, false, rect, 1., 1., Some([64, 64]), &path).unwrap();
     assert_eq!(size, [64, 64]);
     assert_eq!(image::image_dimensions(&path).unwrap(), (64, 64));
-    let size = crate::anim_ui::save_view(&img, rect, 1., 0.5, None, &path).unwrap();
+    let size = crate::anim_ui::save_view(&img, false, rect, 1., 0.5, None, &path).unwrap();
     assert_eq!(size, [50, 50]);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -938,5 +939,86 @@ fn playblast_frames_are_not_drawn_as_a_scrub() {
     }
     a.execute("operandi.render.cancelRange");
     frames(&mut a, &ctx, 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// #807: MP4 has no alpha channel, so the command refuses it, and the
+/// dialog greys Transparent Background unless MOV or PNG is chosen.
+#[test]
+fn transparent_background_needs_mov_or_png() {
+    let ctx = Context::default();
+    let (mut a, _) = items_app();
+    frames(&mut a, &ctx, 1);
+    a.execute("operandi.view.playblast format:mp4 alpha:true open:false");
+    frames(&mut a, &ctx, 1);
+    assert!(a.anim_ui.job.is_none());
+    assert!(a.status.contains("no alpha"), "{}", a.status);
+    a.execute("operandi.anim.dialog kind:playblast");
+    let d = a.anim_ui.dialog.as_mut().expect("the dialog");
+    let form = d.form.as_mut().unwrap();
+    form.values.set("alpha", form::Value::Bool(true));
+    let row = form.rows.iter().find(|r| r.key == "alpha").unwrap().clone();
+    assert!(!row.when.holds(&form.values), "greyed with MP4");
+    assert!(!d.command_line().contains("alpha"), "{}", d.command_line());
+    let form = d.form.as_mut().unwrap();
+    form.values.set("format", form::Value::Choice(1));
+    assert!(row.when.holds(&form.values), "on with MOV");
+    let line = d.command_line();
+    assert!(
+        line.contains(" format:mov") && line.contains(" alpha:true"),
+        "{line}"
+    );
+    a.anim_ui.dialog = None;
+}
+
+/// #807 on a real graphics device: a transparent playblast reads the
+/// view's own picture, so the box is opaque and the background and grid
+/// are clear, and nothing is shot twice. Skipped without a device.
+#[test]
+fn transparent_playblast_reads_the_views_own_alpha() {
+    let Some(state) = crate::performance_tests::headless_gpu() else {
+        eprintln!("no graphics device here; skipped");
+        return;
+    };
+    let ctx = Context::default();
+    let (mut a, _) = items_app();
+    a.viewport_gpu = Some(gpu::ViewportGpu::new(state));
+    frames(&mut a, &ctx, 3);
+    let dir = std::env::temp_dir().join(format!("operandi-pb-alpha-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    a.execute(&format!(
+        "operandi.view.playblast start:0 end:1 format:images alpha:true open:false name:Clear folder:{{{}}}",
+        dir.display()
+    ));
+    for _ in 0..8 {
+        frames(&mut a, &ctx, 1);
+    }
+    assert!(!a.playblasting(), "{}", a.status);
+    let mut pngs: Vec<_> = std::fs::read_dir(dir.join("Clear_frames"))
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    pngs.sort();
+    assert_eq!(pngs.len(), 2, "{pngs:?}");
+    let picture = image::open(&pngs[0]).unwrap().to_rgba8();
+    let (w, h) = picture.dimensions();
+    assert_eq!(picture.get_pixel(2, 2).0[3], 0, "the corner is clear");
+    assert_eq!(
+        picture.get_pixel(w - 3, h - 3).0[3],
+        0,
+        "no grid, no background"
+    );
+    assert_eq!(
+        picture.get_pixel(w / 2, h / 2).0[3],
+        255,
+        "the box in the middle is opaque"
+    );
+    let clear = picture.pixels().filter(|p| p.0[3] == 0).count();
+    assert!(
+        clear > (w * h / 4) as usize,
+        "mostly clear: {clear} of {}",
+        w * h
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
