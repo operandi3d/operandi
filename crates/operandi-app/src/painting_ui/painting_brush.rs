@@ -1662,7 +1662,7 @@ impl Operandi {
                 return;
             }
             let image = live.stroke.image;
-            let key = self.resident_cache.painted_texture(image);
+            let key = self.resident_cache.geometry.painted_texture(image);
             let mut written = key.is_some() && self.viewport_gpu.is_some();
             for rect in rects {
                 if !written {
@@ -1725,7 +1725,9 @@ impl Operandi {
         if patched {
             // The views' texture already shows these pixels: it keeps them
             // (no whole picture uploaded at the release).
-            self.resident_cache.adopt_painted(image, &shown, &pixels);
+            self.resident_cache
+                .geometry
+                .adopt_painted(image, &shown, &pixels);
         }
         if self.run_ok(Command::Paint(PaintEdit::Stroke {
             image,

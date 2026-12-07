@@ -83,6 +83,7 @@ fn picture_with_representation(
     );
     let triangles = a
         .resident_cache
+        .geometry
         .drawn_triangles(a.editor.scene.active().unwrap());
     let views = a.viewport_gpu.as_ref().unwrap().read_views();
     views
@@ -329,6 +330,7 @@ fn subdivided_sphere_orbit() {
         "PERF sphere/info polygons={} drawn_triangles={:?} patched_items={}",
         a.editor.scene.active().unwrap().mesh.faces.len(),
         a.resident_cache
+            .geometry
             .drawn_triangles(a.editor.scene.active().unwrap()),
         a.viewport_gpu.as_ref().unwrap().patched_items()
     );
@@ -434,13 +436,13 @@ fn selecting_polygons_patches_only_their_looks() {
     for _ in 0..2 {
         crate::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
     }
-    let builds = a.resident_cache.builds();
+    let builds = a.resident_cache.geometry.builds();
     a.editor.scene.selection.faces = vec![100, 101, 117, 5].into();
     for _ in 0..2 {
         crate::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
     }
     assert_eq!(
-        a.resident_cache.builds(),
+        a.resident_cache.geometry.builds(),
         builds,
         "a selection rebuilt the item"
     );
@@ -486,7 +488,10 @@ fn moving_points_updates_the_patches_in_place() {
     for _ in 0..2 {
         crate::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
     }
-    let (builds, updates) = (a.resident_cache.builds(), a.subdivision_cache.updates());
+    let (builds, updates) = (
+        a.resident_cache.geometry.builds(),
+        a.subdivision_cache.updates(),
+    );
     let lift = |mesh: &mut operandi_core::Mesh, step: f64| {
         for v in [120usize, 121, 137] {
             mesh.vertices[v].z += step;
@@ -499,7 +504,11 @@ fn moving_points_updates_the_patches_in_place() {
         crate::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
     }
     crate::tests::draw(&mut a, &ctx, vec2(900., 600.), vec![]);
-    assert_eq!(a.resident_cache.builds(), builds, "a drag rebuilt the item");
+    assert_eq!(
+        a.resident_cache.geometry.builds(),
+        builds,
+        "a drag rebuilt the item"
+    );
     // Each frame updates the patches (and the stored surface picking reads).
     assert!(
         a.subdivision_cache.updates() >= updates + 3,

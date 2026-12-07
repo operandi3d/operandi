@@ -127,10 +127,7 @@ impl Operandi {
             } else {
                 self.editor.history.undo_fold
             };
-            self.run(Command::SetPushApart {
-                item: item.id,
-                settings: Box::new(next),
-            });
+            self.execute_instancer_settings("operandi.pushApart.set", item.id, &next);
             self.editor.history.undo_fold = previous;
         }
     }

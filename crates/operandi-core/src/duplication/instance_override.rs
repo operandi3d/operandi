@@ -11,6 +11,7 @@
 use crate::{Result, Scene, Transform};
 use glam::{DMat4, DVec3};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 /// What one copy does differently.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -83,33 +84,44 @@ pub(crate) fn detach(
     ids: &[u64],
     new_ids: &mut crate::duplicate_items::Ids,
 ) -> Result<Vec<u64>> {
-    let item = scene
-        .item(rep)
-        .filter(|i| i.replicator.is_some())
-        .ok_or("Select an Instancer")?
-        .clone();
-    let made: Vec<super::replicator::Copy> = super::replicator::copies(scene, rep, false)
-        .into_iter()
-        .filter(|c| ids.contains(&c.id))
+    let item = scene.item(rep).ok_or("Select an Instancer")?;
+    let settings = item.replicator.as_deref().ok_or("Select an Instancer")?;
+    let requested: BTreeSet<_> = ids.iter().copied().collect();
+    let visible = super::replicator::copies(scene, rep, true);
+    let made: Vec<_> = visible
+        .iter()
+        .enumerate()
+        .filter(|(_, copy)| requested.contains(&copy.id))
         .collect();
-    if made.is_empty() {
-        return Err("Pick one or more of the Instancer's copies to detach".into());
+    if made.is_empty() || made.len() != requested.len() {
+        return Err("Pick one or more of the Instancer's current viewport copies to detach".into());
     }
-    let parent_world = match item.parent {
-        Some(p) => scene.world_matrix(p)?,
+    let parent = item.parent;
+    let parent_world = match parent {
+        Some(id) => scene.world_matrix(id)?,
         None => DMat4::IDENTITY,
     };
-    let mut out = Vec::with_capacity(made.len());
+    let mut roots = Vec::with_capacity(made.len());
     let mut items = Vec::with_capacity(made.len());
-    for copy in &made {
-        let source = scene.item(copy.source).ok_or("The prototype is gone")?;
-        let id = new_ids.take()?;
-        let mut c = super::replicator::virtual_copy(scene, source, id);
-        c.parent = item.parent;
-        c.transform = crate::duplicate_items::local_transform(parent_world, copy.world)?;
-        c.name = source.name.clone();
-        items.push(c);
-        out.push(id);
+    let (poses, times) = super::replicator::copy_poses(scene, &visible, Some(settings));
+    for &(index, copy) in &made {
+        let posed = times.get(index).map_or(scene, |time| poses.at(*time));
+        let source = posed.item(copy.source).ok_or("The prototype is gone")?;
+        let root = new_ids.take()?;
+        let mut detached = super::replicator::virtual_copy(posed, source, root);
+        detached.parent = parent;
+        detached.transform = crate::duplicate_items::local_transform(parent_world, copy.world)?;
+        items.push(detached);
+        roots.push(root);
+        if settings.hierarchy {
+            super::replicator::copy_children(posed, source.id, root, |mut child, parent| {
+                let id = new_ids.take()?;
+                child.id = id;
+                child.parent = Some(parent);
+                items.push(child);
+                Ok::<_, String>(id)
+            })?;
+        }
     }
     // Each name is picked once the ones before it have landed, so two
     // detached copies don't share one.
@@ -121,11 +133,11 @@ pub(crate) fn detach(
         .item_mut(rep)
         .and_then(|i| i.replicator.as_deref_mut())
         .ok_or("Select an Instancer")?;
-    for copy in &made {
+    for (_, copy) in made {
         settings.overrides.entry(copy.id).or_default().hidden = true;
     }
     scene.sync_instances(None);
-    Ok(out)
+    Ok(roots)
 }
 
 impl crate::Editor {

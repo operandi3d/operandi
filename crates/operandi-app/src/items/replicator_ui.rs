@@ -127,6 +127,7 @@ impl Operandi {
         let mut edit_points = false;
         let mut detach = false;
         let picked: Vec<u64> = self
+            .resident_cache
             .picked_copies
             .iter()
             .filter(|p| p.0 == item.id)
@@ -272,18 +273,11 @@ impl Operandi {
             } else {
                 self.editor.history.undo_fold
             };
-            self.run(Command::SetReplicator {
-                item: item.id,
-                settings: Box::new(next),
-            });
+            self.execute_instancer_settings("operandi.replicator.set", item.id, &next);
             self.editor.history.undo_fold = previous;
         }
         if detach && !picked.is_empty() {
-            self.run(Command::DetachInstances {
-                item: item.id,
-                ids: picked,
-            });
-            self.picked_copies.clear();
+            self.detach_picked_copies(item.id, &picked);
         }
         if edit_points {
             let cloud = current.point_source;
@@ -314,15 +308,27 @@ impl Operandi {
     /// starts over.
     pub(crate) fn remember_picked_copy(&mut self, copy: Option<(u64, u64)>, add: bool) {
         match copy {
-            Some(c) if add && self.picked_copies.first().is_some_and(|p| p.0 == c.0) => {
-                if let Some(at) = self.picked_copies.iter().position(|p| *p == c) {
-                    self.picked_copies.remove(at);
+            Some(c)
+                if add
+                    && self
+                        .resident_cache
+                        .picked_copies
+                        .first()
+                        .is_some_and(|p| p.0 == c.0) =>
+            {
+                if let Some(at) = self
+                    .resident_cache
+                    .picked_copies
+                    .iter()
+                    .position(|p| *p == c)
+                {
+                    self.resident_cache.picked_copies.remove(at);
                 } else {
-                    self.picked_copies.push(c);
+                    self.resident_cache.picked_copies.push(c);
                 }
             }
-            Some(c) => self.picked_copies = vec![c],
-            None => self.picked_copies.clear(),
+            Some(c) => self.resident_cache.picked_copies = vec![c],
+            None => self.resident_cache.picked_copies.clear(),
         }
     }
 
@@ -749,6 +755,75 @@ fn overrides_rows(
         }
     });
     detach
+}
+
+impl Operandi {
+    /// UIC-224: record the same settings line that scripts can replay.
+    pub(crate) fn execute_instancer_settings(
+        &mut self,
+        command: &str,
+        item: u64,
+        settings: &impl serde::Serialize,
+    ) {
+        match serde_json::to_string(settings) {
+            Ok(json) => {
+                let json = operandi_core::command_record::quote(&json);
+                self.execute(&format!("{command} item:{item} settings:{json}"));
+            }
+            Err(err) => self.status = format!("Could not read item settings: {err}"),
+        }
+    }
+}
+
+impl Operandi {
+    fn detach_picked_copies(&mut self, item: u64, picked: &[u64]) {
+        let line = format!("operandi.replicator.detach item:{item} ids:{{{picked:?}}}");
+        if self
+            .execute_reporting(self.history.ui_source, &line)
+            .is_ok()
+        {
+            self.resident_cache.picked_copies.clear();
+        }
+    }
+}
+
+const EDIT_COMMANDS: &[&str] = &[
+    "operandi.generator.set",
+    "operandi.pushApart.set",
+    "operandi.replicator.detach",
+    "operandi.replicator.set",
+];
+
+pub(crate) fn register(commands: &mut crate::command_handlers::Commands) {
+    use operandi_core::command_line::command_for_line;
+    crate::command_handlers::on_words(commands, EDIT_COMMANDS, |app, call| match command_for_line(
+        &mut app.editor,
+        call.line,
+    ) {
+        Some(Ok(Some(command))) => app.run(command),
+        Some(Err(err)) => {
+            app.last_failure = Some(err.clone());
+            app.status = err;
+        }
+        _ => unreachable!("registered Instancer commands build one editor command"),
+    });
+}
+
+/// A bridge command uses the same named arguments as a Properties edit (UIC-224).
+pub(crate) fn instancer_bridge_line(command: &str, args: &serde_json::Value) -> Option<String> {
+    let command = EDIT_COMMANDS
+        .iter()
+        .find(|name| name.eq_ignore_ascii_case(command))?;
+    let args = args.as_object()?;
+    let mut line = command.to_string();
+    for (name, value) in args {
+        let text = value
+            .as_str()
+            .map_or_else(|| value.to_string(), str::to_owned);
+        let value = operandi_core::command_record::quote(&text);
+        line.push_str(&format!(" {name}:{value}"));
+    }
+    Some(line)
 }
 
 #[cfg(test)]

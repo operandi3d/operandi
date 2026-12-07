@@ -230,7 +230,7 @@ impl Operandi {
             let mode = self.editor.inferred_mode();
             let mode = mode.unwrap_or(self.editor.scene.selection.mode);
             let instanced = view_item_sets::instanced_copies(
-                &mut self.instance_batches,
+                &mut self.resident_cache.instance_batches,
                 &self.display,
                 mode,
                 display_scene,
@@ -257,10 +257,10 @@ impl Operandi {
                     display: &self.display,
                     volumes: &mut self.volumes,
                     splat_clouds: &mut self.splat_clouds,
-                    resident_cache: &mut self.resident_cache,
-                    replica_boxes: &mut self.replica_boxes,
+                    resident_cache: &mut self.resident_cache.geometry,
+                    replica_boxes: &mut self.resident_cache.replica_boxes,
                     instanced: &instanced,
-                    instance_refused: &mut self.instance_batches.refused,
+                    instance_refused: &mut self.resident_cache.instance_batches.refused,
                     gpu_memory: &mut self.gpu_memory,
                     viewport_gpu: &mut self.viewport_gpu,
                     subdivision_cache: &self.subdivision_cache,
@@ -318,14 +318,14 @@ impl Operandi {
                 }
                 view_item_sets::retain_instancer_lists(
                     &self.editor.scene,
-                    &mut self.replica_boxes,
-                    &mut self.instance_batches,
+                    &mut self.resident_cache.replica_boxes,
+                    &mut self.resident_cache.instance_batches,
                     gpu,
                 );
                 // A painted image's changed tiles (undo, redo, UV-view
                 // strokes) go into the texture the views already have.
                 #[cfg(feature = "painting")]
-                for (key, rect, rgba) in self.resident_cache.take_painted_patches() {
+                for (key, rect, rgba) in self.resident_cache.geometry.take_painted_patches() {
                     gpu.patch_painted(key, rect, &rgba);
                 }
                 let scale = ctx.pixels_per_point();
@@ -356,14 +356,14 @@ impl Operandi {
                 // (gpu_scene.rs `release`), but for the meshes being edited.
                 // The frame's own references first.
                 drop(world);
-                if resident_on && self.resident_cache.lists_held() {
+                if resident_on && self.resident_cache.geometry.lists_held() {
                     let active: std::collections::HashSet<u64> = self
                         .editor
                         .scene
                         .shown_active_meshes()
                         .into_iter()
                         .collect();
-                    self.resident_cache.release(
+                    self.resident_cache.geometry.release(
                         |id, generation| gpu.holds(id, generation),
                         &active,
                         crate::gpu_memory::list_budget(),

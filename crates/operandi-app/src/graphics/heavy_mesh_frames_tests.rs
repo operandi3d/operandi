@@ -287,7 +287,7 @@ fn instanced_big_mesh_frames() {
         println!(
             "PERF instances/memory {label} card_mb={:.0} lists_mb={:.0} totals={:?}",
             a.gpu_memory.last.map_or(-1., |s| s.used as f64 / 1e6),
-            a.resident_cache.bytes() as f64 / 1e6,
+            a.resident_cache.geometry.bytes() as f64 / 1e6,
             a.rebuild_totals()
         );
     };

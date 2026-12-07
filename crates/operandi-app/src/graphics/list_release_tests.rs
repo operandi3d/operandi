@@ -45,18 +45,18 @@ fn an_item_nobody_edits_gives_its_lists_back_and_still_draws() {
         p.iter().zip(q).filter(|(p, q)| p != q).count()
     };
     picture(&mut a);
-    let released = |a: &Operandi, id| a.resident_cache.geometry(id).unwrap().released;
+    let released = |a: &Operandi, id| a.resident_cache.geometry.geometry(id).unwrap().released;
     assert!(released(&a, first), "its lists went back after the upload");
     assert!(!released(&a, second), "the active mesh keeps its lists");
-    assert_eq!(a.resident_cache.bytes(), {
-        let g = a.resident_cache.geometry(second).unwrap();
+    assert_eq!(a.resident_cache.geometry.bytes(), {
+        let g = a.resident_cache.geometry.geometry(second).unwrap();
         g.bytes()
     });
     // Later frames draw it from the card: nothing built, the same picture.
-    let builds = a.resident_cache.builds();
+    let builds = a.resident_cache.geometry.builds();
     let before = picture(&mut a);
     let after = picture(&mut a);
-    assert_eq!(a.resident_cache.builds(), builds);
+    assert_eq!(a.resident_cache.geometry.builds(), builds);
     assert_eq!(differing(&before, &after), 0);
     // And it is in the picture: hiding it changes a box's worth of pixels.
     let hide = |a: &mut Operandi, hidden: bool| {
@@ -81,7 +81,10 @@ fn an_item_nobody_edits_gives_its_lists_back_and_still_draws() {
     // while it is the active mesh, so the next edit patches.
     a.editor.scene.select_item(Some(first));
     picture(&mut a);
-    let (builds, patches) = (a.resident_cache.builds(), a.resident_cache.patches());
+    let (builds, patches) = (
+        a.resident_cache.geometry.builds(),
+        a.resident_cache.geometry.patches(),
+    );
     let lift = |a: &mut Operandi| {
         let item = a.editor.scene.active_mut().unwrap();
         let mut mesh = (*item.mesh).clone();
@@ -91,14 +94,20 @@ fn an_item_nobody_edits_gives_its_lists_back_and_still_draws() {
     lift(&mut a);
     picture(&mut a);
     assert_eq!(
-        (a.resident_cache.builds(), a.resident_cache.patches()),
+        (
+            a.resident_cache.geometry.builds(),
+            a.resident_cache.geometry.patches()
+        ),
         (builds + 1, patches)
     );
     assert!(!released(&a, first));
     lift(&mut a);
     picture(&mut a);
     assert_eq!(
-        (a.resident_cache.builds(), a.resident_cache.patches()),
+        (
+            a.resident_cache.geometry.builds(),
+            a.resident_cache.geometry.patches()
+        ),
         (builds + 1, patches + 1)
     );
 }
@@ -122,16 +131,16 @@ fn a_new_card_gets_released_items_built_again() {
     };
     picture(&mut a);
     let before = picture(&mut a);
-    assert!(a.resident_cache.geometry(first).unwrap().released);
-    let builds = a.resident_cache.builds();
+    assert!(a.resident_cache.geometry.geometry(first).unwrap().released);
+    let builds = a.resident_cache.geometry.builds();
     // The card is made anew: it holds nothing, and the first item's lists
     // are gone, so it is built again.
     let state = crate::performance_tests::headless_gpu().expect("a second device");
     a.viewport_gpu = Some(gpu::ViewportGpu::new(state));
     let again = picture(&mut a);
-    assert_eq!(a.resident_cache.builds(), builds + 1);
+    assert_eq!(a.resident_cache.geometry.builds(), builds + 1);
     picture(&mut a);
-    assert_eq!(a.resident_cache.builds(), builds + 1);
+    assert_eq!(a.resident_cache.geometry.builds(), builds + 1);
     let most = before.iter().zip(&again).map(|(p, q)| p.abs_diff(*q)).max();
     assert!(most <= Some(2), "pictures differ by {most:?}/255");
 }

@@ -480,7 +480,7 @@ fn sculpt_frame_time_100k_points() {
         let builds = |a: &Operandi| {
             [
                 a.surface_cache.builds(),
-                a.resident_cache.builds(),
+                a.resident_cache.geometry.builds(),
                 operandi_core::topology_cache::computed(),
             ]
         };

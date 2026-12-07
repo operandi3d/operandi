@@ -113,10 +113,7 @@ impl Operandi {
             } else {
                 self.editor.history.undo_fold
             };
-            self.run(Command::SetGenerator {
-                item: item.id,
-                settings: Box::new(next),
-            });
+            self.execute_instancer_settings("operandi.generator.set", item.id, &next);
             self.editor.history.undo_fold = previous;
         }
     }

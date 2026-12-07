@@ -163,13 +163,13 @@ fn hide_then_show_largest(b: &Bench, a: &mut Operandi, name: &str) {
             }
         }
     };
-    let builds = a.resident_cache.builds();
+    let builds = a.resident_cache.geometry.builds();
     set(a, false);
     let hide = b.frame(a, vec![]);
     let after_hide = b.frame(a, vec![]);
     println!(
         "PERF {name}/reshow hide_ms {hide:.0} next_ms {after_hide:.0} parked={} footprint_mb={:.0}",
-        a.resident_cache.any_parked(),
+        a.resident_cache.geometry.any_parked(),
         footprint_mb()
     );
     set(a, true);
@@ -177,7 +177,7 @@ fn hide_then_show_largest(b: &Bench, a: &mut Operandi, name: &str) {
     let after_show = b.frame(a, vec![]);
     println!(
         "PERF {name}/reshow show_ms {show:.0} next_ms {after_show:.0} builds +{} stand_ins={}",
-        a.resident_cache.builds() - builds,
+        a.resident_cache.geometry.builds() - builds,
         a.gpu_memory.stand_ins.len()
     );
 }
@@ -185,14 +185,17 @@ fn hide_then_show_largest(b: &Bench, a: &mut Operandi, name: &str) {
 /// Orbit frames split by whether the frame built geometry, with the
 /// stand-in count and build counter at the start and end.
 fn orbit_split(b: &Bench, a: &mut Operandi, label: &str, frames: usize) {
-    let (boxes0, builds0) = (a.gpu_memory.stand_ins.len(), a.resident_cache.builds());
+    let (boxes0, builds0) = (
+        a.gpu_memory.stand_ins.len(),
+        a.resident_cache.geometry.builds(),
+    );
     let t = Instant::now();
     let (mut with, mut without) = (Vec::new(), Vec::new());
     for _ in 0..frames {
         a.camera.yaw += std::f64::consts::TAU / 120.;
-        let before = a.resident_cache.builds();
+        let before = a.resident_cache.geometry.builds();
         let ms = b.frame(a, vec![]);
-        if a.resident_cache.builds() > before {
+        if a.resident_cache.geometry.builds() > before {
             with.push(ms);
         } else {
             without.push(ms);
@@ -220,7 +223,7 @@ fn orbit_split(b: &Bench, a: &mut Operandi, label: &str, frames: usize) {
     println!(
         "PERF {label}/split stand_ins {boxes0}->{} builds {builds0}->{} with_build[{}] without_build[{}]",
         a.gpu_memory.stand_ins.len(),
-        a.resident_cache.builds(),
+        a.resident_cache.geometry.builds(),
         stats(&mut with),
         stats(&mut without)
     );
@@ -235,13 +238,13 @@ fn fill_in_as_the_app_does(b: &Bench, a: &mut Operandi, name: &str) {
     let t = Instant::now();
     let mut frames = 0;
     loop {
-        let builds = a.resident_cache.builds();
+        let builds = a.resident_cache.geometry.builds();
         let ms = b.frame(a, vec![]);
         frames += 1;
         println!(
             "PERF {name}/fill frame={frames} ms={ms:.0} at_s={:.1} built={} waiting={} filled={:?}",
             t.elapsed().as_secs_f64(),
-            a.resident_cache.builds() - builds,
+            a.resident_cache.geometry.builds() - builds,
             a.gpu_memory.fill.waiting,
             a.gpu_memory.fill.filled()
         );
@@ -512,7 +515,7 @@ fn perf_big_scene() {
         (f + i.mesh.faces.len(), p + i.mesh.points().len())
     });
     println!("PERF {name}/scene polygons={polygons} points={points}");
-    for (list, used, reserved) in a.resident_cache.cache_bytes() {
+    for (list, used, reserved) in a.resident_cache.geometry.cache_bytes() {
         println!("PERF {name}/cache {list} used={used} reserved={reserved}");
     }
     // What the memory watch measures per triangle held on the card (the
@@ -525,7 +528,7 @@ fn perf_big_scene() {
         .sum();
     println!(
         "PERF {name}/after_first_frame builds={} held_triangles={held} stand_ins={}",
-        a.resident_cache.builds(),
+        a.resident_cache.geometry.builds(),
         a.gpu_memory.stand_ins.len()
     );
     if let Some(s) = a.gpu_memory.last {
@@ -650,7 +653,7 @@ fn perf_big_scene() {
             t.elapsed().as_secs_f64(),
             a.gpu_memory.stand_ins.len(),
             start as i64 - a.gpu_memory.stand_ins.len() as i64,
-            a.resident_cache.builds(),
+            a.resident_cache.geometry.builds(),
             footprint_mb()
         );
         orbit_split(&b, &mut a, &format!("{name}/orbit_after_settle"), 120);

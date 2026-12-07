@@ -79,6 +79,16 @@ pub(crate) mod vertex_slide_drag_tests;
 #[cfg(test)]
 pub(crate) mod work_plane_tests;
 
+/// CPU-side state for GPU-resident drawing and picking in the active document.
+#[derive(Default)]
+pub(super) struct ResidentState {
+    pub(super) geometry: gpu_scene::Resident,
+    /// Instancer and instance IDs picked in the view for overrides and Detach Selected.
+    pub(super) picked_copies: Vec<(u64, u64)>,
+    pub(super) replica_boxes: replica_boxes::ReplicaBoxes,
+    pub(super) instance_batches: instance_batches::InstanceBatches,
+}
+
 #[cfg(test)]
 thread_local! {
     pub(crate) static PROJECTED_VERTEX_COUNTS: std::cell::Cell<Option<[usize; 2]>> =

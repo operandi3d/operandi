@@ -801,8 +801,8 @@ fn place(
 /// (ids from [`copy_id`]); `None` when it has no Replicator.
 ///
 /// The last result for the view and for renders is kept (`ExpandMemo`)
-/// and given again while the items, the time and the animation are as
-/// they were (Leo, 2026-12-07: a still or orbiting view of 20,000 copies
+/// and given again while the items, the time, the animation and the
+/// simulation poses are as they were (Leo, 2026-12-07: a still or orbiting view of 20,000 copies
 /// spent a quarter of every frame making them again). The copies read
 /// nothing else of the scene. The memo's items are shared, not copied, and
 /// keep their stamp, so the view's own caches see an unchanged list too.
@@ -825,6 +825,7 @@ pub fn expand(scene: &Scene, display: bool) -> Option<Scene> {
             items: scene.items.clone(),
             time: scene.time,
             animation: scene.animation.clone(),
+            physics: scene.physics_poses.clone(),
             out: out.items.clone(),
         });
     }
@@ -840,6 +841,7 @@ struct ExpandMemo {
     items: crate::scene_items::stamped_items::StampedItems,
     time: crate::scene_time::SceneTime,
     animation: crate::animation::Animation,
+    physics: crate::physics_items::PhysicsPoses,
     out: crate::scene_items::stamped_items::StampedItems,
 }
 
@@ -849,6 +851,7 @@ impl ExpandMemo {
     /// first), the same time and the same animation (per-instance time).
     fn answers(&self, scene: &Scene) -> bool {
         self.time == scene.time
+            && self.physics.same_snapshot(&scene.physics_poses)
             && (self.items.stamp() == scene.items.stamp() || self.items == scene.items)
             && self.animation == scene.animation
     }
@@ -878,21 +881,7 @@ fn expand_anew(scene: &Scene, display: bool) -> Option<Scene> {
         let made = copies(scene, rep, display);
         // Per-instance time: each copy reads its prototype from the scene
         // posed at its own time (instance_time.rs).
-        let timing = item
-            .replicator
-            .as_deref()
-            .filter(|r| !r.time.is_default() && !scene.animation.channels.is_empty());
-        let wanted: Vec<crate::time_tick::Tick> = match timing {
-            Some(r) => made
-                .iter()
-                .map(|c| {
-                    r.time
-                        .copy_time(scene, |ch| random(r.seed, c.id as usize, ch))
-                })
-                .collect(),
-            None => Vec::new(),
-        };
-        let (poses, times) = super::instance_time::Poses::new(scene, &wanted);
+        let (poses, times) = copy_poses(scene, &made, item.replicator.as_deref());
         // A copy's evaluated id comes from its instance id, so it stays
         // put when other points come and go; children (and any id past
         // the id space) take free numbers above the copies' ids.
@@ -915,24 +904,38 @@ fn expand_anew(scene: &Scene, display: bool) -> Option<Scene> {
             c.parent = None;
             out.items.push(c);
             if hierarchy {
-                // The prototype's children (all levels) under each copy.
-                let mut map = vec![(source.id, id)];
-                let mut i = 0;
-                while i < map.len() {
-                    let (old, new) = map[i];
-                    i += 1;
-                    for child in at.items.iter().filter(|c| c.parent == Some(old)) {
-                        let cid = copy_id(rep, slots.take(None));
-                        let mut c = virtual_copy(at, child, cid);
-                        c.parent = Some(new);
-                        out.items.push(c);
-                        map.push((child.id, cid));
-                    }
-                }
+                let result = copy_children(at, source.id, id, |mut child, parent| {
+                    child.id = copy_id(rep, slots.take(None));
+                    child.parent = Some(parent);
+                    let id = child.id;
+                    out.items.push(child);
+                    Ok::<_, std::convert::Infallible>(id)
+                });
+                let Ok(()) = result;
             }
         }
     }
     Some(out)
+}
+
+pub(crate) fn copy_poses<'a>(
+    scene: &'a Scene,
+    copies: &[Copy],
+    settings: Option<&Replicator>,
+) -> (super::instance_time::Poses<'a>, Vec<crate::time_tick::Tick>) {
+    let timing = settings
+        .filter(|settings| !settings.time.is_default() && !scene.animation.channels.is_empty());
+    let times = timing.map_or_else(Vec::new, |settings| {
+        copies
+            .iter()
+            .map(|copy| {
+                settings.time.copy_time(scene, |channel| {
+                    random(settings.seed, copy.id as usize, channel)
+                })
+            })
+            .collect()
+    });
+    super::instance_time::Poses::new(scene, &times)
 }
 
 /// The shading random id of evaluated item `shown` (RP2-Q12): a copy of
@@ -1024,6 +1027,29 @@ impl Slots {
             }
         }
     }
+}
+
+/// Copies the prototype's descendants in scene order under their copied parents.
+pub(crate) fn copy_children<E>(
+    scene: &Scene,
+    source: u64,
+    root: u64,
+    mut insert: impl FnMut(crate::Item, u64) -> std::result::Result<u64, E>,
+) -> std::result::Result<(), E> {
+    let mut parents = vec![(source, root)];
+    let mut index = 0;
+    while let Some(&(source, parent)) = parents.get(index) {
+        index += 1;
+        for child in scene
+            .items
+            .iter()
+            .filter(|child| child.parent == Some(source))
+        {
+            let id = insert(virtual_copy(scene, child, child.id), parent)?;
+            parents.push((child.id, id));
+        }
+    }
+    Ok(())
 }
 
 /// A copy of `item` as the evaluated scene shows it: a Mesh Instance of

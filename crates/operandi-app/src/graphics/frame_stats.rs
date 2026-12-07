@@ -189,8 +189,8 @@ impl Operandi {
     /// The caches' running rebuild totals (Window > Frame Time).
     pub(crate) fn rebuild_totals(&self) -> Rebuilds {
         Rebuilds {
-            gpu_meshes: self.resident_cache.builds(),
-            patched_polygons: self.resident_cache.patched_polygons(),
+            gpu_meshes: self.resident_cache.geometry.builds(),
+            patched_polygons: self.resident_cache.geometry.patched_polygons(),
             uploaded: self.viewport_gpu.as_ref().map_or(0, |g| g.uploaded_bytes()),
             subdivision_full: self.subdivision_cache.full_builds(),
             subdivision_local: self.subdivision_cache.updates(),

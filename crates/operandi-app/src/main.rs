@@ -474,8 +474,8 @@ struct Operandi {
     volumes: volume_cache::VolumeCache,
     /// Gaussian Splats clouds, read in the background (splat_cache.rs).
     splat_clouds: splat_cache::SplatCache,
-    /// Item geometry kept on the graphics card (CPU side).
-    resident_cache: gpu_scene::Resident,
+    /// Viewport geometry and per-document Instancer state.
+    resident_cache: viewport::ResidentState,
     /// Each mesh's edge list for edge picking, by item.
     edge_cache: std::cell::RefCell<EdgeCache>,
     /// Tweak's hover pick, reused while the pointer, view and mesh stay put.
@@ -1074,15 +1074,6 @@ struct Operandi {
     /// Counts gestures that write several items as one undo step
     /// (Item Transform over a multi-selection).
     fold_serial: u64,
-    /// Instancer copies picked in the view (Instancer, instance id), for
-    /// single-copy overrides and Detach Selected (instance_override.rs).
-    picked_copies: Vec<(u64, u64)>,
-    /// Instancer copies drawn as boxes, one list per Instancer kept on
-    /// the graphics card (viewport/replica_boxes.rs).
-    replica_boxes: viewport::replica_boxes::ReplicaBoxes,
-    /// Instancer copies drawn by instancing, per batch
-    /// (viewport/instance_batches.rs).
-    instance_batches: viewport::instance_batches::InstanceBatches,
     recovery_warning: Option<String>,
     journal_blocked: bool,
     /// The keys that fire in the current layout: `global_keys.actions` with
@@ -1883,9 +1874,6 @@ impl Operandi {
             text_editors: Default::default(),
             dialog_memory: Default::default(),
             fold_serial: 0,
-            picked_copies: Vec::new(),
-            replica_boxes: Default::default(),
-            instance_batches: Default::default(),
             recovery_warning: None,
             journal_blocked: false,
             bindings: input::default_bindings(),

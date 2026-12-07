@@ -92,14 +92,14 @@ fn resident_drawing_caches_geometry_and_reuses_it() {
     draw(&mut a, &ctx, size, vec![]);
     let viewport = a.viewport_rect.center();
     draw(&mut a, &ctx, size, vec![Event::PointerMoved(viewport)]);
-    let builds = a.resident_cache.builds();
+    let builds = a.resident_cache.geometry.builds();
     assert!(builds >= 1);
     // Orbiting and moving the pointer off the mesh don't rebuild it.
     a.camera.yaw += 0.5;
     draw(&mut a, &ctx, size, vec![Event::PointerMoved(pos2(5., 5.))]);
     a.camera.pitch += 0.2;
     draw(&mut a, &ctx, size, vec![]);
-    assert_eq!(a.resident_cache.builds(), builds);
+    assert_eq!(a.resident_cache.geometry.builds(), builds);
     // Its geometry: level 2 Catmull-Clark, 96 quads (192 triangles) and
     // 48 traced cage edges.
     let item = a.editor.scene.active().unwrap().clone();
@@ -156,7 +156,7 @@ fn dragging_a_point_patches_the_surface_to_the_same_result() {
     ));
     a.force_resident = true;
     draw(&mut a, &ctx, size, vec![]);
-    let builds = a.resident_cache.builds();
+    let builds = a.resident_cache.geometry.builds();
     for step in 1..4 {
         let mut moved = (*a.editor.scene.active().unwrap().mesh).clone();
         moved.vertices[300].z += 0.05 * step as f64;
@@ -164,7 +164,7 @@ fn dragging_a_point_patches_the_surface_to_the_same_result() {
         draw(&mut a, &ctx, size, vec![]);
     }
     // Patched each time, not rebuilt from scratch...
-    assert_eq!(a.resident_cache.builds(), builds);
+    assert_eq!(a.resident_cache.geometry.builds(), builds);
     let item = a.editor.scene.active().unwrap().clone();
     let matrix = a.editor.scene.world_matrix(item.id).unwrap();
     let smooth = a.subdivision_cache.get(&item).unwrap();
@@ -179,7 +179,7 @@ fn dragging_a_point_patches_the_surface_to_the_same_result() {
         assert!((*p - *q).abs().max_element() < 1e-9);
     }
     let picked = None;
-    let (cached, _, _) = a.resident_cache.item(
+    let (cached, _, _) = a.resident_cache.geometry.item(
         &item,
         matrix,
         picked.clone(),
@@ -670,16 +670,23 @@ fn show_meshes_off_hides_meshes_drawn_from_the_graphics_card() {
     a.force_resident = true;
     draw(&mut a, &ctx, size, vec![]);
     let id = a.editor.scene.active().unwrap().id;
-    assert!(a.resident_cache.cached(id).is_some(), "drawn from the card");
+    assert!(
+        a.resident_cache.geometry.cached(id).is_some(),
+        "drawn from the card"
+    );
     a.display.settings.drawing.meshes = false;
     draw(&mut a, &ctx, size, vec![]);
     // Not drawn: kept built for when the view shows meshes again
     // (`Resident::park`), which then builds nothing.
-    assert!(a.resident_cache.parked(id), "no longer drawn");
-    let builds = a.resident_cache.builds();
+    assert!(a.resident_cache.geometry.parked(id), "no longer drawn");
+    let builds = a.resident_cache.geometry.builds();
     a.display.settings.drawing.meshes = true;
     draw(&mut a, &ctx, size, vec![]);
-    assert!(a.resident_cache.cached(id).is_some(), "back again");
-    assert!(!a.resident_cache.parked(id));
-    assert_eq!(a.resident_cache.builds(), builds, "nothing built again");
+    assert!(a.resident_cache.geometry.cached(id).is_some(), "back again");
+    assert!(!a.resident_cache.geometry.parked(id));
+    assert_eq!(
+        a.resident_cache.geometry.builds(),
+        builds,
+        "nothing built again"
+    );
 }

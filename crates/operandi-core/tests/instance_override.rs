@@ -272,3 +272,66 @@ fn overrides_save_reopen_undo_redo_and_refuse_bad_values() {
     assert!(with_override(&mut e, ids.rep, id, bad).is_err());
     assert_eq!(settings(&e, ids.rep).overrides.get(&id), Some(&o));
 }
+
+#[test]
+fn detach_uses_display_density_and_preserves_the_visible_hierarchy() {
+    let (mut e, ids) = scene();
+    let leaf = new_mesh(&mut e, small_box());
+    for (child, parent, local) in [(ids.b, ids.a, DVec3::Y), (leaf, ids.b, DVec3::Z)] {
+        let child = e.scene.item_mut(child).unwrap();
+        child.parent = Some(parent);
+        child.transform.translation = local;
+    }
+    let mut instancer = settings(&e, ids.rep);
+    instancer.hierarchy = true;
+    instancer.density = 0.;
+    instancer.display_density = 100.;
+    set(&mut e, ids.rep, instancer).unwrap();
+
+    let picked = replicator::copies(&e.scene, ids.rep, true)[1];
+    assert!(replicator::copies(&e.scene, ids.rep, false).is_empty());
+    let before = e.scene.clone();
+    let command = |picked| Command::DetachInstances {
+        item: ids.rep,
+        ids: picked,
+    };
+    assert!(e.dispatch(command(vec![picked.id, u64::MAX])).is_err());
+    assert_eq!(e.scene, before);
+
+    e.dispatch(command(vec![picked.id])).unwrap();
+    let root = e.scene.selection.item.unwrap();
+    assert!(e.scene.selection.also.is_empty());
+    let mut parent = root;
+    let mut expected = picked.world.w_axis.truncate();
+    for (source, local) in [(ids.b, DVec3::Y), (leaf, DVec3::Z)] {
+        let child = e
+            .scene
+            .items
+            .iter()
+            .find(|child| child.parent == Some(parent))
+            .unwrap();
+        assert_eq!(child.instance_of, Some(source));
+        expected += local;
+        assert!(
+            e.scene
+                .world_matrix(child.id)
+                .unwrap()
+                .w_axis
+                .truncate()
+                .abs_diff_eq(expected, 1e-9)
+        );
+        parent = child.id;
+    }
+    assert_eq!(e.scene.items.len(), before.items.len() + 3);
+    assert!(
+        replicator::copies(&e.scene, ids.rep, true)
+            .iter()
+            .all(|copy| copy.id != picked.id)
+    );
+    let bytes = persistence::encode(&e.scene).unwrap();
+    assert_eq!(persistence::decode(&bytes).unwrap(), e.scene);
+    e.dispatch(Command::Undo).unwrap();
+    assert_eq!(e.scene, before);
+    e.dispatch(Command::Redo).unwrap();
+    assert_eq!(persistence::encode(&e.scene).unwrap(), bytes);
+}

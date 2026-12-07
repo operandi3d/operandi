@@ -294,10 +294,11 @@ fn quote_all(words: &[String]) -> String {
     words.iter().map(|w| quote(w)).collect::<Vec<_>>().join(" ")
 }
 
-/// A value as a line holds it: quoted when it has spaces (JSON in braces
-/// stays as it is).
+/// A value as a line holds it, with an outer group to preserve a JSON object.
 pub fn quote(value: &str) -> String {
-    if value.chars().any(char::is_whitespace) && !value.starts_with('{') {
+    if value.starts_with('{') && value.ends_with('}') {
+        format!("{{{value}}}")
+    } else if value.chars().any(char::is_whitespace) {
         format!("\"{value}\"")
     } else if value.is_empty() {
         "\"\"".to_owned()

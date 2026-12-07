@@ -290,6 +290,11 @@ impl Operandi {
     pub(crate) fn bridge_record(&self, tool: &str, args: &serde_json::Value) -> CommandRecord {
         let line = match (tool, args.get("command").and_then(|c| c.as_str())) {
             ("command_run", Some(command)) => {
+                if let Some(line) = args.get("arguments").and_then(|args| {
+                    crate::items::replicator_ui::instancer_bridge_line(command, args)
+                }) {
+                    return CommandRecord::of_line(&line, Source::Bridge, self.history.now());
+                }
                 let rest = args
                     .get("arguments")
                     .filter(|a| a.as_object().is_some_and(|m| !m.is_empty()))

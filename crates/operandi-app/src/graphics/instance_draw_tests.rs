@@ -72,7 +72,7 @@ fn picture(side: u32, instancing: bool, setup: &dyn Fn(&mut Operandi)) -> Option
         crate::tests::draw(&mut a, &ctx, vec2(600., 400.), vec![]);
     }
     crate::viewport::instance_batches::OFF.with(|off| off.set(false));
-    let built = a.resident_cache.held_count();
+    let built = a.resident_cache.geometry.held_count();
     let views = a.viewport_gpu.as_ref().unwrap().read_views();
     views.into_iter().next().map(|(_, _, rgba)| (rgba, built))
 }

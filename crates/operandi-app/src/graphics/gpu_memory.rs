@@ -901,19 +901,19 @@ impl Operandi {
             }
             return;
         };
-        let sample = shared_with_the_computer(sample, self.resident_cache.bytes());
+        let sample = shared_with_the_computer(sample, self.resident_cache.geometry.bytes());
         let sample = Sample {
             budget: pretend_budget(std::env::var(BUDGET_ENV).ok().as_deref())
                 .map_or(sample.budget, |most| sample.budget.min(most)),
             ..sample
         };
-        self.resident_cache.set_card_budget(sample.budget);
+        self.resident_cache.geometry.set_card_budget(sample.budget);
         self.gpu_memory.own = Some(gpu.held_bytes());
         // Geometry kept for items no view shows (gpu_scene.rs `park`) is
         // the first to go: near the budget the views let it go with their
         // next frame (`pressed`), and nothing is planned on a reading that
         // still counts it.
-        if self.resident_cache.any_parked() && over_low(sample) {
+        if self.resident_cache.geometry.any_parked() && over_low(sample) {
             self.gpu_memory.last = Some(sample);
             return;
         }
@@ -923,7 +923,7 @@ impl Operandi {
             .scene
             .ready_to_edit_meshes()
             .into_iter()
-            .chain(self.resident_cache.parked_items())
+            .chain(self.resident_cache.geometry.parked_items())
             .collect();
         self.gpu_memory.plan(sample, &items, &keep);
         if let Some(line) = self.gpu_memory.log_line(Some(sample), &backend) {
@@ -958,7 +958,7 @@ impl Operandi {
         let hidden = scene.display_hidden();
         let shown = || {
             scene.items.iter().filter(|i| {
-                (i.visible && !hidden.contains(&i.id)) || self.resident_cache.parked(i.id)
+                (i.visible && !hidden.contains(&i.id)) || self.resident_cache.geometry.parked(i.id)
             })
         };
         // This view's meshes not being edited draw see-through, from stored
@@ -986,7 +986,10 @@ impl Operandi {
             .map(|i| {
                 let sharers = sharers.get(&i.mesh.cache_id()).copied().unwrap_or(1);
                 let edited = self.subdivision_cache.edited(i.id);
-                let (triangles, built) = self.resident_cache.weight(i, lean, edited, sharers);
+                let (triangles, built) = self
+                    .resident_cache
+                    .geometry
+                    .weight(i, lean, edited, sharers);
                 (i.id, triangles, built)
             })
             .collect()

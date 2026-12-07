@@ -451,19 +451,28 @@ fn selecting_every_polygon_builds_nothing() {
     crate::tests::draw(&mut a, &ctx, size, vec![]);
     let id = a.editor.scene.active().unwrap().id;
     // The geometry on the card, and whether it is still the same one.
-    let built = a.resident_cache.cached(id).expect("drawn from the card").0;
+    let built = a
+        .resident_cache
+        .geometry
+        .cached(id)
+        .expect("drawn from the card")
+        .0;
     let (builds, patched) = (
-        a.resident_cache.builds(),
-        a.resident_cache.patched_polygons(),
+        a.resident_cache.geometry.builds(),
+        a.resident_cache.geometry.patched_polygons(),
     );
     let untouched = |a: &Operandi, what: &str| {
-        let now = a.resident_cache.cached(id).unwrap().0;
+        let now = a.resident_cache.geometry.cached(id).unwrap().0;
         assert!(
             std::sync::Arc::ptr_eq(&now, &built),
             "{what}: geometry replaced"
         );
-        assert_eq!(a.resident_cache.builds(), builds, "{what}");
-        assert_eq!(a.resident_cache.patched_polygons(), patched, "{what}");
+        assert_eq!(a.resident_cache.geometry.builds(), builds, "{what}");
+        assert_eq!(
+            a.resident_cache.geometry.patched_polygons(),
+            patched,
+            "{what}"
+        );
     };
     a.editor.scene.selection.faces = (0..GRID_POLYGONS).collect();
     crate::tests::draw(&mut a, &ctx, size, vec![]);
@@ -490,15 +499,20 @@ fn hiding_a_whole_mesh_and_showing_it_builds_nothing() {
     a.run(Command::Mode(Mode::Polygon));
     crate::tests::draw(&mut a, &ctx, size, vec![]);
     let id = a.editor.scene.active().unwrap().id;
-    let built = a.resident_cache.cached(id).expect("drawn from the card").0;
-    let builds = a.resident_cache.builds();
+    let built = a
+        .resident_cache
+        .geometry
+        .cached(id)
+        .expect("drawn from the card")
+        .0;
+    let builds = a.resident_cache.geometry.builds();
     let untouched = |a: &Operandi, what: &str| {
-        let now = a.resident_cache.cached(id).expect(what).0;
+        let now = a.resident_cache.geometry.cached(id).expect(what).0;
         assert!(
             std::sync::Arc::ptr_eq(&now, &built),
             "{what}: geometry replaced"
         );
-        assert_eq!(a.resident_cache.builds(), builds, "{what}");
+        assert_eq!(a.resident_cache.geometry.builds(), builds, "{what}");
     };
     let hide = |a: &mut Operandi, op| {
         a.run(Command::EditElements {
@@ -516,16 +530,16 @@ fn hiding_a_whole_mesh_and_showing_it_builds_nothing() {
     for _ in 0..2 {
         crate::tests::draw(&mut a, &ctx, size, vec![]);
         untouched(&a, "hidden");
-        assert!(a.resident_cache.parked(id), "kept for Unhide");
+        assert!(a.resident_cache.geometry.parked(id), "kept for Unhide");
     }
     hide(&mut a, operandi_core::ElementOp::Clear);
     crate::tests::draw(&mut a, &ctx, size, vec![]);
     untouched(&a, "shown again");
-    assert!(!a.resident_cache.parked(id));
+    assert!(!a.resident_cache.geometry.parked(id));
     // A part of the mesh hidden is still built without it.
     a.editor.scene.selection.faces = vec![3, 4].into();
     hide(&mut a, operandi_core::ElementOp::Selected);
     crate::tests::draw(&mut a, &ctx, size, vec![]);
-    let now = a.resident_cache.cached(id).unwrap().0;
+    let now = a.resident_cache.geometry.cached(id).unwrap().0;
     assert!(!std::sync::Arc::ptr_eq(&now, &built), "two polygons hidden");
 }

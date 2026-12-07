@@ -36,7 +36,7 @@ fn wavy(n: u32) -> operandi_core::Mesh {
 /// it as it is now, and was drawn from the scene's current mesh.
 fn assert_matches_full_build(a: &Operandi, when: &str) {
     let item = a.editor.scene.active().unwrap().clone();
-    let (cached, selected) = a.resident_cache.cached(item.id).expect("drawn");
+    let (cached, selected) = a.resident_cache.geometry.cached(item.id).expect("drawn");
     let smooth = operandi_core::subdivision::has_smooth(&item.mesh).then(|| {
         crate::subdivision_view::SubdivisionCache::default()
             .get(&item)
@@ -122,8 +122,8 @@ fn drag_patches_match_a_full_rebuild_through_undo_and_redo() {
                 .expect("Move active")
                 .params
                 .clone();
-            let builds = a.resident_cache.builds();
-            let patches = a.resident_cache.patches();
+            let builds = a.resident_cache.geometry.builds();
+            let patches = a.resident_cache.geometry.patches();
             for k in 1..=5 {
                 let mut p = base.clone();
                 p.delta = DVec3::new(0.013 * k as f64, -0.007 * k as f64, 0.021);
@@ -138,13 +138,13 @@ fn drag_patches_match_a_full_rebuild_through_undo_and_redo() {
                 assert_matches_full_build(&a, &when(&format!("drag frame {k}")));
             }
             assert_eq!(
-                a.resident_cache.builds(),
+                a.resident_cache.geometry.builds(),
                 builds,
                 "{}",
                 when("a drag frame rebuilt the GPU geometry in full")
             );
             assert!(
-                a.resident_cache.patches() >= patches + 5,
+                a.resident_cache.geometry.patches() >= patches + 5,
                 "{}",
                 when("no patches")
             );

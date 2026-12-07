@@ -201,7 +201,7 @@ impl Operandi {
                     self.status = format!("No scene image named {want}");
                 } else {
                     for path in &paths {
-                        self.resident_cache.reload_image(path);
+                        self.resident_cache.geometry.reload_image(path);
                         self.sky_cache.forget(path);
                     }
                     self.status = format!("Reloaded {}", paths.join(", "));

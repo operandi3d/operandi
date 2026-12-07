@@ -320,7 +320,7 @@ fn every_tool_drag_stays_on_the_fast_path() {
         let counts = |a: &Operandi| {
             [
                 a.subdivision_cache.full_builds(),
-                a.resident_cache.builds(),
+                a.resident_cache.geometry.builds(),
                 a.surface_cache.builds(),
                 operandi_core::topology_cache::computed(),
             ]
@@ -400,7 +400,7 @@ fn flex_drag_stays_on_the_fast_path() {
     let counts = |a: &Operandi| {
         [
             a.subdivision_cache.full_builds(),
-            a.resident_cache.builds(),
+            a.resident_cache.geometry.builds(),
             a.surface_cache.builds(),
             operandi_core::topology_cache::computed(),
         ]
@@ -454,7 +454,7 @@ fn flare_drag_stays_on_the_fast_path() {
     let counts = |a: &Operandi| {
         [
             a.subdivision_cache.full_builds(),
-            a.resident_cache.builds(),
+            a.resident_cache.geometry.builds(),
             a.surface_cache.builds(),
             operandi_core::topology_cache::computed(),
         ]
@@ -535,7 +535,7 @@ fn sculpt_strokes_stay_on_the_fast_path() {
         let counts = |a: &Operandi| {
             [
                 a.subdivision_cache.full_builds(),
-                a.resident_cache.builds(),
+                a.resident_cache.geometry.builds(),
                 a.surface_cache.builds(),
                 operandi_core::topology_cache::computed(),
             ]
@@ -651,7 +651,7 @@ fn paint_selection_drags_stay_on_the_fast_path() {
         let counts = |a: &Operandi| {
             [
                 a.subdivision_cache.full_builds(),
-                a.resident_cache.builds(),
+                a.resident_cache.geometry.builds(),
                 a.surface_cache.builds(),
                 operandi_core::topology_cache::computed(),
             ]
@@ -736,7 +736,7 @@ fn item_transform_drags_stay_on_the_fast_path() {
         let counts = |a: &Operandi| {
             [
                 a.subdivision_cache.full_builds(),
-                a.resident_cache.builds(),
+                a.resident_cache.geometry.builds(),
                 a.surface_cache.builds(),
                 operandi_core::topology_cache::computed(),
             ]
@@ -1026,8 +1026,8 @@ fn whole_mesh_component_drags_draw_the_cached_mesh() {
         }
         let counts = |a: &Operandi| {
             [
-                a.resident_cache.builds(),
-                a.resident_cache.patches(),
+                a.resident_cache.geometry.builds(),
+                a.resident_cache.geometry.patches(),
                 a.subdivision_cache.full_builds(),
                 a.subdivision_cache.updates(),
                 a.surface_cache.builds(),
@@ -1130,7 +1130,7 @@ fn loop_slice_drag_work_stays_near_the_ring() {
     frame(&mut a, 1.);
     frame(&mut a, 2.);
     let resubdivided = operandi_core::subdivision::resubdivided_polygons();
-    let (pieces, normals) = a.resident_cache.patch_piece_work();
+    let (pieces, normals) = a.resident_cache.geometry.patch_piece_work();
     let frames = 4;
     let mut previous = a.editor.scene.active().unwrap().clone();
     for k in 3..3 + frames {
@@ -1147,7 +1147,7 @@ fn loop_slice_drag_work_stays_near_the_ring() {
         "{per_frame} polygons re-subdivided per frame for a {n}-cell ring"
     );
     let (pieces, normals) = {
-        let (p, q) = a.resident_cache.patch_piece_work();
+        let (p, q) = a.resident_cache.geometry.patch_piece_work();
         (p - pieces, q - normals)
     };
     assert!(pieces > 0, "the drag patched no smooth pieces");
@@ -1274,9 +1274,9 @@ fn image_layer_drags_compile_and_upload_nothing() {
         frame(&mut a, 2.);
         let counts = |a: &Operandi| {
             [
-                a.resident_cache.builds(),
-                a.resident_cache.image_reads(),
-                a.resident_cache.material_generation(),
+                a.resident_cache.geometry.builds(),
+                a.resident_cache.geometry.image_reads(),
+                a.resident_cache.geometry.material_generation(),
             ]
         };
         let before = counts(&a);
@@ -1378,7 +1378,7 @@ fn live_patch_redraw_stays_on_the_fast_path() {
     frame(&mut a, 2.);
     let counts = |a: &Operandi| {
         [
-            a.resident_cache.builds(),
+            a.resident_cache.geometry.builds(),
             operandi_core::topology_cache::computed(),
         ]
     };
