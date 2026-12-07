@@ -658,6 +658,8 @@ pub enum Command {
         replace: bool,
         remove: bool,
     },
+    /// A UV view pick of one UV copy of a point (#758, UVP-01).
+    SelectUvCopy(crate::selections::uv_copy_selection::UvCopyClick),
     BeginSelection,
     EndSelection {
         cancel: bool,
@@ -906,6 +908,8 @@ pub enum Command {
     MeshOpCreate(String),
     /// MeshBlend recipe edits (meshblend/commands.rs).
     MeshBlend(crate::meshblend::MeshBlendCommand),
+    /// Physics bodies and Dynamics Solvers (physics_commands.rs).
+    Physics(crate::physics_commands::PhysicsCommand),
     /// Delete ops (`item.delete item:<op>`).
     MeshOpDelete(Vec<crate::mesh_stack_editor::OpRef>),
     /// Move an op to a position in evaluation order (`item.parent`).

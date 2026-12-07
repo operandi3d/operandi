@@ -124,6 +124,20 @@ FAL-Q01..Q09. Operandi's readings:
 - FAL-O-09 and FAL-O-10 bevel border points/edges, which Operandi's Edge
   Bevel and Vertex Bevel don't support yet (edge-bevel-chamfer topic). The
   weight rule is tested on a closed box edge and an interior point instead.
+- **#741, falloff-2026-11-01 (provisional, maintainer's call).** After
+  dragging an open component transform, edit the falloff in the viewport
+  or Tool Properties. Reapply the current transform with the new weights
+  from the same starting mesh. For successive drags, reapply the latest
+  drag from its own starting mesh. The spec does not cover edits after
+  releasing the transform handle.
+
+- **#742, falloff-2026-11-01 (provisional, maintainer's call).** With an
+  active tool falloff, drag a viewport handle, commit a field or scrub, or
+  change the stack. Each finished edit is one Undo step. The spec is silent
+  on how these edits enter history. With a component transform open, Undo
+  and Redo restore the falloff together with the mesh preview computed from
+  that drag's base. Drop keeps the session as one step, as for transform
+  tweaks. Tool falloffs are session settings.
 
 ## Falloff on more tools — 2026-12-02 (falloff-more-tools-2026-12-02)
 
@@ -10716,6 +10730,25 @@ No spec; built from Leo's report that the reference's Work Plane button aligns t
 - **WP-FIT-Q2 Nothing selected.** Built: a click goes back to the automatic plane through the origin. *Provisional.*
 - **WP-FIT-Q3 Settings.** Built: right-click on the button opens Work Plane Settings (as Snapping's button). *Provisional.*
 
+## Work Plane stage 1 (spec work-plane-2026-12-06 v1, 2026-12-06, branch work-plane-button)
+
+Built: WP-10..13 (button grey/lit toggle), WP-20..28 align rules, WP-40 reset; a click always shows the plane (Jason, 2026-12-06); plane changes are undo steps and a turned plane is saved (native version 95). WP-FIT-Q1..Q3 above are replaced by this.
+
+- **WP-Q2 (built as recommended)** several polygons: Z along the first polygon's longest edge. *Provisional.*
+- **WP-Q3 (built as recommended)** two points or one edge: Z along the line, normal as near world up as it can be. *Provisional.*
+- **WP-Q4 (built as recommended)** normals that cancel, or nothing at all: the major plane facing the view. *Provisional.*
+- **WP-Q5 (built as recommended)** several items: the first selected item's position and axes. *Provisional.*
+- **WP-STAGE-1 Tools on a turned plane.** Placement, hauling and snapping (WP-60..69) still use `Workplane::plane`, the major plane nearest the turned one, through its centre; only the grid draws turned. Next stage.
+- **WP-ALT-CLICK** Option-click opens Work Plane Settings, not the WP-15 pop-over (not built); right-click still opens them too. *Provisional.*
+
+## Work Plane stage 2 (spec work-plane-2026-12-06 v1)
+
+- **WP-29 surface roll.** Align to Geometry keeps Z as close to its previous direction as the surface allows. *Provisional.*
+- **WP-Q6 (WP-29b).** Align to View uses the camera target as the centre. *Provisional.*
+- **WP-Q8 (WP-33).** Walk uses one minor grid step at the plane in the view. *Provisional.*
+- **WP-14/WP-40 visibility.** Every plane edit shows the grid, including a reset to Automatic.
+- **WP-50/WP-71 keypad toggle.** Keypad `*` is pending because egui has no distinct `NumpadMultiply` key. The **Show Work Plane** setting controls visibility.
+
 ## LightWave LWO import and export (no spec; 2026-11-30, branch lwo-import, provisional)
 
 Built from the public LWO2/LWOB format documents; nothing here claims Modo parity.
@@ -10928,6 +10961,7 @@ Leo's Replicators 2.0 spec draft (beyond Modo where marked; built to show Jason 
 - **OI-Q2** The reference's Groups preference seemed to do nothing with the dialog suppressed. Built: Operandi honours it (OI-12).
 - **OI-Q3** The OK command is a placeholder name, `operandi.obj.import` (like `operandi.usd.import`), until the registry names it. Preset Browser model drops still import with the preferences and don't ask (not an OI-01 entry point). *Provisional.*
 - **OI-Q4** (OI-14..20) Does Import as Static Mesh keep the file's normals? Research couldn't check it by script. Built: the normals go through to the static item as for a mesh (not checked after its triangulation). *Provisional.*
+- **OI-D1 (approved departure, Jason 2026-12-06) Import Normals.** OI-02 lists the reference's rows and OI-14..20 keep `vn` always, with no option. Jason asked for an on/off row anyway, as a lever for testing shading and memory problems. Built: **Import Normals** row after Import Groups as Separate Meshes (UIC-86/87 checkbox row, UIC-82 tooltip, UIC-95 remembered), on by default (today's behaviour), a File I/O preference and `operandi.obj.import normals:true|false`. Off: `vn` lines are still read and checked, but no corner keeps one. No UI bible rule is broken.
 
 ## Sculpt feel (spec sculpt-feel-2026-12-04 SF-01..31, branch sculpt-feel)
 
@@ -11000,6 +11034,7 @@ Emboss press (SF-25). 75 of the 146 reference cases match
 - **HS-Q7** `item.setType` on a mesh item takes `staticMesh` and `mesh` (on a light it still takes light types). What words does the name map use for these two types? *Provisional.*
 - **HS-Q8** HS-11's lower memory isn't there yet: a static mesh is stored as any mesh is. The compact triangle store can follow without changing files' meaning (the flag is what's saved).
 - **HS-Q9** Preferences > File I/O > Import as Static Mesh starts off (the OBJ dialog's row does too, OI-05). The OI spec notes the reference ships its preference on. Which should Operandi's be?
+- **HS-Q10** (HS-12) What should happen when triangulation refuses a polygon during OBJ import as a Static Mesh or Change Type to Static Mesh? The provisional behavior keeps the polygon untriangulated and reports the count in the OBJ import notes.
 
 ## Key map import (spec KEYMAP-IMPORT-FORMAT KF-01..44, branch keymap-import-reference)
 
@@ -11055,9 +11090,45 @@ Emboss press (SF-25). 75 of the 146 reference cases match
 - **VS-17a** A press off the arrows is an ordinary selection drag in the reference; here it does nothing and the status line asks for a handle (the tool-live press route has no selection drag). *Provisional.*
 - **VS-Q7** Exact arrow length and drag scale: arrows are 72 points (Handle Scale) capped at 3/4 of the edge; the drag follows the pointer along the edge's line as the other arrows do. *Provisional.*
 
+## Rigid-body physics, core side (physics handoff spec, stages 0 and 1, branch physics-core)
+
+- Built (core): bodies (Dynamic, Kinematic, Collider) as a property block on mesh and locator items, the Dynamics Solver item, `operandi.physics.*` commands, the scene adapter (scale baked into shapes, a locator's shape from its size), live play steps the solver, scrubbing reads the cache, setup edits make the cache stale, a kinematic key change makes it stale from the first changed frame, Bake to Keys (one undo step), the `.opsim` file beside the scene, native version 95.
+- **PHYS-Q01** No reference names exist for the body block, the solver item or the commands. Built with Operandi's own `operandi.physics.*` names and labels (Make Dynamic, Make Kinematic, Make Collider, Dynamics Solver). *Provisional* until the name map has rows.
+- **PHYS-Q02** Defaults: density 1000 kg/m³, friction 0.5, bounce 0, 4 substeps, 8 iterations, gravity −9.81 m/s² on Y, a checkpoint every 10 frames, locator size 1 m, collider shape Auto. *Provisional.*
+- **PHYS-Q03** A scene with no solver: Make Dynamic/Kinematic/Collider add one in the same undo step. Several solvers: a body without its own pick belongs to the first. *Provisional.*
+- **PHYS-Q04** Frames not simulated show the setup pose; frames after the solver's end hold the last frame; the start frame always shows the setup. *Provisional.*
+- **PHYS-Q05** Bake to Keys turns the baked bodies Kinematic, so they follow their keys and still push the others (instead of removing the body). Keys are linear, thinned to 0.1 mm and 0.01°. *Provisional.*
+- **PHYS-Q06** The spec keeps an unsaved scene's cache in a temporary folder that moves on the first save. Built: the cache lives in memory and is written as `<scene>.opsim` on save; Save As writes it beside the new file. A crash loses an unsaved scene's cache. *Provisional.*
+- **PHYS-Q07** Editing a body at a frame other than the solver start edits its setup pose (the item's own transform), never the simulated pose shown. *Provisional.*
+- **PHYS-Q08** App side: the Physics tab follows the kind's own tab and shows only on bodies; Animate > Dynamics (Make Dynamic / Kinematic / Collider, Remove Physics, Add Dynamics Solver, Simulate, Clear Cache, Bake to Keys) makes them, and shows only in a physics build (Leo, 2026-12-06, #668); the cache bar is a 3-point strip under the ruler, green simulated, amber out of date (colours not in the theme yet); Simulate, Clear Cache and Bake to Keys sit on the solver's tab. Labels (Type, Collision Shape, Collider Size, Checkpoint Every ...) are Operandi's own. *Provisional* (UI bible review).
+- **PHYS-Q09** A second solver comes from the solver tab's Add Dynamics Solver button and `operandi.physics.solver.add`; Add Item has no Dynamics Solver entry yet, and the solver has no Items glyph or viewport drawing. *Provisional.*
+
 ## Item Rotate rings as a gimbal (research spec item-rotate-scale-2026-12-06 IRS-01..22, GitHub #610, branch item-gimbal-rings-610)
 
 - Built: IRS-02..05, IRS-09, IRS-11, IRS-12 (under the default Action Center the Rotate rings, and Transform's, are the item's gimbal: one ring per rotation channel about the axis it turns the item about now, in the item's rotation order; `item_pivots::gimbal_axes`, `Editor::item_ring_axes`), IRS-10's rings (the last selected item's). Already the core's rule: IRS-01, IRS-06..08 (one channel per ring, pivot fixed), IRS-13..19 for one item.
 - **IRS-I1** Several items selected: the Scale handles and Move arrows stay on the World axes (MAM-Q10), not the last selected item's parent frame (IRS-17). The channel values already match. *Provisional.*
 - **IRS-Q1** A drag off the rings (free rotate) under the default Action Center still picks the two handle-frame axes nearest the screen's; the reference's outer ring wasn't measured. *Provisional.*
 - **IRS-I2** New items start in rotation order XYZ here; the spec measured ZXY as the reference's default. Not changed in this branch (it would change what existing scripts and scenes get); for the maintainer.
+
+## OBJ .mtl materials (research spec obj-mtl-materials-2026-12-06, MTL-01..28, branch obj-mtl-materials)
+
+- Built: MTL-01..05, MTL-07 (Open), MTL-11..17, MTL-19..28, and the Ignore Ambient Color option (OI-07, row no longer greyed; dialog, preference, `ignoreAmbient:`). Groups are made at import (`interchange/obj_mtl.rs`), not on the first Shader Tree edit.
+- **MTL-D1** (approved departure, Jason 2026-12-06, MTL-Q02): the scene keeps its Base Material after opening an OBJ whose .mtl was read.
+- **MTL-D2** (approved departure, Jason 2026-12-06, MTL-Q03): `_NNN` sequences in names are not decoded (MTL-09); names come in as written.
+- **MTL-D3** (approved departure, Jason 2026-12-06): every `usemtl` name a polygon uses that no library definition has (or every name, with no library or a missing one) gets a plain group at import, below the library's groups in first-use order: "<name> (Material)" holding a new Material with the tag's stored or default values. The reference gives such a name no group (MTL-08, MTL-03). Before this the groups only appeared, grey, on the first Shader Tree edit. A `newmtl` with no statements that polygons use counts as undefined. Names are noted while the reader counts lines (no polygon pass).
+- **MTL-I1** Colours (`Kd`, `Ks`, `Ka`) and roughness outside 0..1 are clamped: Operandi's Material fields take 0 to 1 (MTL-13, MTL-15, MTL-Q04). *Provisional.*
+- **MTL-I2** File > Import into a scene that already has a group for a material tag keeps that group and adds none (the preset rule PB-Q6); the reference always adds a new group on top (MTL-10, MTL-06 clash names). Needs `preset_candidate` (allowlisted) split first; follow-up. *Provisional.*
+- **MTL-I3** Picture colour space is the Image Map's default (MTL-Q05 unmeasured). *Provisional.*
+
+## UV map list Paste follows the selection (research spec uv-component-pick-copy-2026-12-07, UVM-01..07, GitHub #750, branch uv-map-paste-selection-750)
+
+- Built: UVM-01..05, UVM-07 (`uv/uv_map_paste.rs`). A point's shared value is its stored point UV, else its value in its lowest-numbered polygon (`continuous_uv`, as the seam tools read it).
+- **UVM-Q01** Paste onto another mesh still needs the same polygons (UVE-1 Q3); several maps selected in the list paste into the clicked one only. *Provisional.*
+- **UVM-I1** A selection in Item mode pastes the whole map, like no selection. *Provisional.*
+## UV view picks one UV copy (research spec uv-component-pick-copy-2026-12-07, UVP-01..13, GitHub #758, branch uv-copy-pick-758)
+
+- Built: UVP-01..05, UVP-07 (click, Shift, Ctrl, paint, lasso), UVP-08 and UVP-10 for the tools that run on the UV proxy (Move, Rotate, Scale, Transform, Element Move, Smooth ...), UVP-11 (3D tools see the point). Record: `Selection::uv_copies` (`selections/uv_copy_selection.rs`), read by `uv_pipe::map_selection`.
+- **UVP-Q03** Ctrl on one copy of a point selected whole leaves it whole. *Provisional.*
+- **UVP-09** A pick takes every copy of the point drawn on the same spot. *Provisional.*
+- **UVP-I1** A selection change that doesn't work by copy (Select All, Grow, mode change, mesh edits) turns copy picks into whole points; 3D clicks keep the other points' copy picks. Copy picks are not saved. *Provisional.*
+- **UVP-I2** Not built yet: UVP-12 (UV edge pick on one side of a seam) and the UV island/Set Value commands that read the selection outside the proxy (`uv_edit::plan`, allowlisted, needs a split first); they still treat a copy-picked point as whole. Follow-up.

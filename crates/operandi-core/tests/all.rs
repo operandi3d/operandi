@@ -714,6 +714,8 @@ mod nits_batch_4;
 mod nits_batch_5;
 #[path = "no_keyholes.rs"]
 mod no_keyholes;
+#[path = "normal_bake_probe.rs"]
+mod normal_bake_probe;
 #[path = "numeric_session_guard.rs"]
 mod numeric_session_guard;
 #[path = "obj_normals.rs"]
@@ -782,6 +784,8 @@ mod pen_walls;
 mod perf_snapshot;
 #[path = "performance_invariants.rs"]
 mod performance_invariants;
+#[path = "physics_core.rs"]
+mod physics_core;
 #[path = "pick_order.rs"]
 mod pick_order;
 #[cfg(operandi_specs)]
@@ -1121,8 +1125,12 @@ mod unit_shapes;
 mod usd_origin;
 #[path = "uv_atlas_peel_export.rs"]
 mod uv_atlas_peel_export;
+#[path = "uv_copy_pick.rs"]
+mod uv_copy_pick;
 #[path = "uv_editing.rs"]
 mod uv_editing;
+#[path = "uv_map_paste.rs"]
+mod uv_map_paste;
 #[path = "uv_ops.rs"]
 mod uv_ops;
 #[path = "uv_project_relax.rs"]
@@ -1159,6 +1167,8 @@ mod vertex_variation;
 mod weld_drag;
 #[path = "workflow.rs"]
 mod workflow;
+#[path = "workplane_edit.rs"]
+mod workplane_edit;
 #[path = "workplane_fit.rs"]
 mod workplane_fit;
 

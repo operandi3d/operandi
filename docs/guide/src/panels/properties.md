@@ -41,14 +41,24 @@ button's name) shows in full in its tooltip.
 ## Common tasks
 
 - **Type an exact value**: click a field, type, and press **Return**.
-  Fields take expressions, such as `250 mm` or `1 m/4`. Nothing changes
+  Fields take expressions, such as `250 mm` or `1 m/4`. A number typed
+  after the shown value replaces it: `0 m` with `1` typed after it
+  becomes 1 m. Nothing changes
   until you press **Return** or **Tab**, or click somewhere else; **Esc**
   puts the old value back.
+- **Nudge a value**: drag the small arrows at a field's right end to
+  change it as you drag (**Shift** coarser, **Option** finer), or click
+  them to step it once: the right arrow up, the left arrow down. A click
+  steps a distance by 10 cm, an angle by 5°, a percentage by 5% and a
+  plain number by 0.1; whole numbers step by one. Hold **Shift** to step
+  ten times as far. Each click or drag is one undo step.
 - **Link X, Y and Z**: click the chain at the end of the first row, so
   changing one changes all three, whether you type a value or drag a
   row's arrows. Tool Properties X, Y and Z rows (such as Move's
   Position) have the same chain.
 - **Animate a value**: click the dot before a field to set a key on it.
+  Right-click a row for Add Key, Remove Key, Remove Animation, Reset and
+  Bake; on a selected row they act on every selected channel.
 - **Select channels**: click a row's label to select that value; its
   status light gets an orange bar. **Shift**-click another label to
   select every row in between, **Cmd**-click (**Ctrl** on Windows and
@@ -68,6 +78,10 @@ button's name) shows in full in its tooltip.
 - **Freeze** the transform into the mesh, or **Reset** it to zero, with the
   **Reset** and **Freeze** buttons under **Item Transform**: each opens a
   list of Position, Rotation, Scale and All.
+  On an animated (or baked) channel, Reset also sets a key with the reset
+  value at the current frame, replacing a key already there; keys on other
+  frames stay. A channel without keys is just set. Auto Key makes no
+  difference.
 
 ## Related
 

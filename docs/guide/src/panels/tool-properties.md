@@ -12,7 +12,8 @@ on the left. Every tool page in this guide lists its rows.
   Polygon**).
 - Its settings. A typed value updates the tool's result when you press
   **Return** or **Tab**, or click somewhere else; **Esc** puts the old
-  value back. Dragging a field's arrows updates it as you drag.
+  value back. Dragging a field's arrows updates it as you drag;
+  clicking the right arrow steps it up once, the left arrow down.
   Fields take expressions, such as `250 mm` or `1 m/4`.
 - Sections for the falloff and other layers the tool uses, when it has
   them. In the **3D view**, a falloff's points (a **Linear** falloff's
@@ -21,6 +22,15 @@ on the left. Every tool page in this guide lists its rows.
   A **Radial** or **Cylinder** falloff's **Solid Core** keeps that share
   of its radius at full strength; **Shape** eases over the rest (0%, the
   default, eases from the centre).
+  While **Move**, **Rotate**, **Scale** or **Transform** is still open in
+  a component selection mode, editing the falloff updates the latest
+  transform on the mesh. You can drag a falloff handle or change a
+  setting such as **Shape** before you drop the tool. Each released
+  handle drag, committed property change, or change to the falloff stack
+  is one **Undo** step. A field scrub counts as one change. While the
+  transform stays open, **Undo** and **Redo** restore both the falloff
+  and the matching mesh preview. **Drop Tool** keeps the session as one
+  step.
 - Its buttons: **Apply** (run once with these values), **Drop Tool** (keep
   the result and close the tool), **Cancel** (take the result back) and,
   where the tool has one, **Reset**. On a tool that waits for a click or a

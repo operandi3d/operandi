@@ -526,6 +526,7 @@ impl Operandi {
             // GL-13: its own tab first, then the shared ones.
             Some(i) if i.is_group_locator() => vec![GROUP_LOCATOR_TAB],
             Some(i) if i.is_plain_locator() => vec![crate::render::locator_shape_ui::LOCATOR_TAB],
+            Some(i) if i.is_dynamics_solver() => vec![crate::physics_ui::SOLVER_TAB],
             Some(i) if i.replicator.is_some() => vec![crate::replicator_ui::REPLICATOR_TAB],
             Some(i) if let Some(g) = &i.generator => vec![g.kind.name()],
             Some(i) if i.push_apart.is_some() => vec![crate::items::push_apart_ui::PUSH_APART_TAB],
@@ -544,6 +545,13 @@ impl Operandi {
                 None => vec!["Mesh", "Surface"],
             },
         };
+        // Physics: a body's own tab, after the kind's (physics_ui.rs). Only
+        // on bodies: Animate > Dynamics makes an item one (Leo, 2026-12-06).
+        if let Some(i) = self.editor.scene.active()
+            && i.physics_body().is_some()
+        {
+            tabs.push(crate::physics_ui::PHYSICS_TAB);
+        }
         tabs.extend(shared);
         tabs
     }
@@ -811,19 +819,36 @@ impl Operandi {
             .insert(format!("item-{key}-arrows"), arrows);
         let start_id = Id::new(("item-scrub-start", &key));
         type Starts = (Vec<(u64, [f64; 3])>, crate::scrub::Scrub, u64);
+        let kind = match prefix {
+            "translation" => crate::scrub::Kind::Distance,
+            "rotation" => crate::scrub::Kind::Angle,
+            _ => crate::scrub::Kind::Scalar,
+        };
+        let starts = || -> Vec<(u64, [f64; 3])> {
+            selected
+                .iter()
+                .map(|i| (i.id, [0, 1, 2].map(|a| channel(&i.transform, prefix, a))))
+                .collect()
+        };
+        // UIC-53: a click on the right arrow steps the value up, on the
+        // left arrow down (10 cm, 5°, 0.1; ten times that with Shift), as
+        // one undo step. Each selected item steps from its own value, as
+        // a drag moves them.
+        if let Some(step) = crate::scrub::click_step(&drag, kind, ui.input(|i| i.modifiers)) {
+            self.fold_serial = self.fold_serial.wrapping_add(1);
+            let gesture = 0x17E6_0000_0000_0000 ^ self.fold_serial;
+            if let Err(error) =
+                self.set_transform_channel(prefix, axis, step, Some(&starts()), mode, gesture)
+            {
+                self.status = error;
+            }
+            return;
+        }
         if drag.drag_started() {
             self.fold_serial = self.fold_serial.wrapping_add(1);
             let gesture = 0x17E4_0000_0000_0000 ^ self.fold_serial;
-            let starts: Vec<(u64, [f64; 3])> = selected
-                .iter()
-                .map(|i| (i.id, [0, 1, 2].map(|a| channel(&i.transform, prefix, a))))
-                .collect();
+            let starts = starts();
             // UIC-54: detents follow the primary item's value.
-            let kind = match prefix {
-                "translation" => crate::scrub::Kind::Distance,
-                "rotation" => crate::scrub::Kind::Angle,
-                _ => crate::scrub::Kind::Scalar,
-            };
             let scrub = crate::scrub::Scrub::new(&key, kind, current, String::new());
             ui.data_mut(|d| d.insert_temp::<Starts>(start_id, (starts, scrub, gesture)));
         }
@@ -1032,6 +1057,14 @@ impl Operandi {
         }
         if tab == crate::item_extras_ui::TAGS_TAB {
             self.tags_tab(ui);
+            return;
+        }
+        if tab == crate::physics_ui::PHYSICS_TAB {
+            self.physics_body_tab(ui);
+            return;
+        }
+        if tab == crate::physics_ui::SOLVER_TAB {
+            self.dynamics_solver_tab(ui);
             return;
         }
         let Some(item) = self.editor.scene.active().cloned() else {
@@ -1513,17 +1546,29 @@ impl Operandi {
         }
     }
 
-    /// The mode bar's Work Plane button.
+    /// The mode bar's Work Plane button (WP-10..15): a two-state toggle,
+    /// lit while the plane is fixed (UIC-23). A click aligns a grey plane
+    /// to the selection or resets a lit one, and shows the plane;
+    /// Option-click or right-click opens Work Plane Settings.
     pub(crate) fn work_plane_button(&mut self, ui: &mut Ui) {
-        // Issue #142: a click aligns the work plane to the selection (back
-        // to automatic with nothing selected); a right-click opens its
-        // settings, as Snapping's button does.
-        let workplane = icons::button(ui, icons::Icon::Workplane, "Work Plane");
-        let workplane = ui.add(workplane).on_hover_text(
-            "Click: align the work plane to the selection (nothing selected: back to automatic). Right-click: Work Plane Settings",
-        );
+        let settings = ui.input(|i| i.modifiers.alt);
+        let fixed = self.editor.scene.workplane.fixed;
+        let workplane =
+            icons::button(ui, icons::Icon::Workplane, "Work Plane").selected(fixed && !settings);
+        let tip = if fixed {
+            "Work plane fixed · click: back to automatic (follows the view)"
+        } else {
+            "Work plane automatic · click: align it to the selection"
+        };
+        let workplane = ui.add(workplane).on_hover_text(format!(
+            "{tip}\nOption-click or right-click: Work Plane Settings"
+        ));
         if workplane.clicked() {
-            self.execute(operandi_core::workplane_fit::ALIGN_TO_SELECTION);
+            if settings {
+                self.show_plane = true;
+            } else {
+                self.toggle_workplane();
+            }
         }
         if workplane.secondary_clicked() {
             self.show_plane = !self.show_plane;
@@ -1807,25 +1852,30 @@ impl Operandi {
                         if axis != shown {
                             plane.plane = axis;
                             plane.fixed = true;
+                            plane.rotation = None;
                         }
-                        // Runs after this frame's edits below, so the
-                        // fitted plane isn't overwritten by `plane`.
+                        // UIC-04/160: the tooltips use the editable shortcuts,
+                        // and the buttons run the same commands as those keys.
                         let align = rows::button(ui, "Align to Selection")
-                            .on_hover_text("Fix the work plane through the selection, in the major plane that faces it; nothing selected: back to automatic")
+                            .on_hover_text(format!(
+                                "Align to Selection{}\nFits the selection or visible polygons",
+                                app.shortcut("Align Work Plane to Selection"),
+                            ))
                             .clicked();
-                        if rows::button(ui, "Reset / Automatic")
-                            .on_hover_text("Back to the automatic plane through the origin")
-                            .clicked()
-                        {
-                            plane.fixed = false;
-                            plane.center = DVec3::ZERO;
-                        }
-                        if plane != app.editor.scene.workplane {
-                            app.run(Command::Workplane(plane));
-                        }
-                        if align {
+                        let reset = rows::button(ui, "Reset / Automatic")
+                            .on_hover_text(format!(
+                                "Reset / Automatic{}\nRestores the view-following plane",
+                                app.shortcut("Reset Work Plane"),
+                            ))
+                            .clicked();
+                        if reset || (!plane.fixed && app.editor.scene.workplane.fixed) {
+                            app.execute("operandi.workPlane.reset");
+                        } else if align {
                             app.execute(operandi_core::workplane_fit::ALIGN_TO_SELECTION);
+                        } else if plane != app.editor.scene.workplane {
+                            app.set_workplane(plane, "Work plane set");
                         }
+                        app.work_plane_settings_rows(ui);
                         rows::section(ui, "Display", false, |ui| {
                             rows::check(ui, "Ground Grid", &mut app.display.settings.drawing.grid)
                                 .on_hover_text("Draw the ground grid in this view");
@@ -1870,7 +1920,6 @@ impl Operandi {
                             rows::check(ui, "Actual Plane Badge", &mut app.plane_widget)
                                 .on_hover_text("Show which plane the work plane is on");
                         });
-                        rows::note(ui, "Origin-locked major planes. Display does not enable snapping.");
                     });
                 });
             open = open && still_open;

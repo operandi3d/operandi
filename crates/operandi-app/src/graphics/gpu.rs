@@ -1363,10 +1363,6 @@ impl ViewportGpu {
         let device = &state.device;
         let samples = sample_count(&state.adapter);
         let (triangles, outlines) = overlay_pipelines(device, samples);
-        let grid = crate::grid::Renderer::new(device, samples);
-        let backdrops = crate::backdrop_gpu::Renderer::new(device, samples);
-        let sky = crate::environment_gpu::Renderer::new(device, samples);
-        let storm = crate::storm_gpu::Renderer::new(device, samples);
         let kinds = kind_renderers(device, &state.queue, samples);
         let placement_layout = placement_layout(device);
         let (shadow_sample_layout, patch_scene_layout, shadow_pass_layout, shadow_pass) =
@@ -1461,10 +1457,10 @@ impl ViewportGpu {
             patch_scene_layout,
             patch_scene_group,
             world_layout,
-            grid,
-            backdrops,
-            sky,
-            storm,
+            grid: crate::grid::Renderer::new(device, samples),
+            backdrops: crate::backdrop_gpu::Renderer::new(device, samples),
+            sky: crate::environment_gpu::Renderer::new(device, samples),
+            storm: crate::storm_gpu::Renderer::new(device, samples),
             kinds,
             state,
             triangles,
@@ -2061,12 +2057,12 @@ impl ViewportGpu {
         // submission: an empty one lets them go.
         self.state.queue.submit(std::iter::empty());
     }
-    /// Whether the card holds `item`'s geometry at `generation`.
     /// Whether a wire kept per stroke is drawn from its point table here
     /// (wire_pull.rs), as an Instancer batch's must be.
     pub fn pulls_wire(&self) -> bool {
         self.pull_pipelines.is_some() && crate::graphics::wire_pull::wanted()
     }
+    /// Whether the card holds `item`'s geometry at `generation`.
     pub fn holds(&self, item: u64, generation: u64) -> bool {
         self.resident
             .get(&item)
@@ -2314,6 +2310,134 @@ impl ViewportGpu {
             (copies.key == list.key && copies.count > 0).then_some((b, copies))
         })
     }
+    /// Instancer copies as boxes: lists kept on the card, each in world
+    /// space (viewport/replica_boxes.rs).
+    fn draw_replica_boxes(&self, pass: &mut wgpu::RenderPass<'_>, world: &WorldDraw, view: u32) {
+        if world.replica_boxes.is_empty() {
+            return;
+        }
+        pass.set_bind_group(0, &self.cameras[&view].1, &[]);
+        pass.set_bind_group(1, &self.looks[&view][0].1, &[]);
+        pass.set_bind_group(2, &self.scene_group, &[]);
+        pass.set_pipeline(&self.world_edges);
+        for (id, ..) in &world.replica_boxes {
+            if let Some(b) = self.box_buffers.get(id)
+                && b.count > 0
+            {
+                pass.set_bind_group(3, &b.placement.group, &[]);
+                b.buffer.draw(pass, 0..b.count);
+            }
+        }
+    }
+    /// Instancer copies drawn by instancing, in the inactive look
+    /// (`inactive`, its bind group; instance_draw.rs): one call per batch.
+    fn draw_instanced_fills(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        world: &WorldDraw,
+        inactive: &wgpu::BindGroup,
+    ) {
+        let look = &world.looks[1];
+        if !look.fills() || look.see_through() {
+            return;
+        }
+        for (b, copies) in self.instanced_batches(world) {
+            if b.fill_count == 0 {
+                continue;
+            }
+            let mut runs = Runs::default();
+            runs.push(
+                self.fill_arena_of(b),
+                &b.fill,
+                0..b.fill_count,
+                Some(inactive),
+                self.fill_placement(b),
+            );
+            pass.set_pipeline(if b.slim {
+                &self.instanced.slim_fill
+            } else {
+                self.materials
+                    .pipeline()
+                    .map_or(&self.instanced.fill, |set| &set.fill_inst)
+            });
+            pass.set_vertex_buffer(1, copies.buffer.slice(..));
+            runs.draw_instances(pass, 1, 3, 0..copies.count);
+        }
+    }
+    /// Instancer copies drawn by instancing: their plain wire in the
+    /// inactive look (`inactive`), one call per batch (instance_draw.rs).
+    fn draw_instanced_wires(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        world: &WorldDraw,
+        inactive: &wgpu::BindGroup,
+    ) {
+        if !world.looks[1].wire() {
+            return;
+        }
+        for (b, copies) in self.instanced_batches(world) {
+            if b.edge_count == 0 {
+                continue;
+            }
+            pass.set_bind_group(1, inactive, &[]);
+            pass.set_bind_group(3, self.wire_placement(b), &[]);
+            if b.per_stroke {
+                // (A batch is only made with a wire drawn from its
+                // points; viewport/instance_batches.rs.)
+                if let (Some(pulled), Some(pull)) = (&b.pulled, &self.pull_pipelines) {
+                    pass.set_pipeline(&pull.plain_inst);
+                    pass.set_vertex_buffer(0, copies.buffer.slice(..));
+                    pulled.draw_instanced(pass, 0..b.edge_count, 0..copies.count);
+                    pass.set_bind_group(2, &self.scene_group, &[]);
+                }
+                continue;
+            }
+            let mut runs = Runs::default();
+            runs.push(
+                &self.edge_arena,
+                &b.edges,
+                0..b.edge_count,
+                Some(inactive),
+                self.wire_placement(b),
+            );
+            pass.set_pipeline(&self.instanced.edges);
+            pass.set_vertex_buffer(1, copies.buffer.slice(..));
+            runs.draw_instances(pass, 1, 3, 0..copies.count);
+        }
+    }
+    /// Instancer copies drawn by instancing, into the shadow map.
+    fn shadow_instanced(&self, pass: &mut wgpu::RenderPass<'_>, world: &WorldDraw) {
+        for (b, copies) in self.instanced_batches(world) {
+            if b.fill_count == 0 {
+                continue;
+            }
+            let mut runs = Runs::default();
+            runs.push(
+                self.fill_arena_of(b),
+                &b.fill,
+                0..b.fill_count,
+                None,
+                self.wire_placement(b),
+            );
+            pass.set_pipeline(&self.shadow_pass[2 + usize::from(b.slim)]);
+            pass.set_vertex_buffer(1, copies.buffer.slice(..));
+            runs.draw_instances(pass, 2, 1, 0..copies.count);
+        }
+    }
+    /// `bounds` taking in the Instancer copies drawn by instancing when
+    /// they cast (`cast`).
+    fn instanced_bounds(
+        &self,
+        world: &WorldDraw,
+        bounds: Option<([f32; 3], [f32; 3])>,
+        cast: bool,
+    ) -> Option<([f32; 3], [f32; 3])> {
+        if !cast {
+            return bounds;
+        }
+        self.instanced_batches(world)
+            .fold(bounds, |acc, (_, copies)| union(acc, copies.bounds))
+    }
     /// Keep only these Instancer box lists (`ReplicaBoxes::ids`).
     pub fn retain_replica_boxes(&mut self, ids: &std::collections::BTreeSet<u64>) {
         self.box_buffers.retain(|id, _| ids.contains(id));
@@ -2494,23 +2618,8 @@ impl ViewportGpu {
                 pass.set_pipeline(&self.world_edges);
                 buffer.draw(&mut pass, 0..world.overlay.edges.len() as u32);
             }
-            // Instancer copies as boxes: lists kept on the card, each in
-            // world space (viewport/replica_boxes.rs).
-            if let Some(world) = world
-                && !world.replica_boxes.is_empty()
-            {
-                pass.set_bind_group(0, &self.cameras[&view].1, &[]);
-                pass.set_bind_group(1, &self.looks[&view][0].1, &[]);
-                pass.set_bind_group(2, &self.scene_group, &[]);
-                pass.set_pipeline(&self.world_edges);
-                for (id, ..) in &world.replica_boxes {
-                    if let Some(b) = self.box_buffers.get(id)
-                        && b.count > 0
-                    {
-                        pass.set_bind_group(3, &b.placement.group, &[]);
-                        b.buffer.draw(&mut pass, 0..b.count);
-                    }
-                }
+            if let Some(world) = world {
+                self.draw_replica_boxes(&mut pass, world, view);
             }
             self.draw_dots(&mut pass, world, view);
             // Selection x-ray: where a surface hides the selection, it
@@ -3009,33 +3118,7 @@ impl ViewportGpu {
             pass.set_pipeline(pipeline);
             runs.draw(pass, 1, 3);
         }
-        // Instancer copies drawn by instancing, in the inactive look
-        // (instance_draw.rs): one call per batch.
-        let look = &world.looks[1];
-        if look.fills() && !look.see_through() {
-            for (b, copies) in self.instanced_batches(world) {
-                if b.fill_count == 0 {
-                    continue;
-                }
-                let mut runs = Runs::default();
-                runs.push(
-                    self.fill_arena_of(b),
-                    &b.fill,
-                    0..b.fill_count,
-                    Some(&looks[1].1),
-                    self.fill_placement(b),
-                );
-                pass.set_pipeline(if b.slim {
-                    &self.instanced.slim_fill
-                } else {
-                    self.materials
-                        .pipeline()
-                        .map_or(&self.instanced.fill, |set| &set.fill_inst)
-                });
-                pass.set_vertex_buffer(1, copies.buffer.slice(..));
-                runs.draw_instances(pass, 1, 3, 0..copies.count);
-            }
-        }
+        self.draw_instanced_fills(pass, world, &looks[1].1);
         // Subdivision patches (subd_gpu.rs). Provisional: only in
         // solid groups (no see-through override or shadows yet).
         pass.set_pipeline(self.patch_pipelines().fill());
@@ -3313,39 +3396,7 @@ impl ViewportGpu {
             }
             runs.draw(pass, 1, 3);
         }
-        // Instancer copies drawn by instancing: their plain wire in the
-        // inactive look, one call per batch (instance_draw.rs).
-        if world.looks[1].wire() {
-            for (b, copies) in self.instanced_batches(world) {
-                if b.edge_count == 0 {
-                    continue;
-                }
-                pass.set_bind_group(1, &looks[1].1, &[]);
-                pass.set_bind_group(3, self.wire_placement(b), &[]);
-                if b.per_stroke {
-                    // (A batch is only made with a wire drawn from its
-                    // points; viewport/instance_batches.rs.)
-                    if let (Some(pulled), Some(pull)) = (&b.pulled, &self.pull_pipelines) {
-                        pass.set_pipeline(&pull.plain_inst);
-                        pass.set_vertex_buffer(0, copies.buffer.slice(..));
-                        pulled.draw_instanced(pass, 0..b.edge_count, 0..copies.count);
-                        pass.set_bind_group(2, &self.scene_group, &[]);
-                    }
-                    continue;
-                }
-                let mut runs = Runs::default();
-                runs.push(
-                    &self.edge_arena,
-                    &b.edges,
-                    0..b.edge_count,
-                    Some(&looks[1].1),
-                    self.wire_placement(b),
-                );
-                pass.set_pipeline(&self.instanced.edges);
-                pass.set_vertex_buffer(1, copies.buffer.slice(..));
-                runs.draw_instances(pass, 1, 3, 0..copies.count);
-            }
-        }
+        self.draw_instanced_wires(pass, world, &looks[1].1);
         pass.set_pipeline(&self.world_edges);
         pass.set_pipeline(&self.patch_pipelines().edges);
         pass.set_bind_group(2, &self.patch_scene_group, &[]);
@@ -3797,12 +3848,7 @@ impl ViewportGpu {
         });
         // Instancer copies drawn by instancing cast from where they are.
         let instanced_cast = world.looks[1].fills();
-        let bounds = if instanced_cast {
-            self.instanced_batches(world)
-                .fold(bounds, |acc, (_, copies)| union(acc, copies.bounds))
-        } else {
-            bounds
-        };
+        let bounds = self.instanced_bounds(world, bounds, instanced_cast);
         let (lo, hi) = bounds.unwrap_or(([-1.; 3], [1.; 3]));
         let (matrix, toward) = shadow_matrix(world.key_light, lo, hi);
         let on = world.shadows && bounds.is_some();
@@ -3878,22 +3924,7 @@ impl ViewportGpu {
             runs.draw(&mut pass, 2, 1);
         }
         if instanced_cast {
-            for (b, copies) in self.instanced_batches(world) {
-                if b.fill_count == 0 {
-                    continue;
-                }
-                let mut runs = Runs::default();
-                runs.push(
-                    self.fill_arena_of(b),
-                    &b.fill,
-                    0..b.fill_count,
-                    None,
-                    self.wire_placement(b),
-                );
-                pass.set_pipeline(&self.shadow_pass[2 + usize::from(b.slim)]);
-                pass.set_vertex_buffer(1, copies.buffer.slice(..));
-                runs.draw_instances(&mut pass, 2, 1, 0..copies.count);
-            }
+            self.shadow_instanced(&mut pass, world);
         }
         // Subdivision polygons drawn as patches cast from their patches
         // (subd_gpu.rs `PATCH_SHADOW_SHADER`).
@@ -5663,25 +5694,7 @@ fn world_pipelines(
     let mask = |entry, buffer| {
         crate::item_outline_gpu::mask_pipelines(device, &layout, samples, &shader, entry, &[buffer])
     };
-    let instanced = InstancedPipelines {
-        fill: fill_pipeline_with(
-            device,
-            &layout,
-            samples,
-            &shader,
-            "vs_fill_inst",
-            &[FULL_FILL, crate::graphics::instance_draw::INSTANCE_LAYOUT],
-        ),
-        slim_fill: fill_pipeline_with(
-            device,
-            &layout,
-            samples,
-            &shader,
-            "vs_fill_slim_inst",
-            &[SLIM_FILL, crate::graphics::instance_draw::INSTANCE_LAYOUT],
-        ),
-        edges: make("vs_edge_inst", EDGE_STRIDE, &edge_attributes, false, false),
-    };
+    let instanced = instanced_pipelines(&parts, &edge_attributes);
     WorldPipelines {
         instanced,
         camera_layout,
@@ -5712,6 +5725,32 @@ fn world_pipelines(
             outline_mask: mask("vs_fill_slim", SLIM_FILL),
         },
         layout,
+    }
+}
+
+/// The pipelines drawing Instancer copies by instancing
+/// (instance_draw.rs): fills, slim fills and the plain wire.
+fn instanced_pipelines(
+    parts: &PipelineParts,
+    edge_attributes: &[wgpu::VertexAttribute],
+) -> InstancedPipelines {
+    use crate::graphics::instance_draw::INSTANCE_LAYOUT as INST;
+    let (device, layout, shader, samples) =
+        (parts.device, parts.layout, parts.shader, parts.samples);
+    let fill =
+        |entry, buffer| fill_pipeline_with(device, layout, samples, shader, entry, &[buffer, INST]);
+    InstancedPipelines {
+        fill: fill("vs_fill_inst", FULL_FILL),
+        slim_fill: fill("vs_fill_slim_inst", SLIM_FILL),
+        edges: resident_pipeline(
+            parts,
+            "vs_edge_inst",
+            (EDGE_STRIDE, edge_attributes),
+            false,
+            false,
+            false,
+            false,
+        ),
     }
 }
 
