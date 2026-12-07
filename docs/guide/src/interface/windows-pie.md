@@ -15,6 +15,8 @@ You can also use the three small buttons at the right end of the top bar, one ea
 
 Hover over a zone button to see its name and any shortcuts you mapped to it. Press **F1**, then click a zone button to open this guide page.
 
+In a narrow window with menus inside the window, use the **»** button next to the zone buttons to reach **Save**, **Undo**, and **Redo**.
+
 | Zone | Where | Shows at first |
 | --- | --- | --- |
 | **Left Viewport** | Left of the views, about two fifths of their width, as tall as the views. | **Preview** |
