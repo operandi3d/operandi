@@ -745,45 +745,71 @@ impl Operandi {
     fn top_bar_row(&mut self, ui: &mut Ui) {
         #[cfg(test)]
         self.layouts.tool_set_rects.clear();
-        ui.horizontal(|ui| {
-            let logo = branding::identity(ui);
-            self.layouts.logo_rect = Some(logo.rect);
-            if logo.clicked() {
-                self.execute("operandi.bar.collapse bar:top on:true");
-            }
-            ui.separator();
-            for &set in toolbox::ToolSet::ALL {
-                let line = format!("operandi.toolbox.set {}", set.label());
-                let response = ui.add(Button::selectable(
-                    self.commands
-                        .state(self, &line)
-                        .is_some_and(|state| state.on),
-                    set.label(),
-                ));
-                #[cfg(test)]
-                self.layouts.tool_set_rects.push((set, response.rect));
-                if response.clicked() {
-                    self.execute(&line);
-                }
-            }
-            ui.separator();
-            // Save, Undo and Redo stay on this row; the menus have their
-            // own row above it (`toolbar`).
-            if !self.menus_in_system_bar() {
-                if ui.button("Save").clicked() {
-                    self.save_current();
-                }
-                if self.history_button(ui, false).clicked() {
-                    self.run(Command::Undo);
-                }
-                if self.history_button(ui, true).clicked() {
-                    self.run(Command::Redo);
-                }
-                ui.separator();
-            }
-            // The scene's name and its unsaved mark are in the window title
-            // (main.rs), so the bar doesn't repeat them (Jason, 2026-11-19).
+        let size = vec2(ui.available_width(), ui.spacing().interact_size.y);
+        // Reserve the right edge for the zone toggles before laying out
+        // the tool sets and history controls, whose labels can vary in width.
+        ui.allocate_ui_with_layout(size, egui::Layout::right_to_left(Align::Center), |ui| {
+            self.zone_toggles(ui);
+            let remaining = vec2(ui.available_width(), size.y);
+            let layout = egui::Layout::left_to_right(Align::Center);
+            ui.allocate_ui_with_layout(remaining, layout, |ui| self.top_bar_controls(ui));
         });
+    }
+
+    fn top_bar_controls(&mut self, ui: &mut Ui) {
+        let logo = branding::identity(ui);
+        self.layouts.logo_rect = Some(logo.rect);
+        if logo.clicked() {
+            self.execute("operandi.bar.collapse bar:top on:true");
+        }
+        ui.separator();
+        for &set in toolbox::ToolSet::ALL {
+            let line = format!("operandi.toolbox.set {}", set.label());
+            let response = ui.add(Button::selectable(
+                self.commands
+                    .state(self, &line)
+                    .is_some_and(|state| state.on),
+                set.label(),
+            ));
+            #[cfg(test)]
+            self.layouts.tool_set_rects.push((set, response.rect));
+            if response.clicked() {
+                self.execute(&line);
+            }
+        }
+        ui.separator();
+        if !self.menus_in_system_bar() {
+            self.top_bar_file_controls_or_menu(ui);
+        }
+    }
+
+    fn top_bar_file_controls_or_menu(&mut self, ui: &mut Ui) {
+        // Follow the mode bar's overflow pattern (UIC-323). Measure the
+        // history labels so this row stays single-line at minimum height.
+        let mut sizing = ui.new_child(egui::UiBuilder::new().sizing_pass().invisible());
+        self.top_bar_file_controls(&mut sizing);
+        if sizing.min_size().x <= ui.available_width() {
+            self.top_bar_file_controls(ui);
+        } else {
+            ui.menu_button(
+                crate::window_layout::mode_bar_overflow::OVERFLOW_GLYPH,
+                |ui| self.top_bar_file_controls(ui),
+            )
+            .response
+            .on_hover_text("More: Save, Undo, Redo");
+        }
+    }
+
+    fn top_bar_file_controls(&mut self, ui: &mut Ui) {
+        if ui.button("Save").clicked() {
+            self.save_current();
+        }
+        if self.history_button(ui, false).clicked() {
+            self.run(Command::Undo);
+        }
+        if self.history_button(ui, true).clicked() {
+            self.run(Command::Redo);
+        }
     }
     fn history_button(&self, ui: &mut Ui, redo: bool) -> Response {
         let action = if redo { "Redo" } else { "Undo" };
@@ -1187,9 +1213,18 @@ mod history_widget_tests {
         time: f64,
         events: Vec<Event>,
     ) -> Vec<(String, Pos2)> {
+        toolbar_at_size(a, ctx, vec2(1800., 600.), time, events)
+    }
+    fn toolbar_at_size(
+        a: &mut Operandi,
+        ctx: &Context,
+        size: Vec2,
+        time: f64,
+        events: Vec<Event>,
+    ) -> Vec<(String, Pos2)> {
         let output = ctx.run(
             RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1800., 600.))),
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
                 focused: true,
                 time: Some(time),
                 events,
@@ -1198,6 +1233,59 @@ mod history_widget_tests {
             |ctx| a.toolbar(ctx),
         );
         texts(&output)
+    }
+
+    #[test]
+    fn narrow_toolbar_overflow_keeps_file_controls_reachable() {
+        let mut a = local();
+        a.menus_in_system_bar = false;
+        let ctx = context();
+        let size = crate::window_layout::window_state::MIN_SIZE.into();
+        let texts = toolbar_at_size(&mut a, &ctx, size, 0., vec![]);
+        let logo = a.layouts.logo_rect.unwrap();
+        let overflow = texts
+            .iter()
+            .find(|(text, at)| {
+                text == crate::window_layout::mode_bar_overflow::OVERFLOW_GLYPH
+                    && (logo.top()..=logo.bottom()).contains(&at.y)
+            })
+            .expect("top bar overflow button")
+            .1;
+        assert!(!texts.iter().any(|(text, _)| text == "Save"));
+
+        let click = |a: &mut Operandi, at, time| {
+            toolbar_at_size(
+                a,
+                &ctx,
+                size,
+                time,
+                vec![
+                    Event::PointerMoved(at),
+                    crate::tests::pointer(at, true, Modifiers::NONE),
+                ],
+            );
+            toolbar_at_size(
+                a,
+                &ctx,
+                size,
+                time + 0.05,
+                vec![crate::tests::pointer(at, false, Modifiers::NONE)],
+            )
+        };
+        click(&mut a, overflow, 0.1);
+        let menu = toolbar_at_size(&mut a, &ctx, size, 0.2, vec![]);
+        assert!(menu.iter().any(|(text, _)| text == "Save"));
+        assert!(menu.iter().any(|(text, _)| text.starts_with("Redo")));
+        let undo = menu
+            .iter()
+            .find(|(text, _)| text.starts_with("Undo Begin Extrude"))
+            .expect("the live history action is in the overflow menu")
+            .1;
+        click(&mut a, undo, 0.3);
+        assert_ne!(
+            a.editor.history_eligibility(HistoryAction::Undo).label,
+            Some("Begin Extrude")
+        );
     }
     fn local() -> Operandi {
         let mut a = app();

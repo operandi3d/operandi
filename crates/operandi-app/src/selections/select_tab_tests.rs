@@ -134,21 +134,26 @@ fn selection_tool_rows_run_their_commands() {
 
 #[test]
 fn five_tabs_fit_at_the_smallest_window() {
-    let ctx = Context::default();
-    theme::install(&ctx);
-    for scale in [1., 2.] {
-        ctx.data_mut(|d| d.insert_temp(Id::new("simulation-scale"), scale));
-        let mut a = box_app();
-        // The app's minimum window size.
-        let size = vec2(640., 480.);
-        for _ in 0..3 {
-            draw(&mut a, &ctx, size, vec![]);
+    let size = crate::window_layout::window_state::MIN_SIZE.into();
+    for menus_in_system_bar in [true, false] {
+        for scale in [1., 2.] {
+            let ctx = Context::default();
+            theme::install(&ctx);
+            ctx.data_mut(|d| d.insert_temp(Id::new("simulation-scale"), scale));
+            let mut a = box_app();
+            a.menus_in_system_bar = menus_in_system_bar;
+            for _ in 0..3 {
+                draw(&mut a, &ctx, size, vec![]);
+            }
+            let last = a.toolbox_rects["Category Polygon"];
+            assert!(
+                last.bottom() <= size.y,
+                "{last:?} at {scale}, system menu: {menus_in_system_bar}"
+            );
+            let tab = a.toolbox_rects["Category Select"].center();
+            click_at(&mut a, &ctx, size, tab);
+            assert_eq!(a.category, toolbox::Category::Select);
         }
-        let last = a.toolbox_rects["Category Polygon"];
-        assert!(last.bottom() <= size.y, "{last:?} at {scale}");
-        let tab = a.toolbox_rects["Category Select"].center();
-        click_at(&mut a, &ctx, size, tab);
-        assert_eq!(a.category, toolbox::Category::Select);
     }
 }
 
