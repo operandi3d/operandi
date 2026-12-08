@@ -1348,6 +1348,9 @@ impl Operandi {
             self.view_rects
                 .insert(view, std::mem::replace(&mut self.viewport_rect, saved_rect));
         }
+        if !self.is_uv_view(view) {
+            self.note_playblast_view_draw(view, ui.ctx().pixels_per_point());
+        }
         self.drawing_view = self.active_view;
     }
 

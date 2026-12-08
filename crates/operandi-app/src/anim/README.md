@@ -16,7 +16,9 @@ are in core's [`anim/`](../../../operandi-core/src/anim/README.md).
 - `channel_panel_ui.rs`, `channel_row.rs`: the channel panel and its
   value field.
 - `channel_links_ui.rs`: Channel Links (driven and driver).
-- `clip_picker.rs`, `playblast_output.rs`, `anim_switch.rs`.
+- `playblast_alpha.rs`: reads the recorded 3D view's texture with alpha.
+- `playblast_output.rs`: names Playblast files and encodes movies.
+- `clip_picker.rs`, `anim_switch.rs`.
 
 ## Testing
 
