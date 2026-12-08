@@ -149,9 +149,13 @@ checks. Never without that OK. Never rebase anyone's branch.
    so cloud CI runs, and runs the Mac half (`scripts/merge-check.sh`,
    which skips the Mac half by itself for docs-only trains). One branch
    alone: `OPERANDI_MERGE_CHECK_COMMIT=origin/<branch> OPERANDI_SPECS=~/Developer/Operandi-specs-train scripts/merge-check.sh`.
-4. It must end with zero failures and cloud CI green on the train branch.
-   If it fails, the script prints two halves to try (split and bisect);
-   tell the maintainer which pull request broke it.
+4. It must end with zero failures, and the train branch's cloud Linux and
+   USD jobs must be green. Don't wait for the cloud macOS job: the Mac
+   half covers macOS (the maintainer, 2026-12-03). Use cloud macOS only
+   when the Mac is too busy to run the check. If `main` moves while the
+   check runs, say so and rerun once on the new `main`. If it fails, the
+   script prints two halves to try (split and bisect); tell the
+   maintainer which pull request broke it.
 5. Land it:
    ```
    git fetch origin main
