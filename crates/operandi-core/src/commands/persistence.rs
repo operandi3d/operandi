@@ -21,7 +21,18 @@ pub(super) const MAX_LOAD_BYTES: u64 = 256 << 30;
 // branches merge in another order. The physics stack (#698 to #862) took
 // 97 to 106 on its branch and became 101 to 109 when it merged after
 // main's 97 (stack rows), 99 (generators) and 100.
-const CURRENT_VERSION: u32 = ACTIVATION_VERSION;
+const CURRENT_VERSION: u32 = BREAK_ON_IMPACT_VERSION;
+/// Version 110: bodies that break on impact (`breaks` and its settings,
+/// physics_items.rs); a v109 build would drop them.
+const BREAK_ON_IMPACT_VERSION: u32 = 110;
+fn has_v110_break_on_impact(scene: &Scene) -> bool {
+    scene.items.iter().any(|i| {
+        matches!(
+            i.common.physics.as_deref(),
+            Some(crate::physics_items::PhysicsData::Body(b)) if b.has_break_settings()
+        )
+    })
+}
 /// Version 109: bodies that start asleep until hit (`start_asleep`,
 /// physics_items.rs); a v108 build would drop the setting.
 const ACTIVATION_VERSION: u32 = 109;
@@ -1274,7 +1285,8 @@ type VersionCheck = fn(&Scene) -> bool;
 /// The version the newest physics data in `scene` needs (96 and later),
 /// or `None` without physics.
 fn physics_native_version(scene: &Scene) -> Option<u32> {
-    let checks: [(VersionCheck, u32); 12] = [
+    let checks: [(VersionCheck, u32); 13] = [
+        (has_v110_break_on_impact, BREAK_ON_IMPACT_VERSION),
         (has_v109_activation, ACTIVATION_VERSION),
         (has_v108_breaks, BREAKS_VERSION),
         (has_v107_smoke, SMOKE_VERSION),
@@ -2003,6 +2015,9 @@ fn check_newer_features(doc: &Document) -> Result<()> {
     }
     if doc.version < RENDER_OUTPUTS_D_VERSION && has_v55_outputs(&doc.scene) {
         return Err("These Render Outputs require native version 55".into());
+    }
+    if doc.version < BREAK_ON_IMPACT_VERSION && has_v110_break_on_impact(&doc.scene) {
+        return Err("Bodies that break on impact require native version 110".into());
     }
     if doc.version < ACTIVATION_VERSION && has_v109_activation(&doc.scene) {
         return Err("Bodies that start asleep require native version 109".into());

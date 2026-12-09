@@ -105,9 +105,15 @@ fn before_replicators(
         _ => crate::physics_smoke::with_smoke(shown.as_ref().unwrap_or(scene)).or(shown),
     };
     // Simulated cloth (physics stage 6) as its meshes' points.
-    match purpose {
+    let shown = match purpose {
         Purpose::Pick => shown,
         _ => crate::physics_cloth::with_cloth(shown.as_ref().unwrap_or(scene)).or(shown),
+    };
+    // Meshes that break on impact (physics stage 8d) as their pieces.
+    match purpose {
+        Purpose::Pick => shown,
+        _ => crate::physics::physics_breakable::with_breakables(shown.as_ref().unwrap_or(scene))
+            .or(shown),
     }
 }
 
