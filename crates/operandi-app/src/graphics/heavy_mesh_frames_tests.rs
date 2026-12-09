@@ -73,6 +73,161 @@ fn uploaded(a: &Operandi) -> u64 {
     a.rebuild_totals().uploaded
 }
 
+fn instancer_scene(scene: &mut operandi_core::Scene, copies: usize) -> u64 {
+    use operandi_core::{Mesh, replicator::Replicator};
+
+    const COLUMNS: usize = 200;
+    scene.new_mesh().unwrap();
+    let proto = scene.items.last_mut().unwrap();
+    let mut mesh = grid(12, 0.8);
+    for p in &mut mesh.vertices {
+        p.y = 0.1 * (p.x * 6.).cos() * (p.z * 6.).cos();
+    }
+    proto.mesh = mesh.into();
+    proto.visible = false;
+    let prototype = proto.id;
+    scene.new_mesh().unwrap();
+    let cloud = scene.items.last_mut().unwrap();
+    cloud.mesh = Mesh {
+        vertices: (0..copies)
+            .map(|i| DVec3::new((i % COLUMNS) as f64, 0., (i / COLUMNS) as f64))
+            .collect(),
+        ..Default::default()
+    }
+    .into();
+    cloud.visible = false;
+    let point_source = cloud.id;
+    let id = scene.add_replicator().unwrap();
+    scene.item_mut(id).unwrap().replicator = Some(Box::new(Replicator {
+        point_source,
+        prototype,
+        ..Default::default()
+    }));
+    scene.select_item(None);
+    id
+}
+
+#[test]
+fn instancer_display_reuses_items_and_keeps_current_scene_state() {
+    let mut editor = operandi_core::Editor::default();
+    let id = instancer_scene(&mut editor.scene, 2);
+    let initial = editor.evaluated_display().unwrap();
+    editor.scene.select_item(Some(id));
+    let selected = editor.evaluated_display().unwrap();
+    assert_eq!(selected.items.stamp(), initial.items.stamp());
+    assert_eq!(selected.selection.item, Some(id));
+
+    editor.scene.time.current = editor.scene.time.rate.tick_of(1);
+    let advanced = editor.evaluated_display().unwrap();
+    assert_ne!(selected.items.stamp(), advanced.items.stamp());
+    assert_eq!(selected.items, advanced.items);
+
+    editor.scene.item_mut(id).unwrap().visible = false;
+    let hidden = editor.evaluated_display().unwrap();
+    assert_eq!(hidden.items.len(), editor.scene.items.len());
+    editor.scene.item_mut(id).unwrap().visible = true;
+    let restored = editor.evaluated_display().unwrap();
+    assert_eq!(restored.items, initial.items);
+}
+
+#[test]
+fn instancer_display_follows_pivots_and_simulation_at_the_same_time() {
+    use operandi_core::{physics_items::PhysicsPoses, rig::Pivot};
+
+    let mut editor = operandi_core::Editor::default();
+    let id = instancer_scene(&mut editor.scene, 1);
+    let cloud = editor
+        .scene
+        .item(id)
+        .unwrap()
+        .replicator
+        .as_ref()
+        .unwrap()
+        .point_source;
+    editor.scene.item_mut(cloud).unwrap().transform.scale = DVec3::splat(2.);
+    let copy = operandi_core::replicator::copy_id(id, 0);
+    let position = |editor: &operandi_core::Editor| {
+        editor
+            .evaluated_display()
+            .unwrap()
+            .item(copy)
+            .unwrap()
+            .transform
+            .translation
+    };
+    assert_eq!(position(&editor), DVec3::ZERO);
+
+    editor.scene.animation.rig.pivots.insert(
+        cloud,
+        Pivot {
+            position: DVec3::X,
+            ..Default::default()
+        },
+    );
+    assert_eq!(position(&editor), DVec3::NEG_X);
+
+    for x in [2., 3.] {
+        let target = DVec3::X * x;
+        editor.scene.physics_poses =
+            PhysicsPoses::new([(cloud, glam::DMat4::from_translation(target))].into());
+        assert_eq!(position(&editor), target);
+    }
+    editor.scene.physics_poses = PhysicsPoses::default();
+    assert_eq!(position(&editor), DVec3::NEG_X);
+}
+
+/// Issue #790: 20,000 Instancer copies of a 144-quad prototype.
+/// cargo test --locked --release -p operandi-app instancer_frames -- --ignored --nocapture
+#[test]
+#[ignore = "opt-in Instancer timings on a headless GPU"]
+fn instancer_frames() {
+    use crate::perf_drags_tests::{ms, one};
+    use crate::view_display::ReplicatorDisplay;
+    use std::time::Instant;
+
+    const COPIES: usize = 20_000;
+    const FRAMES: usize = 30;
+    let (b, mut a) = bench();
+    instancer_scene(&mut a.editor.scene, COPIES);
+    a.run(Command::Mode(Mode::Item));
+    let evaluate = || {
+        let t = Instant::now();
+        let shown = a.editor.evaluated_display().expect("expanded Instancer");
+        let elapsed = ms(t);
+        assert_eq!(shown.items.len(), a.editor.scene.items.len() + COPIES);
+        std::hint::black_box(shown);
+        elapsed
+    };
+    one("instancer/evaluate_cold", evaluate());
+    report(
+        "instancer/evaluate_warm",
+        &mut (0..FRAMES).map(|_| evaluate()).collect::<Vec<_>>(),
+    );
+    for (label, display) in [
+        ("boxes", ReplicatorDisplay::None),
+        ("shaded", ReplicatorDisplay::All),
+    ] {
+        a.display.settings.drawing.replicators = display;
+        a.frame(false);
+        one(&format!("instancer/{label}_first"), b.frame(&mut a, vec![]));
+        report(
+            &format!("instancer/{label}_still"),
+            &mut (0..FRAMES)
+                .map(|_| b.frame(&mut a, vec![]))
+                .collect::<Vec<_>>(),
+        );
+        report(
+            &format!("instancer/{label}_orbit"),
+            &mut (0..FRAMES)
+                .map(|_| {
+                    a.camera.yaw += std::f64::consts::TAU / 120.;
+                    b.frame(&mut a, vec![])
+                })
+                .collect::<Vec<_>>(),
+        );
+    }
+}
+
 #[test]
 #[ignore = "opt-in whole-frame timings; run in release with --nocapture"]
 fn heavy_mesh_frames() {

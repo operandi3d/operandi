@@ -13,16 +13,29 @@
 //! move them in.
 use crate::Scene;
 use crate::eval_build::{SceneGraph, build, structure};
+use crate::rigging::rig::Pivot;
+use crate::scene_items::stamped_items::StampedItems;
+use crate::time_tick::Tick;
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 /// A graph with the structure fingerprint it was built for.
 type Cached = Option<(u64, Arc<SceneGraph>)>;
+
+struct DisplayReplicas {
+    source_stamp: u64,
+    time: Tick,
+    pivots: BTreeMap<u64, Pivot>,
+    expanded: Option<StampedItems>,
+}
 
 #[derive(Clone, Default)]
 pub struct EvalState {
     cache: Arc<Mutex<Cached>>,
     /// Evaluated rig worlds, per item with what they read (rig_eval.rs).
     rig: Arc<Mutex<crate::rig_eval::RigCache>>,
+    /// The latest viewport expansion, shared by this document's staged copies.
+    display_replicas: Arc<Mutex<Option<DisplayReplicas>>>,
 }
 
 impl PartialEq for EvalState {
@@ -39,6 +52,51 @@ impl std::fmt::Debug for EvalState {
 }
 
 impl EvalState {
+    /// Reuse just the expanded items so that selection, materials and other
+    /// scene state come from the current evaluation even on a cache hit.
+    pub(crate) fn display_replicas(&self, scene: &Scene, time: Tick) -> Option<Scene> {
+        let mut cache = self
+            .display_replicas
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        // Solver poses can change independently of both the items and time.
+        if !scene.physics_poses.is_empty() {
+            *cache = None;
+            drop(cache);
+            return crate::replicator::expand(scene, true);
+        }
+        // Key the list after upstream evaluation so substituted meshes and
+        // posed transforms invalidate the cache as soon as they are visible.
+        let source_stamp = scene.items.stamp();
+        // World matrices also read rig pivots, which live outside the item list.
+        let pivots = &scene.animation.rig.pivots;
+        if let Some(entry) = cache.as_ref()
+            && entry.source_stamp == source_stamp
+            && entry.time == time
+            && &entry.pivots == pivots
+        {
+            let expanded = entry.expanded.clone();
+            drop(cache);
+            return expanded.map(|items| Scene {
+                items,
+                ..scene.clone()
+            });
+        }
+        drop(cache);
+        let shown = crate::replicator::expand(scene, true);
+        let entry = DisplayReplicas {
+            source_stamp,
+            time,
+            pivots: pivots.clone(),
+            expanded: shown.as_ref().map(|s| s.items.clone()),
+        };
+        *self
+            .display_replicas
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(entry);
+        shown
+    }
+
     /// `scene`'s graph: the cached one while its structure is unchanged,
     /// else built afresh.
     pub fn graph(&self, scene: &Scene) -> Arc<SceneGraph> {

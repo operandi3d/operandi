@@ -37,8 +37,8 @@ pub enum Purpose {
     Pick,
 }
 
-/// The scene as `purpose` sees it at `time` (exact ticks; nothing reads
-/// it yet). Borrowed when nothing differs from the document scene.
+/// The scene as `purpose` sees it at `time` (exact ticks).
+/// Borrowed when nothing differs from the document scene.
 pub fn evaluate<'a>(
     scene: &'a Scene,
     mesh_stack: &crate::mesh_stack::Runtime,
@@ -46,10 +46,8 @@ pub fn evaluate<'a>(
     time: crate::time_tick::Tick,
     purpose: Purpose,
 ) -> Cow<'a, Scene> {
-    // Time is an input from day one (AR-02); deformers and keys read it.
-    let _ = time;
     let rigged = rig_step(scene, eval, purpose);
-    shown_from(scene, rigged, mesh_stack, purpose)
+    shown_from(scene, rigged, mesh_stack, eval, time, purpose)
 }
 
 /// Rig pieces first (RG-01; eval graph steps 4, 6): constrained and
@@ -71,6 +69,8 @@ fn before_replicators(
     scene: &Scene,
     rigged: Option<Scene>,
     mesh_stack: &crate::mesh_stack::Runtime,
+    eval: &crate::eval_state::EvalState,
+    time: crate::time_tick::Tick,
     purpose: Purpose,
 ) -> Option<Scene> {
     let base = rigged.as_ref().unwrap_or(scene);
@@ -123,9 +123,9 @@ fn shown_from<'a>(
     // renders and exports. Picking keeps the document's items.
     let shown = match purpose {
         Purpose::Pick => shown,
-        Purpose::Display { .. } => {
-            crate::replicator::expand(shown.as_ref().unwrap_or(scene), true).or(shown)
-        }
+        Purpose::Display { .. } => eval
+            .display_replicas(shown.as_ref().unwrap_or(scene), time)
+            .or(shown),
         Purpose::Final => {
             crate::replicator::expand(shown.as_ref().unwrap_or(scene), false).or(shown)
         }
@@ -179,7 +179,14 @@ impl crate::Editor {
             Purpose::Display { base_edit } => self.stack_view_on(base, base_edit),
             Purpose::Pick => self.stack_view_on(base, None),
         };
-        let shown = shown_from(&self.scene, rigged, &self.mesh_stack, purpose);
+        let shown = shown_from(
+            &self.scene,
+            rigged,
+            &self.mesh_stack,
+            &self.eval,
+            self.scene.time.current,
+            purpose,
+        );
         match view {
             Some(view) => view.apply(shown),
             None => shown,
