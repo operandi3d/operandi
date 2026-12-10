@@ -138,6 +138,7 @@ pub static TABLES: &[&[Channel]] = &[
     crate::volume_channels::ITEM,
     crate::splat_channels::ITEM,
     crate::muscle::CHANNELS,
+    crate::anim::falloff_channels::ITEM,
 ];
 
 // ------------------------------------------------------------ lookup
@@ -332,6 +333,11 @@ fn kit(scene: &Scene, target: Target) -> Option<&crate::kit_item::KitItem> {
 
 /// The value of channel `name` (or a colour component) of `target`.
 pub fn get(scene: &Scene, target: Target, name: &str) -> Result<String> {
+    if let Target::Item(id) = target
+        && let Some(text) = super::kit_channels::saved_field_text(scene, id, name)
+    {
+        return text;
+    }
     if let Some(answer) = item_tag_get(scene, target, name) {
         return answer;
     }

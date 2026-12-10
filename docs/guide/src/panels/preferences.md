@@ -40,6 +40,10 @@ Left** doesn't also start with **Alt + Shift** held. A plain left click
 always selects and drives tools, so it can't navigate. When two actions
 share a gesture, an orange line says which one wins.
 
+The UV view uses the selected preset's **Pan** and **Zoom** bindings.
+The native preset has its own UV gestures. See [Navigating the UV
+view](../uv/selecting-uvs.md#navigating-the-uv-view).
+
 ### Mouse actions
 
 The **Mouse Actions** section on the **Input** page (folded until you
@@ -233,6 +237,14 @@ See [Rendering with Storm (Hydra)](../rendering/hydra.md#arnold).
 **3Delight Folder** row once it's installed. 3Delight itself is a free
 download from its maker. See [Rendering with Storm
 (Hydra)](../rendering/hydra.md#3delight).
+
+## Mesh Stack updates during drags
+
+Mesh Stacks update as results are ready while you drag a falloff, a handle,
+or a stack value. On a heavy stack, each completed result is shown and then
+Operandi evaluates the latest drag position. To wait until you release
+the pointer, enable **Preferences > Defaults > Mesh Items > Defer Mesh
+Stacks During Interaction**.
 
 ## Common tasks
 

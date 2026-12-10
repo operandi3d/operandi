@@ -127,8 +127,13 @@ pub(crate) fn bundled_home() -> Option<PathBuf> {
 /// Starts CPython isolated from the user's environment (no PYTHONPATH,
 /// no user site-packages, no signal handlers) with `home`'s library.
 fn initialize() -> Result<(), String> {
-    use pyo3::ffi;
     pyo3::append_to_inittab!(_operandi);
+    initialize_interpreter(true)
+}
+
+/// Called once in either the script thread or a dedicated kit subprocess.
+pub(super) fn initialize_interpreter(site_import: bool) -> Result<(), String> {
+    use pyo3::ffi;
     let home = home()
         .map(CString::new)
         .transpose()
@@ -142,6 +147,7 @@ fn initialize() -> Result<(), String> {
     unsafe {
         let mut config = std::mem::MaybeUninit::<ffi::PyConfig>::zeroed().assume_init();
         ffi::PyConfig_InitIsolatedConfig(&mut config);
+        config.site_import = i32::from(site_import);
         let status_text = |s: ffi::PyStatus| {
             if s.err_msg.is_null() {
                 "Python failed to start".to_owned()
@@ -409,11 +415,11 @@ fn write(text: &str, error: bool) {
     });
 }
 
-/// `kit_post(kit, label)`: a kit's function waits in the Python half;
-/// queue the job that runs it (any thread may call this).
+/// Queue a posted callback or a particular timer tick from any thread.
 #[pyfunction]
-fn kit_post(kit: &str, label: &str) {
-    crate::kit_jobs::push(crate::kit_jobs::posted_job(kit, label));
+#[pyo3(signature = (kit, label, timer=None))]
+fn kit_post(kit: &str, label: &str, timer: Option<(u64, u64)>) {
+    crate::kit_jobs::push(crate::kit_jobs::posted_job(kit, label, timer));
 }
 
 type MeshAnswer = (bool, Py<PyAny>, Py<PyAny>, Py<PyAny>);

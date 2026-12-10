@@ -1,5 +1,14 @@
 # Specification questions and deferred combinations
 
+- **Advanced viewport §§1–2, light sampling and variants.** With an HDR image and one area light, change Environment Sampling and Area Light Samples. What do they change, and what sample counts are offered? Operandi keeps its existing environment sampling and provisionally allows 1–64 samples per area or cylinder light. Confirm dome, physical sun, mesh and photometric behaviour with one light at a time. Mesh and photometric lights provisionally keep a punctual approximation.
+- **Advanced viewport §3, per-light shadows and softness.** With two visible light items, change each light’s Shadow Type independently, then increase the point radius or area dimensions. Which viewport shadows change? Operandi provisionally uses Shadow Type to enable the map and filters its edges. Area and cylinder shadows use the emitter centre. Light size affects lighting, with penumbra behaviour still open.
+- **Advanced viewport §5, screen-space reflection coverage.** In an Advanced view with opaque objects above a mirror floor, orbit until an object crosses the viewport edge and switch between Fast and Blurry. What hit range, edge fade and roughness response are expected, and can transparent objects reflect or appear in reflections? Provisional: trace the visible opaque mesh depth over a bounded screen distance, fade near the edge, soften accepted hits by material roughness, and keep the existing environment response on misses.
+- **Advanced viewport §5, depth peeling.** In a fresh Advanced view, switch from Fast to Correct and then select Shallow. Which depth mode and layer count are preselected? With more than that many visible surfaces, what happens to deeper layers? Does the Simplified Modelling preset display Correct transparency in Basic materials, or does it store that setting for Full materials? Provisional defaults are Full and four Shallow layers. Shallow displays the nearest layers over the opaque picture. Operandi applies material transparency in Full materials.
+- **Advanced viewport §5, transparency combinations.** Intersect two tinted meshes, then apply Ghost or X-ray to just one. How do material transparency, culling, front/back colours, wires and overlay mode combine? How do index of refraction and coincident surfaces affect Correct? Operandi currently keeps Ghost and X-ray on the existing group-override path. Correct sorts resident material glass with straight-through transmission. Equal stored depths share one layer. Other geometry paths such as instanced copies and GPU subdivision patches keep their existing material handling.
+- **Kit API 4 §5, Schematic driver ports.** Put two drivers on one channel, then drag the earlier driver's output to another node. Should that wire carry the earlier output or the final stack value? The Schematic provisionally accepts a wire from the final writer and samples the composed channel. An earlier output needs a saved node and port address.
+
+- **Advanced viewport §4, AO defaults.** In a fresh Advanced viewport, switch Ambient Occlusion from Off to Hybrid. What values and units do Radius, Intensity and Blur Radius show before any edits? Provisional values are 0.35 m, 65% and 3 px.
+
 - **#884, Mesh Stack geometric selection space.** Open an older scene with a transformed host and a geometric selection row. The previous evaluator measured local points. **World (Legacy)** provisionally keeps those picks, while explicit **World** measures transformed points. Should older rows instead be labeled **Model**?
 - **#903, UIC-39.** Double-click a Mesh Stack or selection operation row to open inline rename, as requested. UIC-39 reserves double-click for a distinct action and uses a paused second click to rename. Both triggers work on these rows. *Decided (Jason, 2026-12-09): keep double-click rename on these rows; UIC-39 notes the exception.*
 
@@ -653,7 +662,7 @@ Not built:
   Freeze drops weights on frozen edges; Face polygons' edges keep theirs
   (EW-10).
 
-- **SDV-02, provisional scene scope.** In a scene with two visible meshes, a hidden mesh and no selection in the current mode, Tab and Shift+Tab use all visible meshes. SDV-02 does not give a multi-item example. Empty meshes, line elements and stack results outside Edit Base Mesh are skipped, and the whole toggle is one undo step. Does the same scope apply to both shortcuts in every component mode?
+- **SDV-02, active mesh scope.** The maintainer clarified that with no selection, Tab toggles every polygon of the active mesh only. Both subdivision shortcuts use the same scope. Empty meshes, line elements and stack results outside Edit Base Mesh are skipped.
 
 ## Edge weights (edge-weights-2026-11-05), provisional
 
@@ -5618,6 +5627,11 @@ Operandi built while they're open, plus its own gaps.
   "centre on the cursor" would take it), and the U/V-only pans and box zoom
   aren't built. A click selects (Shift adds, Ctrl or Cmd removes; an empty
   plain click clears); no paint or lasso selection in the UV view yet.
+- **UV navigation presets (#953, UVS-1 §4).** Open a UV view, choose a
+  different Mouse Navigation preset or edit the Custom map, then drag.
+  Pan and Zoom follow the chosen bindings. What should the tumble gesture
+  do in a flat view? It leaves the view and UVs alone with these presets.
+  The native preset keeps the gestures in UV-Q27. *Provisional.*
 - Not built yet, greyed or refused with a reason: Symmetrize, the UV Seam
   Map source (Operandi has no seam maps), Pack Regions Nearest, Polygon Tag
   and By Item, Background Constraint, Pack UVs to New Map, Unwrap & Relax,
@@ -11152,8 +11166,10 @@ Emboss press (SF-25). 75 of the 146 reference cases match
 - **PHYS-Q10** The Dynamics Solver gets a **Method** row (Rapier, AVBD; command argument `method`, words `rapier` / `avbd`), Rapier by default; left out of the file and the setup hash when it is Rapier. AVBD has no joints yet; its bounce is a velocity pass after each substep (average of both colliders' Bounce, none below the speed gravity adds in two substeps). Names and bounce rule *provisional*.
 - **PHYS-Q11** Stage 2 constraints: a Dynamics Constraint locator item (native version 97) whose place and turn are the joint frame; hinge and slider use its X axis; angles, limits and motors measure Body A against Body B (first pick A, second B; one pick holds A to the world). Types Fixed (Glue), Ball, Hinge, Slider, Spring; Glue joins selected bodies whose boxes are 1 mm apart or closer. New constraints sit between the bodies' box centres with world axes; Collide Connected off; break force/torque off; spring 1000 N/m, 10 N·s/m, rest at the start distance; motor 1 rad/s, 1000 N·m. Commands `operandi.physics.constraint.add/set`, `operandi.physics.glue`. Rapier reads a joint's force from its last solver pass, so a short knock may not break it where AVBD would. All names and defaults *provisional*.
 - **PHYS-Q12** Stage 3 forces, goals and events: a Dynamics Force locator item (native version 98); its Y axis is the direction (vortex axis), its place the centre, its scale stretches the falloff. Types Directional, Wind, Radial, Newton, Drag, Vortex, Turbulence; strength in m/s² with Ignore Mass on (default), N off; wind and drag in 1/s. Falloff None, Sphere, Box, Cylinder, Linear with Linear, Ease In, Ease Out, Smooth curves and Invert. A force is applied as a velocity change before each substep at the body's centre of mass (no torque except drag's spin). Goals are implicit damped springs on the body's origin (100 1/s², 20 1/s), position only unless Goal Turns. Events are impacts of at least 1 N·s (summed per body pair and frame) and broken constraints, read from the cache. A step hook API exists in the physics crate; the Python bridge for it is not built. All names and defaults *provisional*.
+- **PHYS-Q23** Liquid quality (FLIP, Material Body tab, Liquid only; native version 117 when changed from defaults): **Keep Swirls** (APIC transfer; on by default, also for liquids in older scenes; Splashiness greyed while it is on), **Even Particles** (reseeding to a quarter share inside, thinning above twice the share, and bridging holes in thin stretching sheets; on by default), **Surface Tension** (N/m, 0 by default, at most 10), **Narrow Band** (0 off, else 2 to 16 voxels of particles under the surface; deeper liquid kept on the grid and shown as eight stand-in points per voxel with ids from 2^63). The free surface is a ghost-fluid level set, bodies cut voxel faces by how open they are, and over-packed liquid gets a divergence target. Commands `operandi.physics.continuum.set attr:apic/reseed/surfaceTension/narrowBand`; the liquid cache chunk is format 4 (the narrow band's deep cells; format 1 to 3 files still read). APIC itself comes from #1006. Names, defaults and thresholds are our own, *provisional*.
+- **PHYS-Q22** Stage 11 Particle Surface: a mesh item with `PhysicsData::ParticleSurface` (native version 115) names a source (Particles item, material body, or any mesh's points). The shown scene replaces its own (empty) mesh with a closed quad surface around the source's particles at the shown frame: a sparse grid (8³ blocks near particles, lattice anchored at the world origin), the averaged-position field |x − x̄| − r̄ with weights (1 − d²/R²)³, R = Reach × radius, then tangled cells untangled by moving the nearest outside corner just inside, surface nets, and Taubin smoothing (λ 0.5, μ −0.53). A simulated source away from its simulated frames gives an empty surface. Defaults: radius = the Particles item's radius, or 0.6 × a material body's Resolution; Voxel Size = radius / 2; Reach 2; Smoothing 4; Use Particle Size on; material = the source's most used material. Freeze Particle Surface writes the surface at the current frame (simulating to it when uncached) into the mesh and ends the block. Commands `operandi.physics.surface.add/set/freeze`, tab Particle Surface. No velocity or other maps on the surface, no UVs, no motion blur vectors, no adaptive grid, no thin-sheet preservation. Built surfaces are kept per frame in memory (keyed by a hash of particles, settings, world matrix and material; 1 GiB, least recently used goes first), a worker builds frames after the current one while idle (up to 3/4 of the budget), and a surface hidden in the views isn't built for the viewport. Our own method, names and values, *provisional*.
 - **PHYS-Q21** Stage 9 in the scene: a Smoke Domain is a VDB Volume item with `PhysicsData::SmokeDomain` (box Size X×Z around the item, Y up from it; Size times the item's scale, rotation ignored, smoke shown unscaled (#860); voxel 0.05 m, 2×3×2 m; closed floor, other walls open). Smoke and fire sources (`PhysicsData::SmokeSource`) are meshes (a shell of Thickness around the surface) or plain Locators (a ball of Radius); fire = fuel, and a domain burns when any of its sources has fuel. Each shown frame is written as a .vdb (density, temperature, flame, fuel) into a temporary folder per setup and the evaluated volume reads it; Export VDB Sequence writes all frames. Commands `operandi.physics.smoke.*`, tabs Smoke Domain and Smoke Source, native version 104. Not in Cycles yet. Our own model, names and values, *provisional*.
-- **PHYS-Q20** Stages 8 and 10 in the scene: a closed mesh item gets `PhysicsData::Continuum` (sand, snow, soil, slurry on MLS-MPM; liquid on FLIP). Its inside fills at the solver's start frame; from the first stepped frame the shown scene replaces the mesh with one point per grain (particle maps, so a Replicator instances them). Domain: mesh bounds + 1 m margin, reaching down to the highest Collider/Kinematic body below the material (#859), or explicit corners; walls on every side, Liquid can open its top. Defaults: resolution 0.05 m, friction angle 30° (soil 35°), cohesion 2 kPa, slurry viscosity 1 Pa·s, splashiness 0.95. Commands `operandi.physics.continuum.*`, tab Material Body, native version 103. One-way coupling, no surfacing. Our own model, names and values, *provisional*.
+- **PHYS-Q20** Stages 8 and 10 in the scene: a closed mesh item gets `PhysicsData::Continuum` (sand, snow, soil, slurry on MLS-MPM; liquid on FLIP). Its inside fills at the solver's start frame; from the first stepped frame the shown scene replaces the mesh with one point per grain (particle maps, so a Replicator instances them). Domain: mesh bounds + 1 m margin, reaching down to the highest Collider/Kinematic body below the material (#859), or explicit corners; walls on every side, Liquid can open its top. Defaults: resolution 0.05 m, friction angle 30° (soil 35°), cohesion 2 kPa, slurry viscosity 1 Pa·s, splashiness 0.95. Commands `operandi.physics.continuum.*`, tab Material Body, native version 103. One-way coupling. A separate Particle Surface item meshes the points (PHYS-Q22). Material values (native version 116): Poisson's ratio, snow's critical compression/stretch/hardening and slurry's bulk modulus are optional settings (absent = the type's own, so older scenes simulate unchanged); the tab's Material Values section shows every law number with the type's own filled in, and Material Preset (`attr:preset`, `physics_continua_presets.rs`: 14 presets, the first of each type its own values; snow variations after Stomakhin et al. 2013) writes the type and all values, which stay editable. Beyond Modo (Modo has no MPM). Our own model, names and values, *provisional*.
 - **PHYS-Q19** Stage 8b bonds (`ConstraintKind::Bond`, constraint type Bond, made by Shatter): on Rapier, dynamic bodies joined by bonds are one compound body until bonds break. After every substep each piece's contact force (contact impulse / substep) is scaled by the share of its body's total contact force past the body's weight (mass × |g|), so resting never breaks; a piece shares its force evenly over its living bonds, and the load reaches 3 pieces further, halving per piece. A bond breaks for good past its Break Force (Break Torque ignored). An island that falls away keeps the velocity its points had. Bonds to a non-dynamic body or the world, and every bond on AVBD, are fixed joints with joint-force breaking. Other constraints on a piece stay on the compound's original body after a split. Shatter presets (`physics_shatter_presets.rs`): glass, ceramic, ice, concrete, stone (pieces, pattern, break force, density). Our own model and values, *provisional*.
 - **PHYS-Q18** Stage 8 fracture, Shatter (`operandi.physics.shatter`, Animate > Dynamics > Shatter and Shatter (Impact)): Voronoi pieces of a closed mesh, seeds from a fixed SplitMix64 sequence placed inside it (uniform, or impact: random directions at reach × u³ from the impact point), each cell the mesh trimmed by every seed's half-way plane that still crosses it (Manifold), islands split into pieces, pieces under minVolume × volume dropped. Pieces are triangle mesh items centred on their middle under "<name> Pieces", Dynamic with the automatic (convex) shape; pieces of neighbouring cells with overlapping faces on their plane get a Fixed constraint (collide off) under "Bonds" with Break Force 500 N; cut faces get material "Shatter Inside"; the source is hidden and loses its body. Defaults pieces 20, seed 1. Not yet: breaking on impact (procedural mode), compound bodies with a bond graph, pieces breaking again, UVs on pieces, merged polygons, Replicator shatter, presets. Names and defaults *provisional*.
 - **PHYS-Q18c** Secondary Shatter (`levels` 1-3, `subPieces` 2-50, default 1/6; Animate > Dynamics > Shatter (Secondary) = levels:2): each piece re-shattered uniform with a seed from seed/level/piece index; inner bonds Break Force × 2 per level; parent bonds handed down to child pairs whose faces overlap on the parent cut (else the two children nearest the old bond); a piece that can't break stays whole; about pieces × subPieces^(levels-1) capped at 2000. Operandi's own; strength factor and limits *provisional*. `impact:hit` (Shatter (Impact) menu): a scratch copy of the scene, the mesh made one Dynamic body, is simulated over the frame range; the earliest new contact on it at least half as hard as the hardest gives the impact point, carried back to the current pose. Not yet: fracture while simulating (bodies added mid-run). `crumbs` (0-1000, default 0): a "<name> Crumbs" Particles item (radius 0.12 × cube root of the mean piece volume, clamped 2-50 mm; mass from the pieces' density, default 1000 kg/m³; bounce 0.1, friction 0.8) and a Bond Breaks emitter (new emitter type, native version 105; rate = crumbs per broken constraint at its joint point carried by body A, velocity of A at that point × Inherit 1, spread 180°, speed 0.5 m/s, lifetime until the end). Beyond Modo (fracture to grains): Jason to confirm. Not yet: pieces turning wholly into grains. Start Asleep (`asleep`, native version 106): a dynamic body starts asleep on both solvers and wakes on contact (Rapier's own wake; AVBD wakes on a fast contact); Leo counts it as an improvement of Modo's activation. Bond strength (`operandi.physics.constraint.strength factor:`, 0.001-1000; Animate > Dynamics > Weaken/Strengthen Bonds (Falloff) = 0.5/2): break force and torque × lerp(1, factor, w), w the active falloff at the bond (position-only layers: Linear, Radial, Cylinder, Noise, Invert; no falloff w = 1); targets bonds among, under or joined to the selection. Bond view: bonds coloured red (weakest of their group) to blue (strongest), log scale, only when strengths differ; broken bonds hidden unless selected. Operandi's own; *provisional*. Not yet: weight maps on the source mesh.
@@ -11228,6 +11244,19 @@ The menu provisionally runs Flip U, Rotate Polygons and Mirror about U = 0.5.
 - **CP-51 (provisional).** Operandi round-trips edited pivots through LXO via
   optional metadata. The reference file representation still needs confirmation.
 
+## Cycles viewport quality
+
+- **CVP-D01 (maintainer approved, 2026-12-09).** Display > Cycles Viewport
+  Settings… opens a live floating palette with Fast, Full and editable
+  quality fields (UIC-180/183/189, UIC-110/113/115/119). This is an Operandi
+  design. The UI bible has no rule for the preset names, values or Custom
+  state. Full uses the previous factory Preview quality and the scene's
+  ray depths, with caustics off by default. Fast's tuning is a starting
+  point. The viewport keeps its own versioned preferences and the scene's
+  preview convergence and time limit. The texture cap uses Cycles' image
+  limit (bridge ABI 33). The existing bindings expose no light-tree or
+  ambient-occlusion bounce speed controls.
+
 ## Loop band growth and Symmetry in command history (#891, 2026-12-08, provisional)
 
 - **SEL-LOOP-SYM** Add Next / Add Previous Loop (`select.loop next|prev additive:true`) follow the session's Symmetry, like the other loop and grow selections. Command history records no Symmetry argument for selection commands, so replaying one after Symmetry changed can select differently. Shared by every symmetry-aware selection command; to be settled for all of them at once (record Symmetry as an argument, or record the resulting selection).
@@ -11275,6 +11304,28 @@ The menu provisionally runs Flip U, Rotate Polygons and Mirror about U = 0.5.
   flattening, shadow cascades, configurable AA, transparency depth, SSR,
   OCIO, curvature and SSAO are outside this batch.
 
+### Progressive AA and presets (spec §§7, 11)
+
+- **§7.** In an Advanced view, set Progressive AA Frames to 16, orbit, and
+  stop. The view shows the standard raster picture during movement and
+  refines the mesh rasterization after a stable frame. One frame is off.
+  The saved count allows 1–255. What range does the reference
+  accept?
+- **§7.** Operandi chooses 4× MSAA for the shared viewport pipelines when
+  both color and depth support it, otherwise 1×. This includes movement.
+  Mesh wire strokes are shader-expanded triangles with constant fragment
+  color and coverage from rasterization. There is no independent Off,
+  System, or Full line AA switch or per-view FSAA setting. Quality keeps
+  that existing raster behavior.
+- **§11.** Apply each topology preset to an Advanced view with both mesh
+  groups visible. The verified Ghost, Overlay, and lit settings apply to
+  the active group. Which other values differ between the two presets, and
+  what does each set on inactive meshes?
+- **§11.** Simplified Modelling sets 16 progressive frames. The viewport-wide
+  curvature and Correct transparency depth 1 settings belong to their
+  respective stages. Group flattening, shadow cascades and a viewport
+  color-space selector have no matching Advanced controls here.
+
 ## Inactive Meshes pie (Ctrl+6, 2026-12-09, provisional)
 
 - **PIE-INACTIVE-Q1** Ctrl+6 opens a pie for the view's inactive meshes: Invisible (N), Wireframe (E), Flat Shaded (SE), Show Weightmaps (S), Same as Active (W). Provisional: Flat Shaded draws with the Solid style (flat, unlit); Wireframe and Flat Shaded turn Make Inactive Invisible and Inactive Same As Active off so the pick shows; Invisible and Same as Active are independent toggles. Open: should the style slots restore the previous state when picked again, and does Flat Shaded mean Solid or lit Shaded?
@@ -11296,3 +11347,27 @@ The menu provisionally runs Flip U, Rotate Polygons and Mirror about U = 0.5.
 - **FLS-Q-PLACE** A falloff item's placement is its own Position / Rotation / Scale (about its rig pivot), read in the mesh item's space; its parents are ignored. New falloff items now start with no transform (they used to copy the mesh's), so their values read as typed. Open: should a falloff parented to a locator follow that locator (in the mesh's space)?
 - **FLS-Q-OLD** Answered (Jason 2026-12-09: fix old scenes on open). Native version 110: a scene that the old world-space reading would shape differently saves as 110 (one where both agree keeps its older number); opening an older one gives each linked falloff the transform `mesh_world⁻¹ · falloff_world` (its old world-space meaning for its mesh), so it looks as before; a falloff that copied its mesh's transform ends up untransformed. Provisional: a falloff shared by meshes with different transforms matches the first user in the item order (not the selection); keyed falloff channels keep their keys; a falloff whose result is squashed flat is left as it was. Falloffs no op links are untouched.
 - **FLS-Q-ITEM** Selecting the falloff item itself and moving it in Item mode still shows the item gizmo at its own transform as a world placement, not carried by its mesh. Only the Mesh Stack step's falloff handles follow the mesh (FLS-06/07).
+
+## Advanced viewport curvature (§9 and §11, provisional)
+
+- AVP-CURVATURE-01. On a fresh view, select a curvature display and apply the
+  Simplified Modelling preset. The spec leaves the slider range, starting value,
+  and screen-space mode of the preset open. Use 0–100%, start at 50%, and use
+  Screen-Space Normals for Simplified Modelling.
+- AVP-CURVATURE-02. In Material mode, place a Curvature occlusion layer inside
+  a masked material group. Use the enabled layer and matching polygon context
+  to opt in. Should painted masks, layer opacity above zero, or the layer's
+  distance alter the viewport effect?
+- AVP-CURVATURE-03. Orbit a smooth rounded mesh with a small normal-map
+  pattern. Screen-Space Normals currently uses a wide fit to visible depth to
+  estimate the mesh's surface normals. Should its input include authored
+  normals, normal maps or bump maps? Fast uses interpolated mesh normals.
+
+## Kit API 4 initial live callbacks
+
+- **Kit API phase 2, sections 1, 4 and 6.** The first installed Python
+  workflow declares one tool and one widget in `[interaction]`. It
+  previews with guides and commits channel edits on release. Tool kinds,
+  typed package grants, explicit Apply, and native interactive callbacks
+  still need their public declarations and acceptance checks. Which
+  manifest shapes should replace this provisional single-tool profile?
