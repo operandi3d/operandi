@@ -307,13 +307,13 @@ impl Operandi {
                 ui.close();
             }
         }
-        // UIC-04/06: use the existing Advanced settings guide for context help.
+        // UIC-03/04/06: match the Cycles settings entry and link the guide.
         let response = ui
-            .add(Button::new("Advanced Viewport Settings").frame(false))
+            .add(Button::new("Advanced Viewport Settings…").frame(false))
             .on_hover_text("Adjust materials, lighting and effects for this view");
         self.help_region(response.rect, "operandi.view3d.advancedDetail");
         if response.clicked() {
-            self.open_advanced_view_settings(self.drawing_view);
+            self.open_advanced_view_settings(self.drawing_view, ui.ctx().cumulative_frame_nr());
             ui.close();
         }
     }

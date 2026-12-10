@@ -356,10 +356,20 @@ fn dragging_the_title_bar_pins_and_moves_it() {
 
 #[test]
 fn advanced_viewport_settings_menu_opens_the_clicked_views_advanced_controls() {
-    let (mut a, ctx) = two_views();
+    let mut a = box_app();
+    let ctx = Context::default();
+    settle(&mut a, &ctx);
+    let active = a.active_view;
+    check_advanced_viewport_settings_menu(&mut a, &ctx, active);
+
+    let (mut split, ctx) = two_views();
+    check_advanced_viewport_settings_menu(&mut split, &ctx, 1);
+}
+
+fn check_advanced_viewport_settings_menu(a: &mut Operandi, ctx: &Context, view: u32) {
     ctx.enable_accesskit();
     let find_button = |a: &mut Operandi, label: &str| {
-        let platform = draw(a, &ctx, SIZE, vec![]).platform_output;
+        let platform = draw(a, ctx, SIZE, vec![]).platform_output;
         platform
             .accesskit_update
             .unwrap()
@@ -377,16 +387,16 @@ fn advanced_viewport_settings_menu_opens_the_clicked_views_advanced_controls() {
             })
             .unwrap_or_else(|| panic!("Missing button {label}"))
     };
-    let right_display = a.displays[&1].clone();
-    let display_button = find_button(&mut a, right_display.menu_label());
-    click(&mut a, &ctx, display_button);
-    let settings_button = find_button(&mut a, "Advanced Viewport Settings");
-    click(&mut a, &ctx, settings_button);
+    let display = a.displays[&view].clone();
+    let display_button = find_button(a, display.menu_label());
+    click(a, ctx, display_button);
+    let settings_button = find_button(a, "Advanced Viewport Settings…");
+    click(a, ctx, settings_button);
 
-    assert_eq!(a.corner.properties.view, Some(1));
+    assert_eq!(a.corner.properties.view, Some(view));
     assert_eq!(a.corner.properties.tab, Tab::Advanced);
     assert!(a.corner.properties.rows.contains_key("advanced_detail"));
-    assert_eq!(a.displays[&1].settings, right_display.settings);
+    assert_eq!(a.displays[&view].settings, display.settings);
 }
 
 #[test]

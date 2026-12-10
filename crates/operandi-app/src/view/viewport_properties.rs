@@ -69,6 +69,8 @@ pub struct Popover {
     pub tab: Tab,
     /// The Display menu can open Advanced settings while any style is active.
     show_advanced: bool,
+    /// The click opening the panel from Display belongs to the menu.
+    opened_from_menu: Option<u64>,
     /// Pinned: a floating panel that stays until its circle is clicked
     /// (VP-10..19).
     pub pinned: bool,
@@ -231,11 +233,12 @@ impl Operandi {
     }
 
     /// UIC-181/182: the Display menu opens the same live settings for its own view.
-    pub(crate) fn open_advanced_view_settings(&mut self, view: u32) {
+    pub(crate) fn open_advanced_view_settings(&mut self, view: u32, frame: u64) {
         self.open_view_properties(view, None);
         let p = &mut self.corner.properties;
         p.tab = Tab::Advanced;
         p.show_advanced = true;
+        p.opened_from_menu = Some(frame);
         p.collapsed.remove(&format!(
             "{}/{}",
             Tab::Advanced.label(),
@@ -284,6 +287,7 @@ impl Operandi {
         let p = &mut self.corner.properties;
         p.view = None;
         p.show_advanced = false;
+        p.opened_from_menu = None;
         p.pinned = false;
         p.at = None;
         p.centred = false;
@@ -452,7 +456,7 @@ impl Operandi {
         if p.hovered {
             p.entered = true;
         }
-        if pinned {
+        if pinned || p.opened_from_menu == Some(ctx.cumulative_frame_nr()) {
             return;
         }
         // A pop-up opened from one of its fields (a dropdown, the colour
