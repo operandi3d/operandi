@@ -169,7 +169,11 @@ pub static REGISTRY: &[PanelType] = &[
         kind: PanelKind::Channels,
         name: "Channels",
         category: Category::DataLists,
-        draw: |a, ui, rect| a.channels_list_panel(ui, rect),
+        draw: |a, ui, rect| {
+            // Where its S, I and O keys apply (CHL-62, 65).
+            crate::input_devices::key_dispatch::note_channels_list_rect(ui.ctx(), ui.clip_rect());
+            a.channels_list_panel(ui, rect)
+        },
     },
     PanelType {
         kind: PanelKind::PresetBrowser,
