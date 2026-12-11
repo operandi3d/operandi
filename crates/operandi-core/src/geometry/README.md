@@ -24,6 +24,11 @@ possible.
 - `packed_mesh.rs`, `mesh_pack.rs`, `mesh_slot.rs`: compact storage of big
   meshes, in memory and in scene files. `packed_mesh/builder.rs`
   (`PackedBuilder`) builds a packed mesh directly, for importers.
+- `mesh_carry.rs`: `MeshCarry`, the one place that carries a mesh's extra
+  data (UV maps, weights, normals, sets, labels) through polygon changes.
+  Every field of `Mesh` and `MeshAttributes` is named there with no `..`,
+  so a new field needs a rule before it builds. Step 1: whole polygons
+  moved or removed (`FaceMap`, `carry_faces`).
 - `slice_cut.rs`: the shared cutting engine of the Slice tools.
 - `polygon_maths.rs`: polygon normal sums (Newell and cross sum), signed
   area and the ray-triangle test. Use these instead of a local copy.

@@ -11568,3 +11568,21 @@ The menu provisionally runs Flip U, Rotate Polygons and Mirror about U = 0.5.
 - CHL-55, CHL-99: String and Divider user channels are now listed (they
   hold no number, so they were never keyable); String sets through
   `operandi.rig.userChannelSet text:`.
+
+## Mesh data carry: are these differences between tools intended? (MC-Q, 2026-12-11)
+
+Found while designing the shared `MeshCarry` helper (geometry/mesh_carry.rs).
+The helper keeps each tool's current result bit for bit; nothing is unified
+until Research answers.
+
+- MC-Q1: a new point between points where only some have a weight (or
+  morph delta). Polygon Subdivide gives the new point a value only when
+  every source point has one; CDT Triangulate gives it one when any source
+  has one, counting the missing ones as 0. Which is right, or do the two
+  tools really differ?
+- MC-Q2: an edge recorded as exceptional (more than two polygons, or two
+  with the same direction) after some of its polygons are deleted. Polygon
+  Remove forgets the record once the remaining uses are ordinary;
+  `Mesh::remove_faces` (used by other tools) keeps it while any use is
+  left. Internal bookkeeping, not visible behaviour: listed so the port of
+  those tools picks one rule on purpose.
