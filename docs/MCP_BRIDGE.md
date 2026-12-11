@@ -988,9 +988,18 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.rig.userChannelSet`** — Set a user channel's value (name.X for one component of a vector channel), one undo step; Auto Key keys it like any channel edit.
   - `item` (integer): Item id (default the active item).
   - `name` (string, required): Channel name.
-  - `value` (number, required): The value: percents 0–1, angles radians, true/false for a boolean.
+  - `value` (number): The value: percents 0–1, angles radians, true/false for a boolean.
+  - `text` (string): A String channel's text (instead of value).
 - **`operandi.channelSet.create`** — Create a channel set from the named or selected channels, one undo step; it becomes the current set and its panel shows over the 3D view.
   - `name` (string): Its name (default Channel Set).
+  - `channels` (string): item:name,... (default the channel selection, UIC-119).
+- **`operandi.channel.lock`** — Lock or unlock channels, one undo step. A locked channel refuses value edits (item.channel, transform.channel, userChannelSet); reading and keying stay allowed.
+  - `channels` (string): item:name,... (default the channel selection, UIC-119).
+  - `lock` (boolean): true locks, false unlocks; left out it toggles (locks unless every channel is locked).
+- **`operandi.channel.selectItems`** — Select the items that drive (direction:input) or are driven by (direction:output) the channels, from the rig's pieces and channel links.
+  - `direction` (string, required): input or output.
+  - `channels` (string): item:name,... (default the channel selection, UIC-119).
+- **`operandi.key.removeValue`** — Delete every key of the channels and leave each static at its first key's value, one undo step.
   - `channels` (string): item:name,... (default the channel selection, UIC-119).
 - **`operandi.channelSet.add`** — Add channels to a channel set, one undo step; ones already in it stay where they are.
   - `set` (integer): Channel set id (default the current set).
@@ -1779,12 +1788,6 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `channels` (string): item:name,... (default the selected channels).
 - **`operandi.channel.paste`** — Pastes copied channel values: by name, else in order; one undo step.
   - `channels` (string): item:name,... (default the selected channels, else the selected items).
-- **`operandi.channel.lock`** — Lock or unlock channels, one undo step. A locked channel refuses value edits (item.channel, transform.channel, userChannelSet, Paste, Remove Value, Reset); reading and keying stay allowed.
-  - `channels` (string): item:name,... (default the channel selection, UIC-119).
-  - `lock` (boolean): true locks, false unlocks; left out it toggles (locks unless every channel is locked).
-- **`operandi.channel.selectItems`** — Select the items that drive (direction:input) or are driven by (direction:output) the channels, from the rig's pieces and channel links.
-  - `direction` (string, required): input or output.
-  - `channels` (string): item:name,... (default the channel selection, UIC-119).
 - **`operandi.channel.select`** — Selects a channel for keying (UIC-119), or clears the channel selection.
   - `channel` (string): item:name, or none.
   - `channels` (string): item:name,... all selected, none toggled (a Shift-click range or label sweep, #133).
@@ -1811,8 +1814,6 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `channels` (string): Channels as item:name,... (pos.X, rot.Y, scl.Z or an item.channel name); default the selected channels.
 - **`operandi.key.reset`** — Removes every key of the channels and puts back their default values (TK-24).
   - `channels` (string): Channels as item:name,... (pos.X, rot.Y, scl.Z or an item.channel name); default the selected channels.
-- **`operandi.key.removeValue`** — Delete every key of the channels and leave each static at its first key's value, one undo step.
-  - `channels` (string): item:name,... (default the channel selection, UIC-119).
 - **`operandi.key.bake`** — Keys the channels on every frame of the current range (TK-24).
   - `channels` (string): Channels as item:name,... (pos.X, rot.Y, scl.Z or an item.channel name); default the selected channels.
 - **`operandi.key.apply`** — Keys every edited-but-not-keyed channel at the key time (TK-41 Apply). No arguments.
