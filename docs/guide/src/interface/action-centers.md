@@ -228,6 +228,15 @@ Under **Automatic** in a **Perspective** view, the press also sets the handle's 
 
 Under **Automatic** a drag beside the handle moves only the handle: it follows the pointer in 5 mm steps and, with **Snapping** on, jumps onto the points, edges and polygons it passes over, so you can push it onto a corner and let go there. Your model stays where it is. Then drag the handle itself to move, turn or scale about that spot. Under **(none)** the same drag works the tool from the new center straight away.
 
+### Turn the axes with the axis handle
+
+Set **Handle** in the **Action Axis Auto** section to show it. It sits on the tool's handle, a thin light-blue line with a small cyan square at the end; the square lights up when the pointer is over it.
+
+- **Single Handle:** one line, pointing the opposite way to the main axis. Drag its square anywhere: the axes turn freely so the main axis points from the square through the center, and the other two follow.
+- **Two Handles:** two lines, along the two axes square to the main axis. Drag either square to spin the axes around the main axis only.
+
+Turning never snaps to steps. **Move**, **Rotate**, **Scale** and **Transform** then work along the turned axes: the arrows, rings and the values you type all use them. Click an **Axis** button to square them up again.
+
 ### Type the center
 
 Under **Automatic**, **Tool Properties** for **Move**, **Rotate**, **Scale** and **Transform** has an **Auto Action Center** section with **Center X**, **Y** and **Z**: where the handle sits, in scene units. Type a value and the handle jumps there; your model stays where it is, and the tool then works about the new spot. A press in the view updates the three numbers too. These are the center's own position, not the tool's offset rows. **(none)** and the other Action Centers have no such rows.

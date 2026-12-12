@@ -34,6 +34,17 @@ impl Operandi {
         {
             // The selected primitive MeshOp's handles.
             input::GestureKind::MeshOpHandle(Box::new(grab))
+        } else if modifiers.is_none()
+            && let Some(square) = self.axis_handle_hit(pos, r)
+            && let Some(frame) = self
+                .editor
+                .session
+                .live
+                .as_ref()
+                .and_then(|l| l.action_frame)
+        {
+            // AAX-10/11: Automatic's axis handle turns the frame.
+            input::GestureKind::AxisHandle(square, frame.basis)
         } else if let (Some(handle), Some(field)) =
             (self.falloff_hit(pos, r), self.editor.spatial_falloff)
         {

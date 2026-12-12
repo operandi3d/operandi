@@ -11645,3 +11645,7 @@ Spec ac-axis-fields-2026-12-12 (AAX-01..18).
   Selection Center Auto Axis (both A-AUTO) and reset by any other axis
   rule; a placement press's main axis (RBQ-2, ACR-Q46 reading (a)) now
   sets the X / Y / Z choice.
+- AAX-Q5 Axis handle sizes: 60 px line, 8 px square (research's
+  suggestion, not measured); the square follows the pointer across the
+  plane through it square to the view. Provisional.
+- AAX-Q2 No modifier keys on the axis handle drag. Provisional.

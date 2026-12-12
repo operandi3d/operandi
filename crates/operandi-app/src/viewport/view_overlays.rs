@@ -566,6 +566,12 @@ impl Operandi {
         // TP-19: the falloff's Size boxes sit on top of the tool's
         // handles, as they win the press where both are (FO-41).
         self.draw_falloff_size_boxes(painter, r);
+        // AAX-08: Automatic's axis handle, over the tool's handles.
+        self.draw_axis_handle(
+            painter,
+            r,
+            response.hover_pos().filter(|_| self.navigation.is_none()),
+        );
         if let Some(tip) = self.draw_precision_handles(
             painter,
             r,
