@@ -406,3 +406,28 @@ fn shader_layers_hold_tags() {
         .is_err()
     );
 }
+
+/// RS-T10: the Render item holds user channels under its own key
+/// (`layer_channels::RENDER_ITEM_KEY`, layer 0): keyable and saved.
+#[test]
+fn the_render_item_holds_user_channels() {
+    let mut e = Editor::default();
+    let key = layer_channels::RENDER_ITEM_KEY;
+    ok(
+        &mut e,
+        &format!("operandi.rig.userChannelAdd item:{key} name:look type:float"),
+    );
+    assert!(animation::keyable_channels(&e.scene, key).contains(&"look".to_string()));
+    ok(
+        &mut e,
+        "operandi.key.add channel:layer:0:look frame:0 value:0",
+    );
+    ok(
+        &mut e,
+        "operandi.key.add channel:layer:0:look frame:10 value:2",
+    );
+    ok(&mut e, "operandi.time.set frame:10");
+    assert!((shown(&e, key, "look") - 2.).abs() < 1e-9);
+    let back = persistence::decode(&persistence::encode(&e.scene).unwrap()).unwrap();
+    assert_eq!(back.animation.rig, e.scene.animation.rig);
+}

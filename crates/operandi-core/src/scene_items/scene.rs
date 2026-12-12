@@ -1326,6 +1326,8 @@ impl Scene {
     pub fn owns_channels(&self, id: u64) -> bool {
         self.item(id).is_some()
             || self.animation.rig.piece(id).is_some()
+            // The Render item (RS-T10): its user channels.
+            || id == crate::layer_channels::RENDER_ITEM_KEY
             || crate::layer_channels::layer_of(id)
                 .is_some_and(|l| crate::layer_channels::exists(self, l))
     }
