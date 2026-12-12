@@ -8,9 +8,10 @@ pub use transforms::workplane_frame;
 pub(crate) use transforms::{absolute_scaling, set_position};
 #[allow(unused_imports)]
 pub use transforms::{
-    action_center, align_tools, angle_snap, element_center, freeze, item_pivots, multi_tools,
-    multi_transform, part_action_center, pivot_service, selection_axes, symmetrize_tool, symmetry,
-    symmetry_fix, symmetry_sides, symmetry_support, transform_repeat, units,
+    action_center, align_tools, angle_snap, auto_axis, element_center, freeze, item_pivots,
+    multi_tools, multi_transform, part_action_center, pivot_service, selection_axes,
+    symmetrize_tool, symmetry, symmetry_fix, symmetry_sides, symmetry_support, transform_repeat,
+    units,
 };
 pub mod bake;
 mod sculpting;

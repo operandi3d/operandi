@@ -186,6 +186,9 @@ pub struct Editor {
     #[doc(hidden)]
     pub kit_observers: Option<Box<kit_events::Observers>>,
     pub action_context: crate::ActionContext,
+    /// Automatic's Action Axis: main axis, handle setting, turned frame
+    /// (auto_axis.rs, AAX). Tool context; never an undo step.
+    pub auto_axis: crate::auto_axis::AutoAxis,
     /// Shared Symmetry setting (SYM-ST-01); tool context, not scene data.
     pub symmetry: crate::Symmetry,
     /// The document's key time, channel/key selections and playback

@@ -234,6 +234,15 @@ Under **Automatic**, **Tool Properties** for **Move**, **Rotate**, **Scale** and
 
 Moving the center this way is not a step on its own: **Undo** takes back your last edit to the model, not where you put the center.
 
+### Choose and turn Automatic's axes
+
+Under **Automatic** (and **Selection Center Auto Axis**) **Tool Properties** also has an **Action Axis Auto** section:
+
+- **Axis X / Y / Z** chooses the main axis, X to start with. Clicking one also puts the axes back square to the world (or to an upright work plane).
+- **Handle** shows a handle in the view that turns the axes: **None** (no handle, the default), **Single Handle** or **Two Handles**. See "Turn the axes with the axis handle" below.
+
+Once you turn the axes with the handle, none of the X / Y / Z buttons stays lit. The turned axes, and the Handle setting, stay while you drop the tool and pick it again, and when you switch between **Automatic** and **Selection Center Auto Axis**; choosing any other Action Center puts them back to the world axes with no handle. Like moving the center, turning the axes is not an undo step.
+
 ### Screen
 
 **Screen** is in force as soon as you choose it: the center starts in the middle of the box around what the tool moves, and the axes face the view as it is at that moment (X to the right, Y up, Z toward you). Each press places the center the same way **(none)** does, with the same rule for depth, but it never snaps and is not moved onto the 5 mm step: it stays exactly where you pressed. The press takes the view's axes again. Turning the view afterward does not turn the axes.

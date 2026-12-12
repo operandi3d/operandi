@@ -2,9 +2,23 @@
 //! AAX-01/02/14, issue #1166).
 use crate::live_fields::LiveFields;
 use crate::tool_form::{Item, ToolFields};
-use crate::tools::auto_action_center_ui::{CENTER_KEY, SECTION};
+use crate::tools::auto_action_center_ui::{
+    AXIS_KEY, AXIS_SECTION, CENTER_KEY, HANDLE_KEY, SECTION,
+};
 use crate::*;
-use operandi_core::{ActionContext, AxisOrientation, CenterMode};
+use glam::DMat3;
+use operandi_core::auto_axis::AxisHandle;
+use operandi_core::{ActionContext, AxisOrientation, CenterMode, PickedFrame};
+
+/// The named mode with centre `center`: its own axes (Selection's are the
+/// selection's), World otherwise.
+fn named(center: CenterMode) -> ActionContext {
+    let axis = match center {
+        CenterMode::Selection => AxisOrientation::Selection,
+        _ => AxisOrientation::World,
+    };
+    ActionContext { center, axis }
+}
 
 fn live(tool: Tool, center: CenterMode) -> Operandi {
     let mut a = Operandi::empty();
@@ -13,10 +27,7 @@ fn live(tool: Tool, center: CenterMode) -> Operandi {
         operandi_core::CubeShape::default().mesh().unwrap().into();
     a.run(Command::Mode(Mode::Polygon));
     a.editor.scene.selection.faces = vec![0].into();
-    a.run(Command::ActionContext(ActionContext {
-        center,
-        axis: AxisOrientation::World,
-    }));
+    a.run(Command::ActionContext(named(center)));
     a.activate(tool);
     assert!(a.editor.session.live.is_some(), "{tool:?}: {}", a.status);
     a
@@ -24,12 +35,16 @@ fn live(tool: Tool, center: CenterMode) -> Operandi {
 
 /// The keys of the rows in the "Auto Action Center" section, if shown.
 fn section_keys(a: &Operandi) -> Option<Vec<String>> {
+    keys_in(a, SECTION)
+}
+
+fn keys_in(a: &Operandi, section: &str) -> Option<Vec<String>> {
     let p = LiveFields::params(a).unwrap();
     LiveFields::form(a, &p)
         .items
         .iter()
         .find_map(|item| match item {
-            Item::Section { name, items, .. } if *name == SECTION => Some(
+            Item::Section { name, items, .. } if *name == section => Some(
                 items
                     .iter()
                     .filter_map(|i| match i {
@@ -120,4 +135,123 @@ fn the_tool_works_about_the_typed_centre() {
             "point at x {x} wasn't scaled about the typed centre"
         );
     }
+}
+
+fn context(a: &mut Operandi, center: CenterMode) {
+    a.run(Command::ActionContext(named(center)));
+}
+
+fn handle_basis(a: &Operandi) -> DMat3 {
+    a.editor
+        .session
+        .live
+        .as_ref()
+        .unwrap()
+        .action_frame
+        .unwrap()
+        .basis
+}
+
+/// A frame turned 90° about world Z: X runs along world Y.
+fn quarter_turn() -> PickedFrame {
+    PickedFrame::from_basis(DMat3::from_rotation_z(std::f64::consts::FRAC_PI_2))
+}
+
+/// AAX-01/05/06: the axis section has the X / Y / Z buttons (X lit,
+/// AAX-Q3) and the Handle dropdown (None); Selection Center Auto Axis
+/// shows it too, (none) and Selection don't.
+#[test]
+fn automatic_axes_show_the_action_axis_rows() {
+    let a = live(Tool::Move, CenterMode::Automatic);
+    let keys = vec![AXIS_KEY.to_owned(), HANDLE_KEY.to_owned()];
+    assert_eq!(keys_in(&a, AXIS_SECTION), Some(keys.clone()));
+    assert_eq!(a.editor.auto_axis.lit(), Some(0));
+    assert_eq!(a.editor.auto_axis.handle, AxisHandle::None);
+    let b = live(Tool::Rotate, CenterMode::SelectionAutoAxis);
+    assert_eq!(keys_in(&b, AXIS_SECTION), Some(keys));
+    for center in [CenterMode::None, CenterMode::Selection] {
+        let c = live(Tool::Move, center);
+        assert_eq!(keys_in(&c, AXIS_SECTION), None, "{center:?}");
+    }
+}
+
+/// AAX-06/09: the buttons and the dropdown set the state; a button puts
+/// a turned frame back on the world axes.
+#[test]
+fn buttons_choose_the_main_axis_and_square_the_frame() {
+    let mut a = live(Tool::Move, CenterMode::Automatic);
+    set(&mut a, HANDLE_KEY, "Single Handle");
+    assert_eq!(a.editor.auto_axis.handle, AxisHandle::Single);
+    a.run(Command::TurnActionAxis(quarter_turn()));
+    assert!((handle_basis(&a).x_axis - DVec3::Y).length() < 1e-6);
+    assert_eq!(a.editor.auto_axis.lit(), None, "no button lit after a turn");
+    set(&mut a, AXIS_KEY, "Z");
+    assert_eq!(a.editor.auto_axis.lit(), Some(2));
+    assert!((handle_basis(&a).x_axis - DVec3::X).length() < 1e-9);
+}
+
+/// AAX-10 with section 7: the tool moves along the turned axes.
+#[test]
+fn the_tool_moves_along_the_turned_axes() {
+    let mut a = live(Tool::Move, CenterMode::Automatic);
+    a.run(Command::TurnActionAxis(quarter_turn()));
+    let before = a.editor.scene.active().unwrap().mesh.vertices.clone();
+    let basis = handle_basis(&a);
+    let mut p = a.editor.session.live.as_ref().unwrap().params.clone();
+    p.delta = DVec3::new(1., 0., 0.);
+    a.run(Command::Preview(p));
+    let after = &a.editor.scene.active().unwrap().mesh.vertices;
+    let v = a
+        .editor
+        .scene
+        .selection
+        .faces
+        .first()
+        .map(|f| a.editor.scene.active().unwrap().mesh.faces[*f as usize].vertices[0] as usize);
+    let v = v.unwrap();
+    let moved = after[v] - before[v];
+    // Whatever frame the typed X is read in, it is the handle's X.
+    assert!((moved - basis.x_axis).length() < 1e-6, "moved {moved}");
+    assert!((moved - DVec3::Y).length() < 1e-6, "moved {moved}");
+}
+
+/// AAX-15/16/07/18: not an undo step; kept when the tool is dropped and
+/// picked again and when switching to Selection Center Auto Axis; reset
+/// by another axis rule.
+#[test]
+fn the_turned_axis_lives_until_the_axis_rule_changes() {
+    let mut a = live(Tool::Move, CenterMode::Automatic);
+    let steps = a.editor.history.undo.len();
+    set(&mut a, HANDLE_KEY, "Two Handles");
+    a.run(Command::TurnActionAxis(quarter_turn()));
+    assert_eq!(a.editor.history.undo.len(), steps, "AAX-15: no undo step");
+    a.run(Command::Drop);
+    a.activate(Tool::Move);
+    assert!(
+        (handle_basis(&a).x_axis - DVec3::Y).length() < 1e-6,
+        "AAX-16"
+    );
+    assert_eq!(a.editor.auto_axis.handle, AxisHandle::Two);
+    context(&mut a, CenterMode::SelectionAutoAxis);
+    assert!(
+        (handle_basis(&a).x_axis - DVec3::Y).length() < 1e-6,
+        "AAX-07"
+    );
+    context(&mut a, CenterMode::Selection);
+    context(&mut a, CenterMode::Automatic);
+    assert_eq!(a.editor.auto_axis, Default::default(), "AAX-18");
+    assert!((handle_basis(&a).x_axis - DVec3::X).length() < 1e-9);
+}
+
+/// (none) has no Action Axis (A-NONE): the commands refuse.
+#[test]
+fn none_has_no_action_axis() {
+    let mut a = live(Tool::Move, CenterMode::None);
+    assert!(a.editor.dispatch(Command::SetActionAxis(1)).is_err());
+    assert!(
+        a.editor
+            .dispatch(Command::TurnActionAxis(quarter_turn()))
+            .is_err()
+    );
+    assert_eq!(a.editor.auto_axis, Default::default());
 }

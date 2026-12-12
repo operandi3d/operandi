@@ -132,6 +132,7 @@ fn every_field_is_sorted(e: Editor) {
         ghost_off: _,
         // Shared: settings and tool context that follow the user.
         action_context: _,
+        auto_axis: _,
         rig_compensation: _,
         symmetry: _,
         symmetry_resume: _,

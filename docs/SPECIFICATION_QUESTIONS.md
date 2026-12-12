@@ -11640,3 +11640,8 @@ Spec ac-axis-fields-2026-12-12 (AAX-01..18).
   its meaning is known (UIC-117). Provisional.
 - AAX-16 (sections stay in Tool Properties after the tool is dropped) is
   not built: the rows show while a transform tool is live. Provisional.
+- AAX-Q3 The main axis starts at X (first button). Provisional.
+- AAX-07/18 The Action Axis setting is kept between Automatic and
+  Selection Center Auto Axis (both A-AUTO) and reset by any other axis
+  rule; a placement press's main axis (RBQ-2, ACR-Q46 reading (a)) now
+  sets the X / Y / Z choice.

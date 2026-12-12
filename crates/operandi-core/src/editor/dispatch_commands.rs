@@ -217,6 +217,9 @@ impl Editor {
                 live.placed_centre = Some(point);
             }
             Command::SetActionMainAxis(axis) => self.set_main_axis(axis)?,
+            Command::SetActionAxis(axis) => self.set_action_axis(axis)?,
+            Command::ActionAxisHandle(handle) => self.set_action_axis_handle(handle)?,
+            Command::TurnActionAxis(frame) => self.turn_action_axis(frame)?,
             Command::ResetActionCenter => {
                 let live = self
                     .session
