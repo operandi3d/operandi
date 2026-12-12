@@ -33,8 +33,11 @@ possible.
   offsets, mesh-wide fields. Step 3: `carried_faces` (the same rules
   into a new mesh, copying only what stays; Polygon Remove) and
   `mesh_carry/subset.rs` (part of a mesh as a new mesh; Cut, Copy,
-  Duplicate via `clipboard::subset`). Old-vs-new checks reuse the random
-  valid meshes in `mesh_carry/test_meshes.rs`.
+  Duplicate via `clipboard::subset`). Step 4: `mesh_carry/rebuilt.rs`
+  (new polygons from old ones: `OutFace` donors and `CornerBlend`s,
+  `PointOrigin::Copy`/`Average` for new points); the edge commands'
+  `rebuild` and Polygon Subdivide call it. Old-vs-new checks reuse the
+  random valid meshes in `mesh_carry/test_meshes.rs`.
 - `slice_cut.rs`: the shared cutting engine of the Slice tools.
 - `polygon_maths.rs`: polygon normal sums (Newell and cross sum), signed
   area and the ray-triangle test. Use these instead of a local copy.

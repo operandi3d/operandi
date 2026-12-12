@@ -8,8 +8,9 @@
 //! that move or go: [`FaceMap`] with [`carry_faces`] (in place;
 //! `Mesh::permute_faces`, `Mesh::remove_faces`) or [`carried_faces`] (into
 //! a new mesh; Polygon Remove). Append: `append.rs`. Part of a mesh as a
-//! new mesh: `subset.rs` (Clipboard). New polygons and blended points
-//! follow with the tools that need them.
+//! new mesh: `subset.rs` (Clipboard). New polygons from old ones, with
+//! copied and averaged points: `rebuilt.rs` (the edge commands' `rebuild`,
+//! Polygon Subdivide).
 //!
 //! Every field of `Mesh` and `MeshAttributes` is named in [`carry_faces`]
 //! with no `..`: a field added to either doesn't build until it has a rule
@@ -18,8 +19,13 @@ use crate::{Mesh, MeshAttributes, Result, TypedMap};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod append;
+pub(crate) mod rebuilt;
 mod subset;
 pub(crate) use append::append;
+pub(crate) use rebuilt::{
+    CornerBlend, NO_NEW_POINTS, NewPoints, OutFace, PointOrigin, blend_uv, rebuilt,
+    rebuilt_with_face_uv,
+};
 pub(crate) use subset::{KeptFace, PartialPolygonRecords, subset};
 
 /// Where each polygon of a mesh goes: to a new index, or away. The kept
