@@ -43,11 +43,6 @@ The entries of the **Layout** menu, in order. A **▸** opens a submenu. Keys in
 - **Workbench** · `operandi.toolbox.tab workbench`
 - **Top Workbench** · `operandi.workbench.topBar`
 
-Choosing a panel under **Windows/Palettes** shows it in a floating window,
-even when the same panel is already docked or in a tab; the docked one
-stays. Choosing it again hides that floating copy (there is one floating
-copy of each panel at most).
-
 ## Related
 
 - [Menus](index.md)
