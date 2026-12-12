@@ -644,11 +644,7 @@ impl Operandi {
     }
 
     pub(super) fn effect_cell(&mut self, ui: &mut Ui, cell: Rect, node: &Node) {
-        let label = self.editor.scene.shader_tree.effect_label(node);
-        let menu = matches!(
-            node.kind,
-            NodeKind::Texture(_) | NodeKind::Shader(_) | NodeKind::RenderOutput(_)
-        );
+        let (label, menu) = effect_cell_text(&self.editor.scene.shader_tree, node);
         ui.painter().text(
             cell.left_center() + vec2(3., 0.),
             Align2::LEFT_CENTER,
@@ -657,6 +653,10 @@ impl Operandi {
             theme::text(),
         );
         if !menu {
+            if matches!(node.kind, NodeKind::Material(_) | NodeKind::Group(_)) {
+                ui.interact(cell, Id::new(("shader-effect", node.id)), Sense::hover())
+                    .on_hover_text(FIXED_ALL_TIP);
+            }
             return;
         }
         let response = ui.interact(cell, Id::new(("shader-effect", node.id)), Sense::click());
@@ -945,5 +945,26 @@ impl Operandi {
                 paths: Some(paths.clone()),
             }));
         }
+    }
+}
+
+/// Hover text on a Material or Group row's fixed Effect cell (EC-09).
+const FIXED_ALL_TIP: &str = "Materials and groups apply to every effect";
+
+/// The Effect cell's text and whether it opens the effect menu (§4.2).
+/// Material and Group rows show a fixed "(all)" (#1123, EC-09): what a
+/// narrower effect would do on them in the render isn't known yet, so
+/// they get no menu and store nothing (the mask is still set in
+/// Properties).
+pub(crate) fn effect_cell_text(
+    tree: &operandi_core::shader_tree::ShaderTree,
+    node: &Node,
+) -> (String, bool) {
+    match node.kind {
+        NodeKind::Material(_) | NodeKind::Group(_) => ("(all)".into(), false),
+        NodeKind::Texture(_) | NodeKind::Shader(_) | NodeKind::RenderOutput(_) => {
+            (tree.effect_label(node), true)
+        }
+        _ => (tree.effect_label(node), false),
     }
 }
