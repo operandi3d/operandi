@@ -807,6 +807,8 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("Key Rotation", "Shift+E"),
     ("Key Scale", ""),
     ("Key Transforms", ""),
+    // #1204: F7 toggles the Graph Editor, in every mode.
+    ("Graph Editor", "F7"),
 ];
 /// Defaults that differ off macOS (#430): Alt+Tab is the system's app
 /// switcher on Windows and most Linux desktops, so it never reaches
@@ -1376,6 +1378,8 @@ pub fn available(action: &str, mode: operandi_core::Mode, live: bool) -> bool {
         | "Select Item Channels"
         | "Select Animated Items" => mode == operandi_core::Mode::Item && !live,
         // TK-65 / UIC-201: the animation keys are Items-mode keys.
+        // #1204: the Graph Editor key works in every mode.
+        "Graph Editor" => crate::anim_switch::enabled(),
         a if crate::anim_keys::is_animation_action(a) => crate::anim_keys::available(a, mode, live),
         "Drop Selection" => !live,
         _ => true,
