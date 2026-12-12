@@ -944,6 +944,24 @@ pub fn modifier_value(
     })
 }
 
+/// Names an expression reads without an input wire (RG-60).
+pub const EXPRESSION_BUILT_INS: &[&str] = &["time", "frame"];
+
+/// The inputs an Expression modifier's formula reads (#1194): its
+/// variables other than the built-ins, sorted; none while it doesn't parse.
+pub fn expression_inputs(p: &Piece) -> Vec<String> {
+    p.names
+        .get("expr")
+        .and_then(|source| crate::rig_expression::Expr::parse(source).ok())
+        .map(|expr| {
+            expr.variables()
+                .into_iter()
+                .filter(|v| !EXPRESSION_BUILT_INS.contains(&v.as_str()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// RG-60: the expression with its inputs, `time` (seconds) and `frame`
 /// built in; a syntax error gives 0.
 fn expression_value(p: &Piece, value: &dyn Fn(&str) -> Option<f64>, scene: &crate::Scene) -> f64 {

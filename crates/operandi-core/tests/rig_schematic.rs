@@ -186,3 +186,55 @@ fn a_math_node_shows_and_changes_its_operation() {
         .is_err()
     );
 }
+
+/// #1194: an Expression node's input ports are its formula's names
+/// (not the built-in time and frame), so they can be wired.
+#[test]
+fn an_expression_node_has_a_port_per_name_in_its_formula() {
+    let mut e = Editor::default();
+    let a = item(&mut e);
+    let b = item(&mut e);
+    ok(
+        &mut e,
+        &format!("operandi.rig.modifierAdd kind:expression item:{b}"),
+    );
+    let m = e.scene.animation.rig.pieces[0].id;
+    let inputs = |e: &Editor| {
+        rig_schematic::build(&e.scene)
+            .nodes
+            .into_iter()
+            .find(|n| n.key == format!("piece:{m}"))
+            .unwrap()
+            .inputs
+    };
+    assert_eq!(inputs(&e), ["A"], "a new one reads A: one port");
+    ok(
+        &mut e,
+        &format!(
+            "operandi.rig.modifierSet piece:{m} expr:{{speed * 2 + offset + time * 0 + frame * 0}}"
+        ),
+    );
+    assert_eq!(inputs(&e), ["offset", "speed"]);
+    ok(
+        &mut e,
+        &format!("operandi.rig.modifierSet piece:{m} inputs:speed={a}:pos.X output:{b}:pos.Y"),
+    );
+    e.scene.item_mut(a).unwrap().transform.translation.x = 1.5;
+    let y = e
+        .evaluated(evaluate::Purpose::Final)
+        .item(b)
+        .unwrap()
+        .transform
+        .translation
+        .y;
+    assert_eq!(y, 3., "speed * 2, offset unwired reads 0");
+    // A formula that doesn't parse keeps the old one.
+    assert!(
+        line(
+            &mut e,
+            &format!("operandi.rig.modifierSet piece:{m} expr:{{speed *}}")
+        )
+        .is_err()
+    );
+    assert_eq!(inputs(&e), ["offset", "speed"]);
+}

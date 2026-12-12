@@ -370,3 +370,52 @@ fn the_math_node_menu_sets_the_operation() {
     assert_eq!(picked, (false, false));
     assert!(lines.is_empty());
 }
+
+/// #1194: Edit Expression opens with the formula so far, refuses one
+/// that doesn't parse, and sets a good one in one undo step.
+#[test]
+fn edit_expression_sets_the_formula() {
+    use crate::schematic_ui::expression_line;
+    let mut a = box_app();
+    a.editor.scene.new_mesh().unwrap();
+    let b = a.editor.scene.items.last().unwrap().id;
+    a.execute(&format!(
+        "operandi.rig.modifierAdd kind:expression item:{b}"
+    ));
+    let m = a.editor.scene.animation.rig.pieces[0].id;
+    let expr = |a: &Operandi| {
+        a.editor
+            .scene
+            .animation
+            .rig
+            .piece(m)
+            .unwrap()
+            .names
+            .get("expr")
+            .cloned()
+    };
+    a.open_expression_edit(m);
+    let edit = a.schematic.expression_edit.clone().unwrap();
+    assert_eq!(
+        (edit.piece, edit.text.as_str()),
+        (m, "A"),
+        "a new one reads A"
+    );
+    assert!(expression_line(m, "  ").is_err());
+    assert!(
+        expression_line(m, "a +")
+            .unwrap_err()
+            .starts_with("Error at")
+    );
+    assert!(expression_line(m, "{a}").is_err());
+    a.schematic_run(vec![expression_line(m, " a * 2 ").unwrap()]);
+    assert_eq!(expr(&a).as_deref(), Some("a * 2"));
+    a.open_expression_edit(m);
+    assert_eq!(
+        a.schematic.expression_edit.as_ref().unwrap().text,
+        "a * 2",
+        "prefilled"
+    );
+    a.execute("Undo");
+    assert_eq!(expr(&a).as_deref(), Some("A"));
+}

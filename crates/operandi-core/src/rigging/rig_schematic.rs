@@ -160,15 +160,17 @@ fn build_rig(scene: &Scene) -> Schematic {
             column: 1,
         };
         if p.kind.starts_with("mod.") {
-            // Unwired inputs a modifier names (A, B...) as ports too.
-            let named: &[&str] = match p.kind.as_str() {
-                "mod.blend" => &["A", "B", "Blend"],
-                "mod.math" => &["A", "B"],
-                "mod.clamp" => &["A", "Min", "Max"],
-                "mod.switch" => &["Index", "A", "B"],
-                _ => &[],
+            // Unwired inputs a modifier names (A, B...) as ports too; an
+            // expression's are its formula's variables (#1194).
+            let named: Vec<String> = match p.kind.as_str() {
+                "mod.blend" => vec!["A".into(), "B".into(), "Blend".into()],
+                "mod.math" => vec!["A".into(), "B".into()],
+                "mod.clamp" => vec!["A".into(), "Min".into(), "Max".into()],
+                "mod.switch" => vec!["Index".into(), "A".into(), "B".into()],
+                "mod.expression" => rig::expression_inputs(p),
+                _ => Vec::new(),
             };
-            for n in named {
+            for n in &named {
                 add_port(&mut node.inputs, n);
             }
         }
