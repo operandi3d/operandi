@@ -21,7 +21,18 @@ pub(super) const MAX_LOAD_BYTES: u64 = 256 << 30;
 // branches merge in another order. The physics stack (#698 to #862) took
 // 97 to 106 on its branch and became 101 to 109 when it merged after
 // main's 97 (stack rows), 99 (generators) and 100.
-const CURRENT_VERSION: u32 = RENDER_PERFORMANCE_VERSION;
+const CURRENT_VERSION: u32 = LAYER_TAGS_VERSION;
+
+/// Version 126: Tags on Shader Tree layers (RS-T10, `LayerExtras::tags`).
+const LAYER_TAGS_VERSION: u32 = 126;
+
+fn has_layer_tags(scene: &Scene) -> bool {
+    scene
+        .shader_tree
+        .nodes
+        .iter()
+        .any(|n| n.extras.tags.is_some())
+}
 
 /// Version 125: Transparent Background, the Volumes rows and the
 /// Performance tab (cycles_extras.rs, RS-C27/C44/C45/C54/C56).
@@ -1405,7 +1416,8 @@ type VersionCheck = fn(&Scene) -> bool;
 
 /// The newest version `scene` needs among these features (96 and later).
 fn native_version_from_96(scene: &Scene) -> Option<u32> {
-    let checks: [(VersionCheck, u32); 28] = [
+    let checks: [(VersionCheck, u32); 29] = [
+        (has_layer_tags, LAYER_TAGS_VERSION),
         (has_render_performance_rows, RENDER_PERFORMANCE_VERSION),
         (has_cycles_extras_rows, CYCLES_EXTRAS_VERSION),
         (has_pixel_filter_rows, PIXEL_FILTER_VERSION),
@@ -2189,6 +2201,11 @@ fn check_newer_render_rows(doc: &Document) -> Result<()> {
 
 /// [`check_newer_features`] for versions 120 and later.
 fn check_features_from_120(doc: &Document) -> Result<()> {
+    if doc.version < LAYER_TAGS_VERSION && has_layer_tags(&doc.scene) {
+        return Err(format!(
+            "Shader Tree layer tags require native version {LAYER_TAGS_VERSION}"
+        ));
+    }
     check_newer_render_rows(doc)?;
     if doc.version < HAUL_ASSIGNMENTS_VERSION && has_haul_assignments(&doc.scene) {
         return Err(format!(
