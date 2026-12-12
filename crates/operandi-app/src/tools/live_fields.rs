@@ -21,6 +21,9 @@ pub(crate) struct LiveP {
     pub(crate) params: Parameters,
     /// The selected camera or light's channels, in the units shown.
     pub(crate) channels: Vec<f64>,
+    /// The live action centre (world), for the Automatic centre rows
+    /// (`auto_action_center_ui.rs`, AAX-14); `None` without one.
+    pub(crate) centre: Option<DVec3>,
     uv_tear_off: bool,
     uv_symmetry: operandi_core::uv_symmetry::UvSymmetry,
 }
@@ -67,6 +70,7 @@ impl ToolFields for LiveFields {
         let live = live_tool(app)?;
         Some(LiveP {
             params: live.params.clone(),
+            centre: live.action_frame.map(|frame| frame.center),
             uv_tear_off: app.editor.uv_tear_off,
             uv_symmetry: app.editor.uv_symmetry,
             channels: app
@@ -116,6 +120,8 @@ impl ToolFields for LiveFields {
         }
         // Parity batch 4: switches, Slip UVs and the hands-on rows.
         app.transform_option_rows(tool, &p.params, &mut f);
+        // AAX-01/14: Automatic's centre rows.
+        app.auto_action_center_rows(live, &mut f);
         f.separator();
         if matches!(tool, Tool::Bevel | Tool::TwistBevel | Tool::Extrude) {
             f.note(app.center_axis_note())

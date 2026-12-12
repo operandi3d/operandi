@@ -228,6 +228,12 @@ Under **Automatic** in a **Perspective** view, the press also sets the handle's 
 
 Under **Automatic** a drag beside the handle moves only the handle: it follows the pointer in 5 mm steps and, with **Snapping** on, jumps onto the points, edges and polygons it passes over, so you can push it onto a corner and let go there. Your model stays where it is. Then drag the handle itself to move, turn or scale about that spot. Under **(none)** the same drag works the tool from the new center straight away.
 
+### Type the center
+
+Under **Automatic**, **Tool Properties** for **Move**, **Rotate**, **Scale** and **Transform** has an **Auto Action Center** section with **Center X**, **Y** and **Z**: where the handle sits, in scene units. Type a value and the handle jumps there; your model stays where it is, and the tool then works about the new spot. A press in the view updates the three numbers too. These are the center's own position, not the tool's offset rows. **(none)** and the other Action Centers have no such rows.
+
+Moving the center this way is not a step on its own: **Undo** takes back your last edit to the model, not where you put the center.
+
 ### Screen
 
 **Screen** is in force as soon as you choose it: the center starts in the middle of the box around what the tool moves, and the axes face the view as it is at that moment (X to the right, Y up, Z toward you). Each press places the center the same way **(none)** does, with the same rule for depth, but it never snaps and is not moved onto the 5 mm step: it stays exactly where you pressed. The press takes the view's axes again. Turning the view afterward does not turn the axes.

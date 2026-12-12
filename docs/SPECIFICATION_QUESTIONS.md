@@ -11625,3 +11625,18 @@ until Research answers.
   label but leaves its polygon sets and the degenerate-polygon list
   (`WholeOnly`). Leaving the degenerate list means a copy whose partial
   polygon is still degenerate fails the mesh check. Intended?
+
+## Automatic Action Center: centre fields and axis handle (AAX, issue #1166, 2026-12-12)
+
+Spec ac-axis-fields-2026-12-12 (AAX-01..18).
+
+- AAX-Q6 Centre and axis edits are not undo steps, as in the reference.
+  **Answered (Jason, 2026-12-12): follow the reference.**
+- AAX-Q7 The Center X / Y / Z rows follow a viewport press that places
+  the centre; the reference leaves them showing the last typed value.
+  **Approved departure (Jason, 2026-12-12): our rows update** (clean rule
+  where the reference is inconsistent).
+- AAX-Q4 Deform Space (AAX-01) is left out of the Automatic section until
+  its meaning is known (UIC-117). Provisional.
+- AAX-16 (sections stay in Tool Properties after the tool is dropped) is
+  not built: the rows show while a transform tool is live. Provisional.
