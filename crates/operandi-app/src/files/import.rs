@@ -157,7 +157,15 @@ impl Operandi {
         self.saved = Scene::default();
         self.path = None;
         self.clear_fields();
-        self.name.clear();
+        // #1170: the Name field follows the new active item, as after any
+        // other import (interchange_ui.rs); left empty, Save refused
+        // ("Confirm the mesh name") until another item was picked.
+        self.name = self
+            .editor
+            .scene
+            .active()
+            .map(|i| i.name.clone())
+            .unwrap_or_default();
         self.status = "LXO imported as an unsaved native document · review import results".into();
         self.frame(false);
     }
@@ -308,6 +316,36 @@ mod tests {
         assert!(app.dirty() && app.dirty_exactly());
         assert!(app.save(root.join("Imported.opscene")));
         assert!(!app.dirty() && !app.dirty_exactly());
+    }
+
+    /// #1170: Save did nothing after an LXO import until an item was
+    /// picked, because the Name field was left empty while the imported
+    /// scene had an active mesh with a name.
+    #[test]
+    fn lxo_import_with_an_active_mesh_saves_at_once() {
+        // A mesh with polygons: the import makes it the active item.
+        let mut source = Operandi::empty();
+        source.run(Command::NewMesh);
+        source.activate(Tool::Box);
+        source.run(Command::Apply);
+        source.run(Command::Drop);
+        let scene = source.editor.scene.clone();
+        let mut app = Operandi::empty();
+        app.initialize_new_document();
+        let root = app.environment.paths().data_root().to_owned();
+        app.commit_import(PreparedImport {
+            candidate: operandi_core::lxo::Candidate {
+                scene,
+                report: Default::default(),
+            },
+            before: app.editor.clone(),
+            path: app.path.clone(),
+            saved: app.saved.clone(),
+        });
+        let active = app.editor.scene.active().map(|i| i.name.clone());
+        assert!(active.is_some(), "the fixture has an active mesh");
+        assert_eq!(Some(app.name.clone()), active, "the Name field shows it");
+        assert!(app.save(root.join("Imported.opscene")), "{}", app.status);
     }
 
     #[test]
