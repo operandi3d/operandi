@@ -5,7 +5,6 @@
 # Format: <max code lines> <file> <fn name>, sorted by file.
 195 crates/operandi-app/src/anim/channel_links_ui.rs channel_links_ui
 186 crates/operandi-app/src/anim/timeline.rs ruler
-321 crates/operandi-app/src/anim/timeline.rs timeline_buttons
 346 crates/operandi-app/src/commands/command.rs canonical_command
 211 crates/operandi-app/src/commands/command.rs command_help
 163 crates/operandi-app/src/commands/command.rs command_tool_attr
