@@ -11632,6 +11632,23 @@ until Research answers.
   label but leaves its polygon sets and the degenerate-polygon list
   (`WholeOnly`). Leaving the degenerate list means a copy whose partial
   polygon is still degenerate fails the mesh check. Intended?
+- MC-Q6: a new point's averaged point data (Polygon Subdivide) is rounded
+  two ways: typed point maps add each value divided by the count, the
+  other kinds add each value times 1/count, so results can differ in the
+  last digit. Internal, nothing visible: listed so the tools pick one
+  rule on purpose when CDT Triangulate moves onto the helper.
+- MC-Q7: the tools that rebuild polygons from old ones (Polygon
+  Subdivide, the edge commands, Triangulate: `rebuild`) keep an edge set
+  entry on an edge they split or remove, so it names an edge that no
+  longer exists. Creases on such an edge are dropped instead (Subdivide
+  gives the two halves the crease). Should the halves join the edge set,
+  or the entry go? The exceptional-edge record is also kept unchanged
+  there; the tools that use `rebuild` on such meshes refuse them.
+- MC-Q8: Polygon Subdivide gives every new corner its own UV record id,
+  so the four corners at a new centre point (and the corners at a new
+  edge point) share UV coordinates but not identity: to UV tools that
+  read record ids, every new point is a seam. Spike's apex shares one id.
+  Should the corners of one new point inside one UV island share an id?
 
 ## Automatic Action Center: centre fields and axis handle (AAX, issue #1166, 2026-12-12)
 
