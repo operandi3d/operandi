@@ -206,6 +206,7 @@ These are the keys Operandi starts with. You can change any of them in the **Inp
 | Key Selected Items | **Shift+S** |
 | Key Position | **Shift+W** |
 | Key Rotation | **Shift+E** |
+| Graph Editor | **F7** |
 
 ## Panel and extra keys
 
