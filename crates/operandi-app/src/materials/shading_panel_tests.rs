@@ -189,14 +189,15 @@ fn label_right_edges(out: &egui::FullOutput, labels: &[&str]) -> Vec<f32> {
 #[test]
 fn properties_labels_right_align_and_side_tabs_follow_the_selection() {
     let (mut a, ctx) = shading_app();
-    // A shader tree layer: one tab named for its kind.
+    // A shader tree layer: a tab named for its kind, then User Channels
+    // (RS-T10).
     a.shading.selected = vec![1];
     draw(&mut a, &ctx, SIZE, vec![]);
-    assert_eq!(a.property_tabs(), vec!["Render Output"]);
+    assert_eq!(a.property_tabs(), vec!["Render Output", "User Channels"]);
     a.shading.selected = vec![3];
     draw(&mut a, &ctx, SIZE, vec![]);
     let out = draw(&mut a, &ctx, SIZE, vec![]);
-    assert_eq!(a.property_tabs(), vec!["Shader"]);
+    assert_eq!(a.property_tabs(), vec!["Shader", "User Channels"]);
     // Labels sit flush right against one control column.
     let edges = label_right_edges(&out, &["Blend Mode", "Opacity", "Indirect Illum Type"]);
     for e in &edges {
@@ -764,7 +765,7 @@ fn a_light_clicked_in_the_shader_tree_shows_its_properties() {
     assert!(tabs.contains(&DISPLAY_TAB), "{tabs:?}");
     a.shading.selected = vec![1];
     assert!(!a.shading_light_selected());
-    assert_eq!(a.property_tabs(), vec!["Render Output"]);
+    assert_eq!(a.property_tabs(), vec!["Render Output", "User Channels"]);
 }
 
 #[test]

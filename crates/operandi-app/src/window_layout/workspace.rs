@@ -395,10 +395,18 @@ impl Operandi {
         // #140: a texture layer's Layer / Texture Locator choice is the
         // Shader Tree's (its locator row opens the Texture Locator tab), so
         // the strip shows and sets that.
+        // Tabs after those two (User Channels, Tags; RS-T10) are ordinary.
         let locator_tabs =
-            self.shading_tab() && tabs.len() == 2 && tabs[1] == crate::shading_panel::LOCATOR_TAB;
+            self.shading_tab() && tabs.len() >= 2 && tabs[1] == crate::shading_panel::LOCATOR_TAB;
+        let later = tabs
+            .iter()
+            .skip(2)
+            .position(|t| *t == self.properties_tab)
+            .map(|k| k + 2);
         let active = if locator_tabs {
-            usize::from(self.shading.layer_tab == crate::shading_panel::LayerTab::TextureLocator)
+            later.unwrap_or(usize::from(
+                self.shading.layer_tab == crate::shading_panel::LayerTab::TextureLocator,
+            ))
         } else {
             tabs.iter()
                 .position(|t| *t == self.properties_tab)
@@ -489,7 +497,12 @@ impl Operandi {
                 ENVIRONMENT_MATERIAL_TAB, ENVIRONMENT_TAB, EnvironmentRow,
             };
             match self.shading.environment {
-                Some(EnvironmentRow::Item(_)) => return vec![ENVIRONMENT_TAB],
+                // RS-T10: it ends with User Channels and Tags like every
+                // item (the generic item tabs: it is a scene item).
+                Some(EnvironmentRow::Item(_)) => {
+                    use crate::item_extras_ui::{CHANNELS_TAB, TAGS_TAB};
+                    return vec![ENVIRONMENT_TAB, CHANNELS_TAB, TAGS_TAB];
+                }
                 Some(EnvironmentRow::Material(_)) => return vec![ENVIRONMENT_MATERIAL_TAB],
                 Some(EnvironmentRow::Layer(item, layer)) => {
                     // #140: a texture layer adds its Texture Locator tab.
@@ -518,11 +531,18 @@ impl Operandi {
             if matches!(node.kind, NodeKind::Material(_)) {
                 return crate::material_layout::TABS.to_vec();
             }
+            // Every layer ends with User Channels (render settings
+            // follow-up, Jason 2026-12-12; a Material lists it in TABS).
+            use crate::material_layout::USER_CHANNELS_TAB;
             // #140: a texture layer's Texture Locator is its second tab.
             if matches!(node.kind, NodeKind::Texture(_)) {
-                return vec!["Texture", crate::shading_panel::LOCATOR_TAB];
+                return vec![
+                    "Texture",
+                    crate::shading_panel::LOCATOR_TAB,
+                    USER_CHANNELS_TAB,
+                ];
             }
-            return vec![match node.kind {
+            let own = match node.kind {
                 NodeKind::RenderOutput(_) => "Render Output",
                 NodeKind::Material(_) => crate::material_layout::MATERIAL_REF_TAB,
                 NodeKind::Shader(_) => "Shader",
@@ -530,7 +550,8 @@ impl Operandi {
                 NodeKind::Folder => "Folder",
                 NodeKind::Texture(_) => "Texture",
                 NodeKind::NodeMaterial(_) => "Node Material",
-            }];
+            };
+            return vec![own, USER_CHANNELS_TAB];
         }
         // Display and Assembly come with every item kind (shared tabs,
         // item_common_ui.rs); a light's own tab is named after its kind
@@ -570,11 +591,16 @@ impl Operandi {
             Some(i) if i.splats.is_some() => vec![crate::splat_ui::SPLATS_TAB],
             Some(i) if i.kit.is_some() => vec![crate::items::kit_item_ui::KIT_ITEM_TAB],
             Some(i) if i.is_falloff() => vec![crate::mesh_stack_falloff_ui::FALLOFF_TAB],
-            // ENVIRONMENT-PLACEMENT §2: only its own tab (Intensity, the
-            // Visible to … switches and the LPE label); no Transform and
-            // none of the shared item tabs.
+            // ENVIRONMENT-PLACEMENT §2: its own tab (Intensity, the
+            // Visible to … switches and the LPE label); no Transform, no
+            // Display or Assembly. RS-T10: User Channels and Tags last.
             Some(i) if i.environment.is_some() => {
-                return vec![crate::environment_ui::ENVIRONMENT_TAB];
+                use crate::item_extras_ui::{CHANNELS_TAB, TAGS_TAB};
+                return vec![
+                    crate::environment_ui::ENVIRONMENT_TAB,
+                    CHANNELS_TAB,
+                    TAGS_TAB,
+                ];
             }
             Some(i) => match &i.light {
                 Some(l) => vec![l.kind.tab_name()],

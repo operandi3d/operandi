@@ -104,9 +104,23 @@ pub fn evaluated_world(scene: &Scene, item: u64) -> DMat4 {
 }
 
 fn item_name(scene: &Scene, id: u64) -> String {
+    if let Some(layer) = crate::layer_channels::layer_of(id) {
+        return format!("layer {layer}");
+    }
     scene
         .item(id)
         .map_or_else(|| format!("item {id}"), |i| i.name.clone())
+}
+
+/// A user channel's owner: an item, or a Shader Tree layer by its channel
+/// key (`layer_channels::key_item`; layers and the Render item hold user
+/// channels too).
+fn check_owner(scene: &Scene, id: u64) -> Result<(), String> {
+    match crate::layer_channels::layer_of(id) {
+        Some(layer) if scene.shader_tree.get(layer).is_some() => Ok(()),
+        Some(layer) => Err(format!("No layer {layer}")),
+        None => check_item(scene, id),
+    }
 }
 
 fn check_item(scene: &Scene, id: u64) -> Result<(), String> {
@@ -815,7 +829,7 @@ fn rig_user_channel_add(e: &mut Editor, a: &Args) -> Out {
     let item = id(a, "item")?
         .or(e.scene.selection.item)
         .ok_or("Give item")?;
-    check_item(&e.scene, item)?;
+    check_owner(&e.scene, item)?;
     let name = text_arg(a, "name")?.ok_or("Give name")?.trim().to_owned();
     if name.is_empty() || name.contains(|c: char| c.is_whitespace() || c == ':' || c == ',') {
         return Err("A user channel name has no spaces, colons or commas".into());

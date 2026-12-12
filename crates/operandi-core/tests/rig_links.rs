@@ -321,3 +321,44 @@ fn chl_user_channel_retype_range_removal_and_colour_rule() {
     let back = persistence::decode(&persistence::encode(&e.scene).unwrap()).unwrap();
     assert_eq!(back.animation.rig, e.scene.animation.rig);
 }
+
+/// Shader Tree layers carry their own user channels (Properties > User
+/// Channels): keyable, evaluated, saved, and refused for a missing layer.
+#[test]
+fn shader_layers_hold_user_channels() {
+    let mut e = Editor::default();
+    item(&mut e);
+    let id = e
+        .scene
+        .shader_tree
+        .nodes
+        .last()
+        .expect("a default layer")
+        .id;
+    let key = layer_channels::key_item(id);
+    ok(
+        &mut e,
+        &format!("operandi.rig.userChannelAdd item:{key} name:boost type:float"),
+    );
+    assert!(animation::keyable_channels(&e.scene, key).contains(&"boost".to_string()));
+    ok(
+        &mut e,
+        &format!("operandi.key.add channel:layer:{id}:boost frame:0 value:0"),
+    );
+    ok(
+        &mut e,
+        &format!("operandi.key.add channel:layer:{id}:boost frame:10 value:5"),
+    );
+    ok(&mut e, "operandi.time.set frame:10");
+    assert!((shown(&e, key, "boost") - 5.).abs() < 1e-9);
+    let back = persistence::decode(&persistence::encode(&e.scene).unwrap()).unwrap();
+    assert_eq!(back.animation.rig, e.scene.animation.rig);
+    let missing = layer_channels::key_item(id + 10_000);
+    assert!(
+        line(
+            &mut e,
+            &format!("operandi.rig.userChannelAdd item:{missing} name:x type:float"),
+        )
+        .is_err()
+    );
+}
