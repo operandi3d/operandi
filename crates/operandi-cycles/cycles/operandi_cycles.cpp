@@ -3661,6 +3661,11 @@ int render(OcSession &state,
     }
   }
   session_params.time_limit = s.time_limit > 0.0f ? double(s.time_limit) : 0.0;
+  /* RS-C54: the Render item's Performance tab. */
+  session_params.use_auto_tile = s.use_tiling != 0;
+  if (s.tile_size > 0) {
+    session_params.tile_size = int(s.tile_size);
+  }
 
   SceneParams scene_params;
   scene_params.shadingsystem = SHADINGSYSTEM_SVM;
@@ -3738,11 +3743,35 @@ int render(OcSession &state,
       integrator->set_max_bounce(limit(s.max_bounces, "max_bounce"));
       integrator->set_transparent_max_bounce(
           limit(s.max_transparent_bounces, "transparent_max_bounce"));
+      integrator->set_max_volume_bounce(limit(s.max_volume_bounces, "max_volume_bounce"));
     }
+    /* RS-C list: the Render item's Cycles-only rows. Set every render so a
+     * kept session forgets an earlier render's values. */
+    integrator->set_adaptive_min_samples(int(s.min_samples));
+    integrator->set_seed(int(s.seed));
+    integrator->set_sample_clamp_direct(s.sample_clamp_direct > 0.0f ? s.sample_clamp_direct :
+                                                                       0.0f);
+    integrator->set_use_light_tree(s.light_tree != 0);
+    integrator->set_light_sampling_threshold(s.light_threshold > 0.0f ? s.light_threshold : 0.0f);
+    integrator->set_filter_glossy(s.filter_glossy > 0.0f ? s.filter_glossy : 0.0f);
+    integrator->set_use_guiding(s.path_guiding != 0);
+    integrator->set_use_surface_guiding(s.surface_guiding != 0);
+    integrator->set_use_volume_guiding(s.volume_guiding != 0);
+    integrator->set_guiding_training_samples(
+        s.guiding_training_samples > 0 ? int(s.guiding_training_samples) : 128);
+    integrator->set_volume_step_rate(s.volume_step_rate > 0.0f ? s.volume_step_rate : 1.0f);
+    integrator->set_volume_max_steps(s.volume_max_steps > 0 ? int(s.volume_max_steps) : 1024);
     integrator->set_sample_clamp_indirect(s.sample_clamp_indirect > 0.0f ? s.sample_clamp_indirect
                                                                          : 0.0f);
     integrator->set_caustics_reflective(s.caustics_reflective != 0);
     integrator->set_caustics_refractive(s.caustics_refractive != 0);
+    {
+      /* RS-S05: the Render item's Antialiasing Filter (OC_FILTER_*). */
+      static const FilterType filters[] = {FILTER_BOX, FILTER_GAUSSIAN, FILTER_BLACKMAN_HARRIS};
+      const uint32_t kind = s.pixel_filter < 3 ? s.pixel_filter : uint32_t(OC_FILTER_GAUSSIAN);
+      scene->film->set_filter_type(filters[kind]);
+      scene->film->set_filter_width(s.filter_width > 0.0f ? s.filter_width : 1.5f);
+    }
     integrator->set_use_adaptive_sampling(s.adaptive_threshold > 0.0f);
     if (s.adaptive_threshold > 0.0f) {
       integrator->set_adaptive_threshold(s.adaptive_threshold);

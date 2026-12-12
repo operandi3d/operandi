@@ -11510,9 +11510,16 @@ The menu provisionally runs Flip U, Rotate Polygons and Mirror about U = 0.5.
   Right-click an added node: Reset Transform / Delete Transform. Added
   Rotation nodes have no Rotation Order row (they turn in the item's). The Transform matrix and the item-type matrices are greyed
   placeholders; inherit rows are not listed (no inherit flags yet).
-- CHL-180..185: the Haul column records button and direction for the
-  session only (not saved, not undoable); there is no Channel Haul tool
-  yet, and assigning says so in the status bar.
+- CHL-180..185 (provisional): Haul column assignments are scene data
+  (`Animation::hauls`, native v121, undoable). An assignment drag also
+  turns the Channel Haul tool on (C over a 3D view toggles it). OH-Q8:
+  while Channel Haul is on, clicks in a 3D view don't select (UIC-78); an
+  unassigned left or right press does nothing, an unassigned middle press
+  keeps the view's middle gestures, navigation comes first. A drag is one
+  `operandi.channel.setValues` step (locked, driven and locked-item
+  channels left out); Esc, focus loss, a time change, a document switch or
+  any command mid-drag cancels it. Rates are the Value column's. OH-Q9: Clear All clears the items the panel
+  is showing. OH-Q11: Duplicate copies an item's assignments to the copy.
 - CHL-200: the options gear sits at the right end of the panel's header
   (the tab bar has no gear slot).
 - CHL-160: "Edited" uses the constant dot's grey; ChannelStatus::Constant
@@ -11642,3 +11649,27 @@ until Research answers.
   edge point) share UV coordinates but not identity: to UV tools that
   read record ids, every new point is a seam. Spike's apex shares one id.
   Should the corners of one new point inside one UV island share an id?
+
+## Automatic Action Center: centre fields and axis handle (AAX, issue #1166, 2026-12-12)
+
+Spec ac-axis-fields-2026-12-12 (AAX-01..18).
+
+- AAX-Q6 Centre and axis edits are not undo steps, as in the reference.
+  **Answered (Jason, 2026-12-12): follow the reference.**
+- AAX-Q7 The Center X / Y / Z rows follow a viewport press that places
+  the centre; the reference leaves them showing the last typed value.
+  **Approved departure (Jason, 2026-12-12): our rows update** (clean rule
+  where the reference is inconsistent).
+- AAX-Q4 Deform Space (AAX-01) is left out of the Automatic section until
+  its meaning is known (UIC-117). Provisional.
+- AAX-16 (sections stay in Tool Properties after the tool is dropped) is
+  not built: the rows show while a transform tool is live. Provisional.
+- AAX-Q3 The main axis starts at X (first button). Provisional.
+- AAX-07/18 The Action Axis setting is kept between Automatic and
+  Selection Center Auto Axis (both A-AUTO) and reset by any other axis
+  rule; a placement press's main axis (RBQ-2, ACR-Q46 reading (a)) now
+  sets the X / Y / Z choice.
+- AAX-Q5 Axis handle sizes: 60 px line, 8 px square (research's
+  suggestion, not measured); the square follows the pointer across the
+  plane through it square to the view. Provisional.
+- AAX-Q2 No modifier keys on the axis handle drag. Provisional.

@@ -419,6 +419,7 @@ impl Operandi {
         self.draw_height_handle(painter, r);
         self.draw_view_information(painter, r, plane, grid_label, display_scene);
         self.draw_tool_overlays(ui, painter, response, r);
+        self.draw_channel_haul_overlay(painter, r);
     }
 
     fn view_scene_snapshots(&mut self, ctx: &Context) -> ViewSceneSnapshots {

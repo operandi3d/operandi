@@ -23,6 +23,7 @@
 //! `transform.channel` names; rotations stored in radians, keyed per Euler
 //! axis in the item's order, TK-15); every other keyable channel is an
 //! `item.channel` name (colours by component, `color.r`).
+pub use crate::anim::channel_haul_drag::{HaulRate, HaulTarget};
 use crate::anim_curve::{Curve, Key};
 use crate::channels::{self, ChannelType, ChannelValue, Target};
 use crate::time_tick::{FrameRate, Tick};
@@ -383,6 +384,52 @@ pub struct Animation {
     /// native v118).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub locked: BTreeSet<ChannelKey>,
+    /// CHL-183: explicit Haul column assignments, one mouse button and
+    /// direction per channel (haul_assign.rs; saved as a list, native
+    /// v121). A channel with none hauls with `Slot::IMPLICIT` (CHL-181).
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        with = "haul_list"
+    )]
+    pub hauls: BTreeMap<ChannelKey, crate::haul::Slot>,
+}
+
+mod haul_list {
+    use super::ChannelKey;
+    use crate::haul::Slot;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use std::collections::BTreeMap;
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Entry {
+        item: u64,
+        channel: String,
+        #[serde(flatten)]
+        slot: Slot,
+    }
+    pub fn serialize<S: Serializer>(
+        map: &BTreeMap<ChannelKey, Slot>,
+        s: S,
+    ) -> Result<S::Ok, S::Error> {
+        map.iter()
+            .map(|(k, slot)| Entry {
+                item: k.item,
+                channel: k.channel.clone(),
+                slot: *slot,
+            })
+            .collect::<Vec<_>>()
+            .serialize(s)
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        d: D,
+    ) -> Result<BTreeMap<ChannelKey, Slot>, D::Error> {
+        Ok(Vec::<Entry>::deserialize(d)?
+            .into_iter()
+            .map(|e| (ChannelKey::new(e.item, &e.channel), e.slot))
+            .collect())
+    }
 }
 
 mod shadow_list {
@@ -1261,6 +1308,8 @@ pub struct AnimSession {
     /// A one-off message for the status line (the app takes it), e.g.
     /// RG-24's Compensation hint.
     pub note: Option<String>,
+    /// The held Channel Haul drag, if any (channel_haul_drag.rs).
+    pub channel_haul_drag: Option<crate::anim::channel_haul_drag::ChannelDrag>,
     /// RG-24: the Compensation hint was shown this session.
     pub warned_compensation: bool,
 }
@@ -1433,6 +1482,8 @@ impl crate::Editor {
         }
         // CP-24: and leaves every channel set.
         scene.prune_channel_sets();
+        // CHL-183: and loses its Haul column assignment.
+        scene.prune_hauls();
         // SK-01: in Setup mode an edit changes the setup values of the
         // animated channels it touched; nothing is keyed.
         // Setup channels with no keys (a bound joint's, skin.rs) count too.

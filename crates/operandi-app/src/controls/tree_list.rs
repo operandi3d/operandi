@@ -793,6 +793,30 @@ impl<K: Copy + Eq + Hash + Debug> TreeState<K> {
         self.rename = Some((key, name.to_owned()));
         self.rename_opening = true;
     }
+    /// #1167 (provisional; UIC-39 adds it, pending the maintainer's OK):
+    /// Enter, with no modifier, on a list that has the keyboard focus
+    /// opens the in-place rename of its selected row, the same editor a
+    /// slow second click opens. With several rows selected the primary
+    /// one is renamed; a row that can't be renamed is left alone.
+    pub(crate) fn enter_renames(&mut self, ui: &Ui, rows: &[TreeRow<K>], focused: bool) {
+        if !focused || self.rename.is_some() {
+            return;
+        }
+        let selected = |r: &&TreeRow<K>| r.selected != Selected::No;
+        let row = rows
+            .iter()
+            .find(|r| r.selected == Selected::Primary)
+            .or_else(|| {
+                let mut picked = rows.iter().filter(selected);
+                picked.next().filter(|_| picked.next().is_none())
+            })
+            .filter(|r| r.renamable);
+        if let Some(row) = row
+            && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter))
+        {
+            self.start_rename(row.key, row.editable_name());
+        }
+    }
     /// Forget rows that no longer exist.
     pub(crate) fn retain(&mut self, exists: impl Fn(K) -> bool) {
         if self.anchor.is_some_and(|k| !exists(k)) {
@@ -2286,6 +2310,59 @@ mod tests {
             r.draggable = true;
         }
         rows
+    }
+
+    /// Runs `enter_renames` for one frame, with Enter pressed or not.
+    fn press_enter(state: &mut TreeState<u32>, rows: &[TreeRow<u32>], focused: bool, enter: bool) {
+        let ctx = egui::Context::default();
+        let mut input = egui::RawInput::default();
+        if enter {
+            input.events.push(egui::Event::Key {
+                key: Key::Enter,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            });
+        }
+        let _ = ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| state.enter_renames(ui, rows, focused));
+        });
+    }
+
+    #[test]
+    fn enter_on_a_focused_list_renames_its_selected_row() {
+        // #1167.
+        let mut rows = tree();
+        for r in &mut rows {
+            r.renamable = true;
+        }
+        rows[3].selected = Selected::Primary;
+        rows[3].rename_text = Some("C plain".into());
+        let mut state = TreeState::default();
+        press_enter(&mut state, &rows, true, false);
+        assert_eq!(state.rename, None, "no key, no rename");
+        press_enter(&mut state, &rows, false, true);
+        assert_eq!(state.rename, None, "the list doesn't have the focus");
+        press_enter(&mut state, &rows, true, true);
+        assert_eq!(state.rename, Some((4, "C plain".to_string())));
+
+        // Several selected: the primary one; none primary: nothing.
+        let mut state = TreeState::default();
+        rows[1].selected = Selected::Yes;
+        press_enter(&mut state, &rows, true, true);
+        assert_eq!(state.rename.map(|r| r.0), Some(4));
+        rows[3].selected = Selected::Yes;
+        let mut state = TreeState::default();
+        press_enter(&mut state, &rows, true, true);
+        assert_eq!(state.rename, None, "two rows, neither primary");
+
+        // One selected row that can't be renamed: nothing.
+        rows[1].selected = Selected::No;
+        rows[3].renamable = false;
+        let mut state = TreeState::default();
+        press_enter(&mut state, &rows, true, true);
+        assert_eq!(state.rename, None);
     }
 
     #[test]

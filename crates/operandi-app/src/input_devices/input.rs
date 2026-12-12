@@ -34,6 +34,8 @@ pub enum GestureKind {
     Navigate(NavigationKind),
     Handle(usize, operandi_core::Parameters, operandi_core::Tool),
     PolyHaul(Box<crate::poly_haul_drag::HaulDrag>),
+    /// AAX-10/11: a drag on Automatic's axis handle; the frame at the press.
+    AxisHandle(crate::viewport::action_axis_handle::AxisSquare, glam::DMat3),
     /// The shared drag layer (drag controls): a drag away from the handles
     /// changing one of the live tool's values (haul_view.rs).
     Haul(Box<crate::haul_view::HaulDrag>),
@@ -378,6 +380,9 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("Text", ""),
     ("Bridge", ""),
     ("Spike", ""),
+    // CHL-213: C over a 3D view turns Channel Haul on and off; the key is
+    // an extra key scoped to the views (keymap.rs), the row itself has none.
+    (crate::anim::channel_haul_ui::ACTION, ""),
     // Sculpt tab brushes: no default keys (SQ-08, SCT-05).
     ("Sculpt Smooth", ""),
     ("Sculpt Push", ""),

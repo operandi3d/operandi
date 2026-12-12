@@ -26,7 +26,7 @@ it as a floating palette from **Layout** > **Palettes**.
 | **Value** | The channel's value as plain text. Driven values are blue. |
 | **S** | A mark for the channel's state: nothing at its default, a grey dot for a changed value, green when animated, red on a key, a gear for values Operandi works out, and an arrow for a channel link. Hover it for the words. Click it to set a key here. |
 | **Source** | Where the value comes from: **keys**, **edit** (changed, not keyed yet), **link**, or the render pass that holds it. |
-| **Haul** | Drag in the cell to choose which mouse button and direction will drive the channel. The Channel Haul tool that uses it comes later. |
+| **Haul** | Which mouse button and direction drive the channel in a 3D view while [Channel Haul](../animation/channel-haul.md) is on. A selected channel with no choice of its own shows the left button, sideways. Press a mouse button on the cell and drag sideways or up and down to choose that button and direction: it selects the channel and turns Channel Haul on. Click the cell for **Clear This Hauling Assignment** and **Clear All Hauling Assignments**. A row for several items whose channels differ shows a solid mouse with an any-direction arrow. Choices are saved with the scene and can be undone. |
 
 Right-click a column heading to show or hide **Value**, **S**, **Source**
 and **Haul**. Drag a heading sideways to move its column.

@@ -25,7 +25,7 @@
 //!
 //! The right-click menu is in channels_list_menu.rs (CHL-80..95); user
 //! channels in channels_list_user.rs.
-use crate::anim::channels_list_haul::{self, Hauls};
+use crate::anim::channels_list_haul;
 use crate::anim::channels_list_icons::{HeaderIcon, StateMark, icon_button, paint_mark};
 pub(crate) use crate::anim::channels_list_rows::RowFor;
 use crate::anim::channels_list_rows::{self as rows_of, TRANSFORM_GROUPS};
@@ -161,8 +161,6 @@ pub(crate) struct ChannelsList {
     pub(crate) value_drag: Option<crate::anim::channel_value_editors::ValueDrag>,
     /// The open Create / Edit / Change Type dialog (channels_list_user.rs).
     pub(crate) user_dialog: Option<crate::anim::channels_list_user::UserDialog>,
-    /// Haul assignments (CHL-183, session only, provisional).
-    pub(crate) hauls: Hauls,
 }
 
 /// The channel names the panel lists for item `id`, in order: every
@@ -376,7 +374,7 @@ impl Hooks<'_> {
             ui,
             ui.id().with(("channels-haul", key)),
             rect,
-            &self.app.channels_list.hauls,
+            &self.app.editor.scene,
             keys,
             self.selected.contains(&key),
         );

@@ -8,9 +8,10 @@ pub use transforms::workplane_frame;
 pub(crate) use transforms::{absolute_scaling, set_position};
 #[allow(unused_imports)]
 pub use transforms::{
-    action_center, align_tools, angle_snap, element_center, freeze, item_pivots, multi_tools,
-    multi_transform, part_action_center, pivot_service, selection_axes, symmetrize_tool, symmetry,
-    symmetry_fix, symmetry_sides, symmetry_support, transform_repeat, units,
+    action_center, align_tools, angle_snap, auto_axis, element_center, freeze, item_pivots,
+    multi_tools, multi_transform, part_action_center, pivot_service, selection_axes,
+    symmetrize_tool, symmetry, symmetry_fix, symmetry_sides, symmetry_support, transform_repeat,
+    units,
 };
 pub mod bake;
 mod sculpting;
@@ -185,7 +186,8 @@ mod tools;
 pub use tools::kit_tool;
 #[allow(unused_imports)]
 pub use tools::{
-    active_task, click_start, drop_action, haul, numeric, scaffold, tool_card, tool_preset,
+    active_task, channel_haul_session, click_start, drop_action, haul, numeric, scaffold,
+    tool_card, tool_preset,
 };
 #[allow(unused_imports)]
 pub(crate) use tools::{
@@ -262,8 +264,8 @@ pub mod openpbr;
 #[allow(unused_imports)]
 pub use anim::{
     anim_camera_channels, anim_commands, anim_curve, anim_edit, anim_graph, animation,
-    channel_lock, channel_menu_edits, channel_sets, channel_state, channels, layer_channels,
-    time_tick, transform_channel,
+    channel_lock, channel_menu_edits, channel_sets, channel_state, channels, haul_assign,
+    layer_channels, time_tick, transform_channel,
 };
 pub use flatten_ngons::*;
 pub use material::{Material, MaterialKind};

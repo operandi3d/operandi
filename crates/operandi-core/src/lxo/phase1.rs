@@ -154,9 +154,24 @@ pub(super) fn read(chunks: &[Chunk<'_>], c: &mut Control<'_>, preset: bool) -> R
     // scene conversion consumes them) and added once the scene exists.
     let passes = super::render_pass_import::plan(&items, &mut extras, shaders.as_ref(), c)?;
     let frame = super::render_settings_import::frame(&items);
+    // The Render item, kept for its Settings and GI rows (the scene
+    // conversion consumes `items`).
+    let render_items: BTreeMap<u32, RawItem> = items
+        .iter()
+        .filter(|(_, i)| i.kind == "polyRender")
+        .map(|(k, i)| (*k, i.clone()))
+        .collect();
     let mut candidate = scene(layers, items, extras, report, c, preset)?;
-    if let (Some(frame), false) = (frame, preset) {
-        candidate.scene.render.frame = frame;
+    if !preset {
+        // RI-05: a scene made from a file starts from the new-scene
+        // render settings; the file's own rows then go on top.
+        candidate.scene.use_new_scene_render_settings();
+        let render = &mut candidate.scene.render;
+        if let Some(frame) = frame {
+            render.frame = frame;
+        }
+        let notes = super::render_settings_import::settings(&render_items, render);
+        candidate.report.notes.extend(notes);
     }
     if let Some(shaders) = shaders {
         // The tree was validated separately. Item masks name the same
