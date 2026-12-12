@@ -93,6 +93,7 @@ impl Editor {
                 self.set_primitive_params(params)?;
             }
             Command::ArmReduction => self.arm_reduction()?,
+            Command::ArmChannelHaul => self.arm_channel_haul()?,
             Command::InitializeReduction => self.initialize_reduction()?,
             Command::ConfigureReduction(p) => self.configure_reduction(p)?,
             Command::ArmEllipsoid => self.arm_ellipsoid()?,

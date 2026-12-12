@@ -21,7 +21,15 @@ pub(super) const MAX_LOAD_BYTES: u64 = 256 << 30;
 // branches merge in another order. The physics stack (#698 to #862) took
 // 97 to 106 on its branch and became 101 to 109 when it merged after
 // main's 97 (stack rows), 99 (generators) and 100.
-const CURRENT_VERSION: u32 = GENERATOR_LIMIT_VERSION;
+const CURRENT_VERSION: u32 = HAUL_ASSIGNMENTS_VERSION;
+
+/// Version 121: Haul column assignments (Channel Haul, CHL-183;
+/// haul_assign.rs). A v120 build would forget them.
+const HAUL_ASSIGNMENTS_VERSION: u32 = 121;
+
+fn has_haul_assignments(scene: &Scene) -> bool {
+    !scene.animation.hauls.is_empty()
+}
 
 /// Version 120: a Surface or Curve Generator with Max Points (#1168,
 /// generator.rs). A v119 build would refuse the unknown field.
@@ -1364,7 +1372,8 @@ type VersionCheck = fn(&Scene) -> bool;
 
 /// The newest version `scene` needs among these features (96 and later).
 fn native_version_from_96(scene: &Scene) -> Option<u32> {
-    let checks: [(VersionCheck, u32); 23] = [
+    let checks: [(VersionCheck, u32); 24] = [
+        (has_haul_assignments, HAUL_ASSIGNMENTS_VERSION),
         (has_generator_limits, GENERATOR_LIMIT_VERSION),
         (has_transform_stack, TRANSFORM_STACK_VERSION),
         (has_locked_channels, CHANNEL_LOCK_VERSION),
@@ -2119,6 +2128,11 @@ fn settle_document(
 /// Refuses a file that says it is older than the features it holds
 /// (versions 52, 55 and 76 onwards; decode_document checks the rest).
 fn check_newer_features(doc: &Document) -> Result<()> {
+    if doc.version < HAUL_ASSIGNMENTS_VERSION && has_haul_assignments(&doc.scene) {
+        return Err(format!(
+            "Haul assignments require native version {HAUL_ASSIGNMENTS_VERSION}"
+        ));
+    }
     if doc.version < GENERATOR_LIMIT_VERSION && has_generator_limits(&doc.scene) {
         return Err(format!(
             "Generator Max Points require native version {GENERATOR_LIMIT_VERSION}"

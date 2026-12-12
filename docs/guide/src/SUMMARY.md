@@ -200,6 +200,7 @@
 - [Animation]()
     - [Channel panel](animation/channel-panel.md)
     - [Channel status lights](animation/channel-status-lights.md)
+    - [Channel Haul](animation/channel-haul.md)
     - [Graph Editor](animation/graph-editor.md)
     - [Playblast](animation/playblast.md)
     - [Rigid-body physics](animation/rigid-body-physics.md)

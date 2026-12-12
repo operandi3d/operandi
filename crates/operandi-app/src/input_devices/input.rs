@@ -380,6 +380,9 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("Text", ""),
     ("Bridge", ""),
     ("Spike", ""),
+    // CHL-213: C over a 3D view turns Channel Haul on and off; the key is
+    // an extra key scoped to the views (keymap.rs), the row itself has none.
+    (crate::anim::channel_haul_ui::ACTION, ""),
     // Sculpt tab brushes: no default keys (SQ-08, SCT-05).
     ("Sculpt Smooth", ""),
     ("Sculpt Push", ""),

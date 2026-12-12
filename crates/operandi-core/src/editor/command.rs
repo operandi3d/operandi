@@ -81,6 +81,9 @@ pub enum Command {
     ResetSpike,
     /// RED-001 `tool.set poly.reduct on`: arm with Number 0.
     ArmReduction,
+    /// Turns Channel Haul on (channel_haul_session.rs); its own button
+    /// turns it off again.
+    ArmChannelHaul,
     /// RED-002 stationary viewport click: capture the source and its count.
     InitializeReduction,
     /// RED-002 Number (and unavailable weight/Legacy refusals).

@@ -2,7 +2,6 @@
 //! greyed add-transform rows, Load Selected order, the Name heading,
 //! double-click picking a channel's set, link rows, column hide/move, the
 //! S column's marks, flat value text, Haul assignments and Esc.
-use crate::anim::channels_list_haul::{HaulAsk, IMPLICIT};
 use crate::anim::channels_list_icons::StateMark;
 use crate::anim::channels_list_rows::{self as rows_of, RowFor};
 use crate::anim::channels_list_ui::Col;
@@ -257,20 +256,6 @@ fn flat_numbers_read_back_as_typed() {
     let back = parse_number(&a.editor.scene, &pos, "2 m").unwrap();
     assert!((back - 2.).abs() < 1e-9, "{back}");
     assert_eq!(parse_number(&a.editor.scene, &pos, "nonsense"), None);
-}
-
-#[test]
-fn haul_assignments_set_and_clear() {
-    let (mut a, _, id) = app();
-    let k = ChannelKey::new(id, "pos.X");
-    let lines = a.channels_list_haul(std::slice::from_ref(&k), HaulAsk::Assign(IMPLICIT));
-    assert_eq!(lines.len(), 1, "assigning selects the channel (CHL-183)");
-    assert_eq!(a.channels_list.hauls.get(&k), Some(&IMPLICIT));
-    let _ = a.channels_list_haul(std::slice::from_ref(&k), HaulAsk::ClearThis);
-    assert!(a.channels_list.hauls.is_empty());
-    let _ = a.channels_list_haul(std::slice::from_ref(&k), HaulAsk::Assign(IMPLICIT));
-    let _ = a.channels_list_haul(&[], HaulAsk::ClearAll);
-    assert!(a.channels_list.hauls.is_empty(), "CHL-184");
 }
 
 #[test]

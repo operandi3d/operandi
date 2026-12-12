@@ -11510,9 +11510,16 @@ The menu provisionally runs Flip U, Rotate Polygons and Mirror about U = 0.5.
   Right-click an added node: Reset Transform / Delete Transform. Added
   Rotation nodes have no Rotation Order row (they turn in the item's). The Transform matrix and the item-type matrices are greyed
   placeholders; inherit rows are not listed (no inherit flags yet).
-- CHL-180..185: the Haul column records button and direction for the
-  session only (not saved, not undoable); there is no Channel Haul tool
-  yet, and assigning says so in the status bar.
+- CHL-180..185 (provisional): Haul column assignments are scene data
+  (`Animation::hauls`, native v121, undoable). An assignment drag also
+  turns the Channel Haul tool on (C over a 3D view toggles it). OH-Q8:
+  while Channel Haul is on, clicks in a 3D view don't select (UIC-78); an
+  unassigned left or right press does nothing, an unassigned middle press
+  keeps the view's middle gestures, navigation comes first. A drag is one
+  `operandi.channel.setValues` step (locked, driven and locked-item
+  channels left out); Esc, focus loss, a time change, a document switch or
+  any command mid-drag cancels it. Rates are the Value column's. OH-Q9: Clear All clears the items the panel
+  is showing. OH-Q11: Duplicate copies an item's assignments to the copy.
 - CHL-200: the options gear sits at the right end of the panel's header
   (the tab bar has no gear slot).
 - CHL-160: "Edited" uses the constant dot's grey; ChannelStatus::Constant
