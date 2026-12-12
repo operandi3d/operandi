@@ -381,6 +381,9 @@ pub(crate) use menus::effect_cell_text;
 #[path = "shading_panel/layer_rows.rs"]
 mod layer_rows;
 
+#[path = "shading_panel/output_rows.rs"]
+mod output_rows;
+
 #[path = "shading_panel/properties.rs"]
 mod properties;
 
