@@ -362,3 +362,47 @@ fn shader_layers_hold_user_channels() {
         .is_err()
     );
 }
+
+/// RS-T10: a Shader Tree layer's Tags tab: `item.channel tag:<type>` on a
+/// layer sets, reads and (empty) removes a tag, one undo step, saved.
+#[test]
+fn shader_layers_hold_tags() {
+    let mut e = Editor::default();
+    item(&mut e);
+    let id = e
+        .scene
+        .shader_tree
+        .nodes
+        .last()
+        .expect("a default layer")
+        .id;
+    let steps = e.history.undo.len();
+    ok(
+        &mut e,
+        &format!("item.channel name:{{tag:Comment}} value:{{hello}} layer:{id}"),
+    );
+    assert_eq!(e.history.undo.len(), steps + 1);
+    let tags = e.scene.shader_tree.get(id).unwrap().extras.tags().to_vec();
+    assert_eq!(tags.len(), 1);
+    assert_eq!(tags[0].value, "hello");
+    let back = persistence::decode(&persistence::encode(&e.scene).unwrap()).unwrap();
+    assert_eq!(
+        back.shader_tree.get(id).unwrap().extras.tags(),
+        tags.as_slice()
+    );
+    ok(
+        &mut e,
+        &format!("item.channel name:{{tag:Comment}} value:{{}} layer:{id}"),
+    );
+    assert!(e.scene.shader_tree.get(id).unwrap().extras.tags.is_none());
+    assert!(
+        line(
+            &mut e,
+            &format!(
+                "item.channel name:{{tag:Comment}} value:{{x}} layer:{}",
+                id + 10_000
+            )
+        )
+        .is_err()
+    );
+}

@@ -523,15 +523,16 @@ impl Operandi {
             if matches!(node.kind, NodeKind::Material(_)) {
                 return crate::material_layout::TABS.to_vec();
             }
-            // Every layer ends with User Channels (render settings
-            // follow-up, Jason 2026-12-12; a Material lists it in TABS).
-            use crate::material_layout::USER_CHANNELS_TAB;
+            // Every layer ends with User Channels and Tags (RS-T10; a
+            // Material lists them in TABS).
+            use crate::material_layout::{TAGS_TAB, USER_CHANNELS_TAB};
             // #140: a texture layer's Texture Locator is its second tab.
             if matches!(node.kind, NodeKind::Texture(_)) {
                 return vec![
                     "Texture",
                     crate::shading_panel::LOCATOR_TAB,
                     USER_CHANNELS_TAB,
+                    TAGS_TAB,
                 ];
             }
             let own = match node.kind {
@@ -543,7 +544,7 @@ impl Operandi {
                 NodeKind::Texture(_) => "Texture",
                 NodeKind::NodeMaterial(_) => "Node Material",
             };
-            return vec![own, USER_CHANNELS_TAB];
+            return vec![own, USER_CHANNELS_TAB, TAGS_TAB];
         }
         // Display and Assembly come with every item kind (shared tabs,
         // item_common_ui.rs); a light's own tab is named after its kind

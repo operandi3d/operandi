@@ -35,10 +35,12 @@ pages. A shader tree layer's settings show here when you click it in the
 [Shader Tree](shader-tree.md).
 
 Every Shader Tree layer (materials, shaders, groups, textures, render
-outputs) and the **Environment** also end with a **User Channels** tab.
-It works like a mesh item's: **Add User Channel...** makes a channel of
-your own on that layer, which you can key and link like any other. The
-**Environment** also has the usual **Tags** tab.
+outputs) and the **Environment** also end with **User Channels** and
+**Tags** tabs.
+**User Channels** works like a mesh item's: **Add User Channel...** makes a channel of
+your own on that layer, which you can key and link like any other.
+**Tags** holds notes and tags of your own (**Add Tags**, **Remove Tags**),
+like an item's.
 
 In a narrow panel, a label too long to fit beside its field sits on its
 own line above it, and the field takes the whole width underneath. A
