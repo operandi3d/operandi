@@ -375,6 +375,8 @@ mod events;
 
 #[path = "shading_panel/menus.rs"]
 mod menus;
+#[cfg(test)]
+pub(crate) use menus::effect_cell_text;
 
 #[path = "shading_panel/layer_rows.rs"]
 mod layer_rows;

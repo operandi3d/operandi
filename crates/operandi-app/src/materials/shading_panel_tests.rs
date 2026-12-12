@@ -918,3 +918,26 @@ fn the_blend_column_moves_left_when_names_divider_is_dragged() {
     assert!(((after[2] - after[1]) - (before[2] - before[1])).abs() < 0.5);
     assert!(((after[3] - after[2]) - (before[3] - before[2])).abs() < 0.5);
 }
+
+/// #1123 (EC-09): Material and Group rows show a fixed "(all)" with no
+/// menu, even under a group masked to one tag; texture layers keep their
+/// Effect menu.
+#[test]
+fn material_and_group_rows_show_a_fixed_all_effect() {
+    use crate::materials::shading_panel::effect_cell_text;
+    let mut a = box_app();
+    let (group, material) = tagged_box(&mut a);
+    let tree = &a.editor.scene.shader_tree;
+    for id in [group, material] {
+        let node = tree.get(id).unwrap();
+        assert_eq!(effect_cell_text(tree, node), ("(all)".into(), false));
+    }
+    let texture = tree
+        .nodes
+        .iter()
+        .find(|n| matches!(n.kind, NodeKind::Texture(_) | NodeKind::Shader(_)))
+        .unwrap();
+    let (label, menu) = effect_cell_text(tree, texture);
+    assert!(menu);
+    assert_eq!(label, tree.effect_label(texture));
+}
