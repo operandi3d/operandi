@@ -865,12 +865,18 @@ impl State {
                 }
             }
 
+            // OPERANDI PATCH: a symbol typed with Option (macOS Swiss-German
+            // Option+5 = "[") is the symbol, not Option+symbol.
+            let mut modifiers = self.egui_input.modifiers;
+            if operandi_keys::typed_with_option(logical_key, physical_key, modifiers.alt) {
+                modifiers.alt = false;
+            }
             self.egui_input.events.push(egui::Event::Key {
                 key: active_key,
                 physical_key,
                 pressed,
                 repeat: false, // egui will fill this in for us!
-                modifiers: self.egui_input.modifiers,
+                modifiers,
             });
         }
 
@@ -2001,7 +2007,9 @@ pub mod operandi_keys {
 
     pub(crate) fn number(code: KeyCode) -> Option<(u8, bool)> {
         use KeyCode::*;
-        let main = [Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9];
+        let main = [
+            Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
+        ];
         let pad = [
             Numpad0, Numpad1, Numpad2, Numpad3, Numpad4, Numpad5, Numpad6, Numpad7, Numpad8,
             Numpad9,
@@ -2044,6 +2052,34 @@ pub mod operandi_keys {
             .unwrap_or_default()
     }
 
+    /// Whether this key event is a punctuation symbol that Option produced
+    /// on a key that is not the symbol's own (Swiss-German Option+5 types
+    /// "[", where a US keyboard has "[" on its own key). The shortcut then
+    /// means the symbol itself, so the caller drops Option from the chord.
+    /// Letters and the symbol's own key keep Option (Option+[ on a US
+    /// layout types a different character and stays Option+[).
+    pub fn typed_with_option(
+        logical: Option<egui::Key>,
+        physical: Option<egui::Key>,
+        alt: bool,
+    ) -> bool {
+        use egui::Key;
+        alt && logical.is_some()
+            && physical.is_some()
+            && logical != physical
+            && matches!(
+                logical,
+                Some(
+                    Key::OpenBracket
+                        | Key::CloseBracket
+                        | Key::OpenCurlyBracket
+                        | Key::CloseCurlyBracket
+                        | Key::Backslash
+                        | Key::Pipe
+                )
+            )
+    }
+
     /// Keypad Enter presses since the last call.
     pub fn take_keypad_enters() -> usize {
         KEYPAD_ENTERS.swap(0, Ordering::AcqRel)
@@ -2062,6 +2098,37 @@ pub mod operandi_keys {
             assert_eq!(number(KeyCode::Slash), Some((11, false)));
             assert_eq!(number(KeyCode::NumpadDivide), Some((11, true)));
             assert_eq!(number(KeyCode::KeyA), None);
+        }
+
+        #[test]
+        fn option_typed_brackets_lose_option() {
+            use egui::Key;
+            // Swiss-German: Option+5 types "[".
+            assert!(typed_with_option(
+                Some(Key::OpenBracket),
+                Some(Key::Num5),
+                true
+            ));
+            assert!(typed_with_option(
+                Some(Key::CloseBracket),
+                Some(Key::Num6),
+                true
+            ));
+            // Without Option, or on the symbol's own key, nothing changes.
+            assert!(!typed_with_option(
+                Some(Key::OpenBracket),
+                Some(Key::Num5),
+                false
+            ));
+            assert!(!typed_with_option(
+                Some(Key::OpenBracket),
+                Some(Key::OpenBracket),
+                true
+            ));
+            // Letters keep Option.
+            assert!(!typed_with_option(Some(Key::K), Some(Key::V), true));
+            // The oe/ae keys have no logical egui key: physical fallback.
+            assert!(!typed_with_option(None, Some(Key::OpenBracket), true));
         }
 
         #[test]
