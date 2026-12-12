@@ -36,6 +36,12 @@ fn chunk(body: &mut Vec<u8>, id: &[u8; 4], data: &[u8]) {
 /// A one-mesh scene: a quad, then the polygons in `extra` (point lists)
 /// in the same POLS chunk, every polygon tagged with material "Paint".
 fn scene(extra: &[&[u16]]) -> Vec<u8> {
+    scene_with(extra, false)
+}
+
+/// Same, with the extra polygons as one POLS chunk of Hermite curves
+/// (a count, a flags word and the points each) instead of faces.
+fn scene_with(extra: &[&[u16]], hermite: bool) -> Vec<u8> {
     let mut b = Vec::new();
     let mut d = Vec::new();
     u32(&mut d, 16);
@@ -69,9 +75,13 @@ fn scene(extra: &[&[u16]]) -> Vec<u8> {
     }
     chunk(&mut b, b"PNTS", &d);
     let mut d = b"FACE".to_vec();
-    let polygons: Vec<&[u16]> = std::iter::once(&[0u16, 3, 2, 1][..])
-        .chain(extra.iter().copied())
-        .collect();
+    let polygons: Vec<&[u16]> = if hermite {
+        std::iter::once(&[0u16, 3, 2, 1][..]).collect()
+    } else {
+        std::iter::once(&[0u16, 3, 2, 1][..])
+            .chain(extra.iter().copied())
+            .collect()
+    };
     for points in &polygons {
         u16(&mut d, points.len() as u16);
         for &v in *points {
@@ -79,6 +89,17 @@ fn scene(extra: &[&[u16]]) -> Vec<u8> {
         }
     }
     chunk(&mut b, b"POLS", &d);
+    if hermite {
+        let mut h = b"HCRV".to_vec();
+        for points in extra {
+            u16(&mut h, points.len() as u16);
+            u32(&mut h, 0);
+            for &v in *points {
+                u16(&mut h, v);
+            }
+        }
+        chunk(&mut b, b"POLS", &h);
+    }
     let mut d = b"MATR".to_vec();
     for polygon in 0..polygons.len() as u16 {
         u16(&mut d, polygon);
@@ -167,5 +188,22 @@ fn a_line_that_repeats_a_point_imports() {
     let mesh = &c.scene.items[0].mesh;
     assert_eq!(mesh.faces.len(), 2, "nothing is dropped");
     assert!(mesh.attributes.degenerate_faces.contains(&1));
+    assert!(mesh.validate().is_ok());
+}
+
+/// #1195 (the reporter's file): a closed Hermite curve stores its first
+/// point again as its last. It imports as a curve, marked degenerate,
+/// instead of failing the whole file with "Invalid face 0".
+#[test]
+fn a_closed_curve_that_ends_on_its_first_point_imports() {
+    let c = import(&scene_with(&[&[0, 1, 2, 3, 0]], true));
+    let mesh = &c.scene.items[0].mesh;
+    let curve = mesh
+        .faces
+        .iter()
+        .position(|f| f.vertices == vec![0, 1, 2, 3, 0])
+        .expect("the curve is kept");
+    assert!(mesh.is_polyline(curve));
+    assert!(mesh.attributes.degenerate_faces.contains(&(curve as u32)));
     assert!(mesh.validate().is_ok());
 }
