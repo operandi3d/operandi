@@ -11656,3 +11656,10 @@ Spec ac-axis-fields-2026-12-12 (AAX-01..18).
   suggestion, not measured); the square follows the pointer across the
   plane through it square to the view. Provisional.
 - AAX-Q2 No modifier keys on the axis handle drag. Provisional.
+- LAY-50 (**Jason's correction, 2026-12-12, #1191**): the research said "each
+  palette exists once". Wrong: choosing a panel from Layout > Windows/Palettes
+  toggles a floating copy even when the panel is already docked or in a tab.
+  One floating copy per panel at most (not a new one each time). Built for
+  Toolbox, Items and Properties (side_copies.rs); the other palettes already
+  worked this way. The Float entry on a panel's header still moves the panel.
+  Specs (private repo) LAY-50 to be updated to match.

@@ -3591,6 +3591,7 @@ impl Operandi {
         self.viewport(ctx);
         self.autosave_frame(ctx);
         self.floating_windows(ctx);
+        self.side_copy_windows(ctx);
         self.palettes_frame(ctx);
         self.finish_kit_widget_frame();
         self.dot_requests();
