@@ -132,36 +132,8 @@ pub(crate) fn cell(
          that button and direction; click for the clear menu",
     );
     let mut ask = HaulAsk::None;
-    if hit.dragged() && !ui.data(|d| d.get_temp::<bool>(id.with("picked")).unwrap_or(false)) {
-        let total = hit
-            .interact_pointer_pos()
-            .zip(ui.input(|i| i.pointer.press_origin()))
-            .map(|(p, o)| p - o)
-            .unwrap_or_default();
-        let button = [
-            PointerButton::Primary,
-            PointerButton::Middle,
-            PointerButton::Secondary,
-        ]
-        .into_iter()
-        .find(|b| hit.dragged_by(*b))
-        .and_then(button_of);
-        if let Some(button) = button
-            && total.length() >= DRAG_PICK
-        {
-            ui.data_mut(|d| d.insert_temp(id.with("picked"), true));
-            ask = HaulAsk::Assign(Slot {
-                button,
-                axis: if total.y.abs() > total.x.abs() {
-                    Axis::Up
-                } else {
-                    Axis::Sideways
-                },
-            });
-        }
-    }
-    if hit.drag_stopped() {
-        ui.data_mut(|d| d.remove::<bool>(id.with("picked")));
+    if let Some((slot, _)) = pick_slot(ui, id, &hit) {
+        ask = HaulAsk::Assign(slot);
     }
     egui::Popup::menu(&hit).show(|ui| {
         if ui
@@ -189,6 +161,49 @@ pub(crate) fn cell(
         }
     });
     ask
+}
+
+/// A drag on a haul cell (CHL-183, UIC-326): once the press has moved
+/// [`DRAG_PICK`] points, the button and direction it picked, and whether
+/// Ctrl was held (replace rather than add). Once per drag. On a Mac,
+/// Cmd+left stands for the middle button and Cmd+Shift+left for the
+/// right (DL-Q04, as in the 3D view).
+pub(crate) fn pick_slot(ui: &Ui, id: Id, hit: &Response) -> Option<(Slot, bool)> {
+    let picked = id.with("picked");
+    if hit.drag_stopped() {
+        ui.data_mut(|d| d.remove::<bool>(picked));
+        return None;
+    }
+    if !hit.dragged() || ui.data(|d| d.get_temp::<bool>(picked).unwrap_or(false)) {
+        return None;
+    }
+    let total = hit
+        .interact_pointer_pos()
+        .zip(ui.input(|i| i.pointer.press_origin()))
+        .map(|(p, o)| p - o)
+        .unwrap_or_default();
+    if total.length() < DRAG_PICK {
+        return None;
+    }
+    let mods = ui.input(|i| i.modifiers);
+    let button = [
+        PointerButton::Primary,
+        PointerButton::Middle,
+        PointerButton::Secondary,
+    ]
+    .into_iter()
+    .find(|b| hit.dragged_by(*b))
+    .and_then(|b| match (b, crate::haul_view::trackpad_button(mods)) {
+        (PointerButton::Primary, Some(stand_in)) => Some(stand_in),
+        _ => button_of(b),
+    })?;
+    ui.data_mut(|d| d.insert_temp(picked, true));
+    let axis = if total.y.abs() > total.x.abs() {
+        Axis::Up
+    } else {
+        Axis::Sideways
+    };
+    Some((Slot { button, axis }, mods.ctrl))
 }
 
 /// `button` as the haul mark's index (0 left, 1 middle, 2 right).

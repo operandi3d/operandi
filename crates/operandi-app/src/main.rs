@@ -641,6 +641,12 @@ operandi_state! {
     /// The axis of the X/Y/Z group field `number` is drawing, if it is one
     /// (set around the call by Tool Properties, MN-06b).
     drawing_link: Option<usize>,
+    /// FreeHaul stage 2 (UIC-326): the hauls set on the fields' haul icons,
+    /// per tool, over the factory table; for this session.
+    haul_overrides: operandi_core::haul::overrides::Overrides,
+    /// The tool whose number fields Tool Properties is drawing with haul
+    /// icons (set around the draw by `tool_panel`, UIC-326).
+    drawing_haul: Option<crate::haul_view::Owner>,
     /// The primary button is down in the viewport: everything from press
     /// to release is one tweak of the active tool (mid-tool undo).
     pointer_held: bool,

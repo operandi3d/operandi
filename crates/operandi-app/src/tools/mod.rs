@@ -38,6 +38,8 @@ pub(crate) mod haul_meshop_tests;
 pub(crate) mod haul_session_tests;
 #[cfg(test)]
 pub(crate) mod haul_tests;
+#[cfg(test)]
+pub(crate) mod haul_user_tests;
 pub(crate) mod help_mode;
 #[cfg(test)]
 pub(crate) mod help_mode_tests;
