@@ -59,6 +59,12 @@ The **Performance** tab holds rows that change how fast a render runs and how mu
 | **Tile Size** | Width and height of each piece, in pixels. Smaller saves memory, bigger is faster. Greyed while **Use Tiling** is off. | 2048 px |
 | **Texture Size Limit** | Final renders shrink images bigger than this many pixels a side, to save memory. 0 keeps full size. | 0 |
 
+## Render Output properties
+
+A Render Output in the Shader Tree keeps all its rows on one **Render Output** tab, in groups split by thin lines: the file and switches, then **Denoising** (Final Color only), exposure, input levels and clamping, tone mapping, colour adjustments, output levels, vignette, and last the numbers the file holds (**Gamma**, **Colorspace**).
+
+Rows only some outputs use appear only on those outputs: **Cryptomatte Type** and **Levels** on a Cryptomatte output, the **Light Path Expression** rows on a Light Path Expressions output, **Remap Pixel Values** and **Maximum Depth** on a Depth output, **Occlusion Range** on an Ambient Occlusion output, and **Normalize** on the normal outputs. A row that needs another row turned on is greyed until it is, such as **Clamp Threshold** under **Clamp Colors**, or **Film Speed (ISO)** until **Exposure Control** is **Photographic**.
+
 ## Common tasks
 
 ### Render a picture with a see-through background

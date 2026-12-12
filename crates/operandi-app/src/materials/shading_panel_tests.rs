@@ -942,3 +942,63 @@ fn material_and_group_rows_show_a_fixed_all_effect() {
     assert!(menu);
     assert_eq!(label, tree.effect_label(texture));
 }
+
+/// Every text drawn this frame.
+fn drawn_texts(out: &egui::FullOutput) -> Vec<String> {
+    out.shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::Shape::Text(t) => Some(t.galley.job.text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// RS-T03/T05: a Render Output shows the rows its Effect uses and hides
+/// the rest; settings nothing renders (Contours, Occlusion Rays, Maximum
+/// Motion, a per-output denoiser) are never shown.
+#[test]
+fn render_output_rows_follow_the_effect() {
+    use operandi_core::shader_tree::OutputEffect;
+    let tall = vec2(1440., 3000.);
+    let (mut a, ctx) = shading_app();
+    let final_color = a
+        .editor
+        .scene
+        .shader_tree
+        .nodes
+        .iter()
+        .find(|n| n.kind == NodeKind::RenderOutput(OutputEffect::FinalColor))
+        .unwrap()
+        .id;
+    a.shading.selected = vec![final_color];
+    draw(&mut a, &ctx, tall, vec![]);
+    let texts = drawn_texts(&draw(&mut a, &ctx, tall, vec![]));
+    let has = |t: &[String], s: &str| t.iter().any(|x| x == s);
+    for row in [
+        "Denoising",
+        "Exposure Control",
+        "Tone Map Type",
+        "Vignette Amount",
+        "Gamma",
+    ] {
+        assert!(has(&texts, row), "Final Color lacks {row}");
+    }
+    for row in [
+        "Contours",
+        "Occlusion Rays",
+        "Maximum Motion",
+        "Maximum Depth",
+        "Cryptomatte Type",
+        "Light Path Expression",
+    ] {
+        assert!(!has(&texts, row), "Final Color shows {row}");
+    }
+    let tree = &mut a.editor.scene.shader_tree;
+    let k = tree.nodes.iter().position(|n| n.id == final_color).unwrap();
+    tree.nodes[k].kind = NodeKind::RenderOutput(OutputEffect::Depth);
+    draw(&mut a, &ctx, tall, vec![]);
+    let texts = drawn_texts(&draw(&mut a, &ctx, tall, vec![]));
+    assert!(has(&texts, "Maximum Depth"), "Depth lacks Maximum Depth");
+    assert!(!has(&texts, "Denoising"), "only Final Color has Denoising");
+}
