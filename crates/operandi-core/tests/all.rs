@@ -431,6 +431,8 @@ mod ik_switch;
 mod ik_ties;
 #[path = "ik_two_bone.rs"]
 mod ik_two_bone;
+#[path = "import_skip_unreadable.rs"]
+mod import_skip_unreadable;
 #[path = "incidence_effects.rs"]
 mod incidence_effects;
 #[cfg(operandi_specs)]
