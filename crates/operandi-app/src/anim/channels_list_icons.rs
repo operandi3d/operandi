@@ -61,11 +61,14 @@ pub(crate) const BUTTON: f32 = 18.;
 const ART_INSET: f32 = 1.;
 /// The CHL-133 corner square's side, points.
 const CORNER_SQUARE: f32 = 3.;
-/// The Haul mark's mouse picture, points across (the placeholder's mouse
-/// was 12 pt tall).
-const HAUL_MOUSE: f32 = 14.;
+/// The Haul mark's mouse picture, points across: a full row's height, so
+/// the lit button reads (Jason 2026-12-12: 14 pt was hard to make out).
+const HAUL_MOUSE: f32 = 18.;
 /// The Haul mark's drag-arrow picture, points across.
-const HAUL_DRAG: f32 = 12.;
+const HAUL_DRAG: f32 = 16.;
+/// How far the arrow tucks under the mouse picture's empty right margin
+/// (the rendered mouse fills about half its square), points.
+const HAUL_TUCK: f32 = 3.;
 /// Space before the Haul mark's mouse, points.
 const HAUL_MARGIN: f32 = 1.;
 /// The on frame's width, points (CHL-132).
@@ -288,7 +291,10 @@ pub(crate) fn paint_haul(
         Vec2::splat(HAUL_MOUSE),
     );
     let drag_rect = Rect::from_min_size(
-        pos2(mouse_rect.right(), r.center().y - HAUL_DRAG / 2.),
+        pos2(
+            mouse_rect.right() - HAUL_TUCK,
+            r.center().y - HAUL_DRAG / 2.,
+        ),
         Vec2::splat(HAUL_DRAG),
     );
     for (rect, icon) in [(mouse_rect, mouse), (drag_rect, drag)] {
