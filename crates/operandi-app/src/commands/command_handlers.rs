@@ -1003,7 +1003,7 @@ fn menu_answers(r: &mut Commands) {
                     .and_then(|b| b[0].map(str::to_owned))
             })
             .unwrap_or_default();
-        CommandState::lit(a.palette_open(&hash))
+        CommandState::lit(a.palette_shown(&hash))
     })
     .unwrap_or_else(|e| panic!("{e}"));
 }

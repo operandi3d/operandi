@@ -1514,9 +1514,11 @@ pub fn finish_mesh(mesh: &mut Mesh, name: &str, notes: &mut Vec<String>) -> Resu
         .filter(|&f| {
             let face = &mesh.faces[f as usize];
             // A line has no area by nature; it isn't a degenerate polygon.
-            !mesh.is_polyline(f as usize)
-                && (crate::keyholes::repeats(&face.vertices)
-                    || mesh.normal(f as usize) == DVec3::ZERO)
+            // But one that repeats a point (a two-point line from a point
+            // to itself, #1195) is kept and marked like any other
+            // repeating polygon, or validation fails the whole file.
+            crate::keyholes::repeats(&face.vertices)
+                || (!mesh.is_polyline(f as usize) && mesh.normal(f as usize) == DVec3::ZERO)
         })
         .collect::<Vec<u32>>()
         .into_iter()
