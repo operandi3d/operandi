@@ -193,11 +193,14 @@ fn properties_labels_right_align_and_side_tabs_follow_the_selection() {
     // (RS-T10).
     a.shading.selected = vec![1];
     draw(&mut a, &ctx, SIZE, vec![]);
-    assert_eq!(a.property_tabs(), vec!["Render Output", "User Channels"]);
+    assert_eq!(
+        a.property_tabs(),
+        vec!["Render Output", "User Channels", "Tags"]
+    );
     a.shading.selected = vec![3];
     draw(&mut a, &ctx, SIZE, vec![]);
     let out = draw(&mut a, &ctx, SIZE, vec![]);
-    assert_eq!(a.property_tabs(), vec!["Shader", "User Channels"]);
+    assert_eq!(a.property_tabs(), vec!["Shader", "User Channels", "Tags"]);
     // Labels sit flush right against one control column.
     let edges = label_right_edges(&out, &["Blend Mode", "Opacity", "Indirect Illum Type"]);
     for e in &edges {
@@ -540,7 +543,7 @@ fn material_rows_sit_in_tabs_and_sections() {
     assert!(!has(&t, "Refractive Index"));
     assert!(!has(&t, "Opacity"));
     a.properties_tab = "Tags".into();
-    assert!(has(&texts(&mut a), "None yet"));
+    assert!(has(&texts(&mut a), "Add Tags"));
     // Editing a row in a section still edits the Material.
     a.properties_tab = "Rays".into();
     assert!(has(&texts(&mut a), "Reflection Rays"));
@@ -765,7 +768,10 @@ fn a_light_clicked_in_the_shader_tree_shows_its_properties() {
     assert!(tabs.contains(&DISPLAY_TAB), "{tabs:?}");
     a.shading.selected = vec![1];
     assert!(!a.shading_light_selected());
-    assert_eq!(a.property_tabs(), vec!["Render Output", "User Channels"]);
+    assert_eq!(
+        a.property_tabs(),
+        vec!["Render Output", "User Channels", "Tags"]
+    );
 }
 
 #[test]

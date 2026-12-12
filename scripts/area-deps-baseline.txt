@@ -170,6 +170,7 @@ app/presets -> app/view
 app/presets -> app/window_layout
 app/render -> app/(root)
 app/render -> app/anim
+app/render -> app/commands
 app/render -> app/files
 app/render -> app/graphics
 app/render -> app/input_devices

@@ -872,6 +872,9 @@ impl Operandi {
         if self.properties_tab == crate::material_layout::USER_CHANNELS_TAB {
             return self.layer_user_channels_tab(ui, node.id);
         }
+        if self.properties_tab == crate::material_layout::TAGS_TAB {
+            return self.layer_tags_tab(ui, node.id);
+        }
         if nodes.len() > 1 {
             // Gang-editing several layers of one type comes later.
             ui.weak(format!(
