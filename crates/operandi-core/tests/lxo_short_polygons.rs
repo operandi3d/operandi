@@ -157,3 +157,15 @@ fn a_polygon_with_no_points_is_skipped_and_named() {
         c.report.notes
     );
 }
+
+/// #1195: a line from a point to itself (or one that revisits a point)
+/// imports, marked degenerate, instead of failing the file with
+/// "Invalid face".
+#[test]
+fn a_line_that_repeats_a_point_imports() {
+    let c = import(&scene(&[&[1, 1]]));
+    let mesh = &c.scene.items[0].mesh;
+    assert_eq!(mesh.faces.len(), 2, "nothing is dropped");
+    assert!(mesh.attributes.degenerate_faces.contains(&1));
+    assert!(mesh.validate().is_ok());
+}
