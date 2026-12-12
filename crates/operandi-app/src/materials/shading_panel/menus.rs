@@ -852,6 +852,10 @@ impl Operandi {
                 .into_iter()
                 .find(|t| *t == self.properties_tab)
                 .unwrap_or(crate::render_item_ui::FRAME_TAB);
+            if tab == crate::render_item_ui::USER_CHANNELS_TAB {
+                let owner = operandi_core::layer_channels::RENDER_ITEM_KEY;
+                return self.owner_user_channels_tab(ui, owner);
+            }
             return self.render_item_rows(ui, tab);
         }
         let tree = &self.editor.scene.shader_tree;

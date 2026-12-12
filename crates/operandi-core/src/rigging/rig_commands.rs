@@ -104,6 +104,9 @@ pub fn evaluated_world(scene: &Scene, item: u64) -> DMat4 {
 }
 
 fn item_name(scene: &Scene, id: u64) -> String {
+    if id == crate::layer_channels::RENDER_ITEM_KEY {
+        return "Render".into();
+    }
     if let Some(layer) = crate::layer_channels::layer_of(id) {
         return format!("layer {layer}");
     }
@@ -117,6 +120,8 @@ fn item_name(scene: &Scene, id: u64) -> String {
 /// channels too).
 fn check_owner(scene: &Scene, id: u64) -> Result<(), String> {
     match crate::layer_channels::layer_of(id) {
+        // The Render item (RS-T10): always there.
+        Some(0) => Ok(()),
         Some(layer) if scene.shader_tree.get(layer).is_some() => Ok(()),
         Some(layer) => Err(format!("No layer {layer}")),
         None => check_item(scene, id),

@@ -51,6 +51,8 @@ Folded at first.
 
 The **Frame** tab's **Frame Options** has **Transparent Background**: the environment still lights the scene, but final renders show it as see-through, for putting the picture over another. Default off.
 
+The last tab, **User Channels**, holds channels of your own on the Render item (**Add User Channel...**), which you can key and link like any other channel.
+
 The **Performance** tab holds rows that change how fast a render runs and how much memory it takes, not how it looks:
 
 | Name | What it does | Default |
