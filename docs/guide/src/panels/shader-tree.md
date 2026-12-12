@@ -31,7 +31,8 @@ Color Output**, a **Base Shader** and a **Base Material**, plus the
 
 - **Select a layer**: click it; its settings show in the
   [Properties panel](properties.md).
-- **Rename a layer or group**: right-click it and choose **Rename…**. Only
+- **Rename a layer or group**: right-click it and choose **Rename…**, or
+  select it and press **Enter**. Only
   its label in the tree changes. A material group keeps the same material:
   its polygons keep their material name.
 - **Rename a material**: right-click its material group and choose

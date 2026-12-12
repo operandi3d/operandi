@@ -205,6 +205,12 @@ impl Operandi {
         self.scene_focus_tab = Some(kind);
         ui.memory_mut(|m| m.request_focus(Id::new("scene-list-focus")));
     }
+    /// Does scene list `kind` have the keyboard focus (its last click was
+    /// in it)?
+    pub(crate) fn scene_list_focused(&self, ui: &Ui, kind: panel_registry::PanelKind) -> bool {
+        self.scene_focus_tab == Some(kind)
+            && ui.memory(|m| m.has_focus(Id::new("scene-list-focus")))
+    }
     /// The upper panel group (Items, Shader Tree, Groups by default).
     pub(crate) fn items_section(&mut self, ui: &mut Ui, upper: Rect) {
         self.group_section(ui, upper, upper, false);

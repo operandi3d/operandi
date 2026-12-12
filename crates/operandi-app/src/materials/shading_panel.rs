@@ -319,6 +319,8 @@ impl Operandi {
                 _ => None,
             })
             .collect();
+        let focused = self.scene_list_focused(ui, crate::panel_registry::PanelKind::ShaderTree);
+        self.shading.tree.enter_renames(ui, &rows, focused);
         let mut state = std::mem::take(&mut self.shading.tree);
         let mut editors = std::mem::take(&mut self.text_editors);
         let events = tree_list::show(
