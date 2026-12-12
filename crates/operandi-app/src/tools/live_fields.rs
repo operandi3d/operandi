@@ -68,6 +68,8 @@ pub(crate) fn refusal(label: &str, error: impl std::fmt::Display) -> String {
 
 impl ToolFields for LiveFields {
     type P = LiveP;
+    // UIC-326: its number fields carry haul icons.
+    const HAUL_PANEL: Option<crate::haul_view::Panel> = Some(crate::haul_view::Panel::Live);
     fn params(app: &Operandi) -> Option<LiveP> {
         let live = live_tool(app)?;
         Some(LiveP {

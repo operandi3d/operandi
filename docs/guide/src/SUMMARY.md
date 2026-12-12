@@ -10,6 +10,7 @@
     - [Tool Properties](panels/tool-properties.md)
     - [Channels](panels/channels.md)
     - [Action Centers](interface/action-centers.md)
+    - [Dragging tool values (hauling)](interface/hauling.md)
     - [Properties panel](panels/properties.md)
     - [Falloffs in the Mesh Stack](panels/mesh-stack-falloffs.md)
     - [Mesh Stack selections](panels/mesh-stack-selections.md)

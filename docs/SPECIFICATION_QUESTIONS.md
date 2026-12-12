@@ -11520,6 +11520,21 @@ The menu provisionally runs Flip U, Rotate Polygons and Mirror about U = 0.5.
   channels left out); Esc, focus loss, a time change, a document switch or
   any command mid-drag cancels it. Rates are the Value column's. OH-Q9: Clear All clears the items the panel
   is showing. OH-Q11: Duplicate copies an item's assignments to the copy.
+- FreeHaul stage 2, UIC-326 (provisional, Jason 12-12 "sensible rules
+  for now"): tool hauls the user sets on a field's haul icon are session
+  overrides per tool (`haul::overrides`), not undo steps and not saved
+  (stage 4 saves defaults). A drag adds (OH-02), Ctrl replaces; Clear All
+  (OH-Q9) clears every slot of that tool, factory ones included, until
+  restart. OH-Q12: a value driven by several slots shows the first slot's
+  mark; the tooltip lists all. Icons only on the panels the drag writes
+  through (Live, Primitive, Smooth Shift, Cone, Ellipsoid, Shape): Bridge,
+  Spike and Mesh Stack op fields have none yet. Press order: a user's
+  right or middle value is checked before the tools' own right and middle
+  gestures (after navigation); a user's left value after the handle hit,
+  with no modifier or Ctrl only. Still clicks keep their job (transform
+  tools: left/right place the Action Center, middle repeats; MR-01 repeat;
+  Smooth Shift clone). Create sessions keep their own left drag. Ctrl makes
+  a user's left haul ten times finer, as DT-09/DT-22.
 - CHL-200: the options gear sits at the right end of the panel's header
   (the tab bar has no gear slot).
 - CHL-160: "Edited" uses the constant dot's grey; ChannelStatus::Constant
