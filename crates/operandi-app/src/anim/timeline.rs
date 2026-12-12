@@ -1869,7 +1869,7 @@ impl Operandi {
                 ui,
                 Icon::GraphEditor,
                 "Graph Editor",
-                "",
+                "Graph Editor",
                 "operandi.graph.open",
             );
             self.tbi(
