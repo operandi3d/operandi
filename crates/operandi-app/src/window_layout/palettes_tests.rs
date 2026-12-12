@@ -152,7 +152,7 @@ fn lay50_the_menu_toggles_a_floating_copy_beside_the_docked_panel() {
     let (mut a, ctx) = app(&root);
     let docked = a.viewport_rect;
     let line = app_menu::line_action("layout.window hash:toolbox");
-    a.menu_action(&ctx, line.clone());
+    a.menu_action(&ctx, line);
     assert!(a.palettes.copies.contains("toolbox"));
     assert!(a.palette_shown("toolbox"));
     assert!(!a.is_floating(Panel::Toolbox), "the docked panel stays");
