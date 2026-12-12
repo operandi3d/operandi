@@ -77,6 +77,9 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
   newest first, by file name (with the folder when two share a name),
   and ends with Clear Menu; a file that has gone is dropped when picked.
   [OP] [Owner-approved, 2026-11-28]
+  Mac menu bar (the maintainer, 2026-12-12, #1128): shortcuts sit in the system's
+  own shortcut column in the system's own colour, the same for every
+  menu, wherever the system can draw them.
 - **UIC-11** Under the menu bar sits the layout bar: one tab per layout
   (workspace). Clicking a tab switches to that layout. [ref]
 - **UIC-12** A "+" after the last tab creates a new layout, added at the
