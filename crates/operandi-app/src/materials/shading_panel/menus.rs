@@ -828,10 +828,10 @@ impl Operandi {
         match self.shading.environment {
             Some(crate::environment_ui::EnvironmentRow::Item(id)) => {
                 // RS-T10: the Environment ends with User Channels and Tags.
-                if self.properties_tab == crate::item_extras_ui::CHANNELS_TAB {
+                if self.properties_tab == crate::material_layout::USER_CHANNELS_TAB {
                     return self.owner_user_channels_tab(ui, id);
                 }
-                if self.properties_tab == crate::item_extras_ui::TAGS_TAB
+                if self.properties_tab == crate::material_layout::TAGS_TAB
                     && self.editor.scene.selection.item == Some(id)
                 {
                     return self.tags_tab(ui);
