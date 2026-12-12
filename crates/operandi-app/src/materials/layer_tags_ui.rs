@@ -47,12 +47,18 @@ impl Operandi {
         let mut text: String =
             ui.data_mut(|d| d.get_temp(key).unwrap_or_else(|| tag.value.clone()));
         let r = crate::option_row::row(ui, &tag.kind, |ui| {
-            let edit = if tag.kind == COMMENT_TAG {
-                TextEdit::multiline(&mut text).desired_rows(3)
+            let multi = tag.kind == COMMENT_TAG;
+            let edit = if multi {
+                TextEdit::multiline(&mut text)
             } else {
                 TextEdit::singleline(&mut text)
             };
-            ui.add(edit.desired_width(ui.available_width()))
+            let r = ui.add(
+                edit.desired_rows(if multi { 3 } else { 1 })
+                    .desired_width(ui.available_width()),
+            );
+            crate::numeric_tab::register(ui, &r, Some(text.as_str()));
+            r
         })
         .inner;
         self.text_editors.insert(r.id);
@@ -76,6 +82,7 @@ impl Operandi {
             ui.separator();
             let mut name: String = ui.data_mut(|d| d.get_temp(custom).unwrap_or_default());
             let r = ui.add(TextEdit::singleline(&mut name).hint_text("Custom tag type"));
+            crate::numeric_tab::register(ui, &r, Some(name.as_str()));
             self.text_editors.insert(r.id);
             ui.data_mut(|d| d.insert_temp(custom, name.clone()));
             let typed = name.trim();
