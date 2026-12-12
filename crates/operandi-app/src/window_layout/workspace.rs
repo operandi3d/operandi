@@ -395,10 +395,18 @@ impl Operandi {
         // #140: a texture layer's Layer / Texture Locator choice is the
         // Shader Tree's (its locator row opens the Texture Locator tab), so
         // the strip shows and sets that.
+        // Tabs after those two (User Channels, Tags; RS-T10) are ordinary.
         let locator_tabs =
-            self.shading_tab() && tabs.len() == 2 && tabs[1] == crate::shading_panel::LOCATOR_TAB;
+            self.shading_tab() && tabs.len() >= 2 && tabs[1] == crate::shading_panel::LOCATOR_TAB;
+        let later = tabs
+            .iter()
+            .skip(2)
+            .position(|t| *t == self.properties_tab)
+            .map(|k| k + 2);
         let active = if locator_tabs {
-            usize::from(self.shading.layer_tab == crate::shading_panel::LayerTab::TextureLocator)
+            later.unwrap_or(usize::from(
+                self.shading.layer_tab == crate::shading_panel::LayerTab::TextureLocator,
+            ))
         } else {
             tabs.iter()
                 .position(|t| *t == self.properties_tab)
