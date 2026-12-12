@@ -20,7 +20,7 @@ Tree** tab of the panel at the top right.
 | Eye column | Turns a layer on or off. |
 | **B** | Blend mode. |
 | **%** | How strongly the layer applies (its opacity). |
-| **Effect** | What the layer sets: **Final Color**, **Alpha**, **Full Shading** and so on. |
+| **Effect** | What the layer sets: **Final Color**, **Alpha**, **Full Shading** and so on. Material and Material Group rows always show **(all)** and can't be changed. |
 
 A new scene has a **Render** item with an **Alpha Output**, a **Final
 Color Output**, a **Base Shader** and a **Base Material**, plus the
