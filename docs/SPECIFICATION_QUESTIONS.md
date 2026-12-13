@@ -11777,3 +11777,14 @@ The original Base property detects the `rootMotion` piece. Import currently dete
 - **ACSF-3C-Q02.** On a rig mesh, rebuild from polygon selection sets. Which imported region naming schemes should be accepted? Provisionally match exact module IDs and controller roles and report overlaps.
 - **ACSF-3C-Q03.** Run mirrored Auto Setup where both sides already have source assignments. Which side wins a disagreement? Provisionally preserve each source assignment and fill only unclaimed counterparts across mesh-local X or topology.
 - **ACSF-3C-Q04.** Rename a rig module or replace its mesh topology after assigning a region. Which edits should transfer regions to new owners or faces? Provisionally retain known polygon survivors and resolve owners by role. Reassign regions whose role or polygon has been replaced.
+
+## Image generation outputs (IG-Q01, 2026-12-13, provisional)
+
+- **IG-Q01 Scope:** Material ID, Line Art, Normal Space and Depth's
+  Normalize are Operandi's own (asked for by Leo to feed image
+  generators); no spec covers them. Starting state: a scene with two
+  items sharing a material. Actions: Render > Add Image Generation
+  Outputs, F9. Unclear: should Line Art follow the researched Final
+  Color Contours behaviour instead of being its own output, and are the
+  Image Generation normal colours (red left, green up, blue toward the
+  camera) the right default for that space?
