@@ -279,6 +279,47 @@ impl Run {
     }
 }
 
+/// The longest the idle packer is given to pack the scene.
+const IDLE_PACK_MOST_SECS: f64 = 600.;
+
+/// Frames, a look apart, until the idle packer (items/idle_packer.rs,
+/// huge-scene E3e) has packed every mesh it may (`idle_pack`: its seconds
+/// include the 2 s quiet wait), then the memory readout and a second full
+/// orbit (`orbit_packed`): a packed mesh the view opened again would show
+/// there as slow frames and memory climbing back. The `PACKED` line says
+/// how many rest packed, and how many packed meshes were opened again to
+/// be read (on this thread).
+fn idle_pack(run: &mut Run, a: &mut Operandi) {
+    let opens = operandi_core::mesh_slot::read_opens();
+    run.measure(a, "idle_pack", |run, a| {
+        let t = Instant::now();
+        let mut frames = Vec::new();
+        while !a.idle_packer.has_nothing_left() && t.elapsed().as_secs_f64() < IDLE_PACK_MOST_SECS {
+            std::thread::sleep(FILL_LOOK);
+            frames.push(run.frame(a, vec![]));
+        }
+        (frames, 0)
+    });
+    run.readout(a, "idle_pack");
+    run.measure(a, "orbit_packed", |run, a| {
+        let frames = run.frames(a, ORBIT_FRAMES, |a, _| {
+            a.camera.yaw += std::f64::consts::TAU / ORBIT_FRAMES as f64;
+            Vec::new()
+        });
+        (frames, 0)
+    });
+    let reopened = operandi_core::mesh_slot::read_opens() - opens;
+    let items = &a.editor.scene.items;
+    let packed = items.iter().filter(|i| i.mesh.is_packed()).count();
+    let (jobs, given_up) = a.idle_packer.counts();
+    println!(
+        "PACKED {} {packed} of {} items; packed by jobs {jobs}, given up {given_up}, reopens {reopened}",
+        run.scene,
+        items.len()
+    );
+    run.readout(a, "orbit_packed");
+}
+
 /// Each mesh item's world box corners (points' box through its placement),
 /// read once before a fill.
 fn item_bounds(a: &Operandi) -> std::collections::HashMap<u64, [DVec3; 8]> {
@@ -507,6 +548,9 @@ fn run_actions(run: &mut Run, a: &mut Operandi, path: &std::path::Path, scratch:
     run.measure(a, "undo", |run, a| (run.command(a, "Undo"), 0));
     run.measure(a, "redo", |run, a| (run.command(a, "Redo"), 0));
     run.readout(a, "redo");
+    if crate::items::idle_packer::enabled() {
+        idle_pack(run, a);
+    }
     run.measure(a, "journal_write", |_, a| {
         (Vec::new(), journal_bytes(&a.editor.scene, scratch))
     });
