@@ -116,7 +116,7 @@ impl Operandi {
                 .copied(),
             normal,
         };
-        self.snap_path_point(at, None, &own, &path, lock, r)
+        self.snap_path_point(at, &own, &path, lock, r)
     }
 
     /// CSN-01..05: a Curve Slice point at the work-plane point `at`,

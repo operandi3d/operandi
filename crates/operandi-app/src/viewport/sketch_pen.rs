@@ -214,7 +214,6 @@ impl Operandi {
             return point;
         };
         let points = draft.points();
-        let moving = dragged.and_then(|i| points.get(i).copied());
         let own: Vec<DVec3> = points
             .iter()
             .enumerate()
@@ -241,18 +240,16 @@ impl Operandi {
         };
         // SNH-Q01: direction locks act only while a point is dragged
         // (press-drag to place, or moving one), never on a plain click.
-        self.snap_path_point(point, moving, &own, &path, dragged.is_some(), r)
+        self.snap_path_point(point, &own, &path, dragged.is_some(), r)
     }
     /// The Pen's and Pen Slice's shared snap (DSN-08/10, SN2-34..37):
     /// `point` snapped to the active targets (`own` are the path's other
-    /// points, targets too; `moving` is the dragged point's old place,
-    /// never one); with no point target in range, the segment from
+    /// points, targets too); with no point target in range, the segment from
     /// `path.from` locks to World Axis / Straight Line / Right Angle when
     /// those are ticked. Unchanged when snapping is off.
     pub(crate) fn snap_path_point(
         &mut self,
         point: DVec3,
-        moving: Option<DVec3>,
         own: &[DVec3],
         path: &crate::snap_kinds::Path,
         dragging: bool,
@@ -263,9 +260,13 @@ impl Operandi {
         if !targets.any() {
             return point;
         }
-        let moving: Vec<DVec3> = moving.into_iter().collect();
         // SN2-37: a point target in range wins over a direction lock.
-        if let Some(snapped) = self.snap_draw_point(point, &moving, own, None, r) {
+        // #1936: nothing in the scene moves while a path point is dragged
+        // (the draft lives in the session, not in a mesh), so no mesh point
+        // is left out. Leaving out the one the dragged point sits on made
+        // it drop the target every other frame: a flicker, and a point
+        // placed at the bare pointer, just off the vertex.
+        if let Some(snapped) = self.snap_draw_point(point, &[], own, None, r) {
             return snapped;
         }
         if !dragging {

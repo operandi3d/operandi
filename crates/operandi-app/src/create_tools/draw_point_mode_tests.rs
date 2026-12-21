@@ -809,6 +809,49 @@ fn dsn_pen_point_stays_snapped_while_the_pointer_moves_within_range() {
     assert_eq!(pen_points(&a)[1], target, "{}", a.status);
 }
 
+/// #1936: the snapped Pen point holds on the target on EVERY frame of the
+/// drag, not just on alternate ones. The point used to leave out the mesh
+/// point it was sitting on as "its own", so it let go of the target on the
+/// next frame (landing at the bare pointer) and caught it again on the one
+/// after: a flicker, and a point placed slightly off the vertex.
+#[test]
+fn pen_point_on_a_target_never_lets_go_of_it_mid_drag() {
+    let (mut a, ctx) = empty_app();
+    let target = DVec3::new(3., 3., 0.);
+    add_curve(
+        &mut a,
+        vec![target, DVec3::new(4., 3., 0.)],
+        false,
+        curve_kind(),
+    );
+    a.start_interactive_pen();
+    for &p in &four()[..3] {
+        assert!(a.run_ok(Command::PenCapture(p)), "{}", a.status);
+    }
+    a.snapping.enabled = true;
+    frame(&mut a, &ctx, vec![]);
+    let start = screen(&a, four()[1]);
+    frame(&mut a, &ctx, vec![Event::PointerMoved(start)]);
+    frame(
+        &mut a,
+        &ctx,
+        vec![button(start, true, PointerButton::Primary, Modifiers::NONE)],
+    );
+    let near = short_of(&a, four()[1], target, 6.);
+    for step in 0..6 {
+        let at = near + vec2(step as f32 * 0.5, 0.);
+        frame(&mut a, &ctx, vec![Event::PointerMoved(at)]);
+        assert_eq!(
+            pen_points(&a)[1],
+            target,
+            "frame {step} let go of the target ({})",
+            a.status
+        );
+    }
+    release(&mut a, &ctx, near, Modifiers::NONE);
+    assert_eq!(pen_points(&a)[1], target, "{}", a.status);
+}
+
 /// The same for a Tube path point.
 #[test]
 fn dsn_tube_point_stays_snapped_while_the_pointer_moves_within_range() {
