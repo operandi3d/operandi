@@ -31,6 +31,13 @@ Freeze Instancer
   Teapot
   Teapot in New Mesh
   Plane in New Mesh
+> Propagate
+  Propagate Item
+  Propagate Item then Group
+  Propagate Clone
+  Propagate Children
+  ---
+  Replace with Instance
 ## mesh: Item
 Create Environment
 Create Locator
@@ -64,6 +71,13 @@ Freeze Instancer
   Teapot
   Teapot in New Mesh
   Plane in New Mesh
+> Propagate
+  Propagate Item
+  Propagate Item then Group
+  Propagate Clone
+  Propagate Children
+  ---
+  Replace with Instance
 ## scenes: Item
 Create Environment
 Create Locator
@@ -97,6 +111,13 @@ Freeze Instancer
   Teapot
   Teapot in New Mesh
   Plane in New Mesh
+> Propagate
+  Propagate Item
+  Propagate Item then Group
+  Propagate Clone
+  Propagate Children
+  ---
+  Replace with Instance
 ## tool: Item
 Create Environment
 Create Locator
@@ -130,6 +151,13 @@ Freeze Instancer
   Teapot
   Teapot in New Mesh
   Plane in New Mesh
+> Propagate
+  Propagate Item
+  Propagate Item then Group
+  Propagate Clone
+  Propagate Children
+  ---
+  Replace with Instance
 ## item: Item
 Create Environment
 Create Locator
@@ -163,6 +191,13 @@ Freeze Instancer
   Teapot
   Teapot in New Mesh
   Plane in New Mesh
+> Propagate
+  Propagate Item
+  Propagate Item then Group
+  Propagate Clone
+  Propagate Children
+  ---
+  Replace with Instance
 ## session: Item
 Create Environment
 Create Locator
@@ -196,6 +231,13 @@ Freeze Instancer
   Teapot
   Teapot in New Mesh
   Plane in New Mesh
+> Propagate
+  Propagate Item
+  Propagate Item then Group
+  Propagate Clone
+  Propagate Children
+  ---
+  Replace with Instance
 ## modal: Item
 Create Environment (greyed: Finish the open dialog, menu or drag first)
 Create Locator (greyed: Finish the open dialog, menu or drag first)
@@ -229,6 +271,13 @@ Freeze Instancer (greyed: Finish the open dialog, menu or drag first)
   Teapot (greyed: Finish the open dialog, menu or drag first)
   Teapot in New Mesh (greyed: Finish the open dialog, menu or drag first)
   Plane in New Mesh (greyed: Finish the open dialog, menu or drag first)
+> Propagate
+  Propagate Item (greyed: Finish the open dialog, menu or drag first)
+  Propagate Item then Group (greyed: Finish the open dialog, menu or drag first)
+  Propagate Clone (greyed: Finish the open dialog, menu or drag first)
+  Propagate Children (greyed: Finish the open dialog, menu or drag first)
+  ---
+  Replace with Instance (greyed: Finish the open dialog, menu or drag first)
 ## bound: Item
 Create Environment
 Create Locator
@@ -262,3 +311,10 @@ Freeze Instancer
   Teapot
   Teapot in New Mesh
   Plane in New Mesh
+> Propagate
+  Propagate Item
+  Propagate Item then Group
+  Propagate Clone
+  Propagate Children
+  ---
+  Replace with Instance

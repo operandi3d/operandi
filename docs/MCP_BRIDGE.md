@@ -771,9 +771,25 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `mode` (string): set (default: replace the selection) or add (keep the selection and add the source).
 - **`select.itemSourceSelected`** — Replace each selected instance by its source (once, however many instances share it); selected items that are not instances stay, listed first. Needs an instance selected. Works in any selection mode.
   - `mode` (string): set (default) or add.
+- **`select.itemNameIndex`** — Add to the selection every item named like a selected one once the trailing index is taken off. The shared part is the pattern's first group (the whole match without a group). Hidden items are left out unless hidden is true. Works in any selection mode.
+  - `pattern` (string): A regular expression whose first group is the shared part of a name (default: the name without trailing separators, brackets and digits).
+  - `hidden` (boolean): Include hidden items (default false).
 - **`item.instanceSource`** — Make the selected instances (or items:) instances of another mesh. The new source is item: or the last-picked item; an instance given as the source stands for its own source, so there are no chains. Selected items that aren't instances are left alone. Refused when the source isn't a mesh or nothing would change.
   - `item` (item reference): The new source mesh (default the last-picked item).
   - `items` (string): Instance ids, comma-separated (default the other selected items).
+- **`item.centerTo`** — Move the selected meshes' centers without moving their geometry. to: selection (component selection of the active mesh; in Item mode each mesh's own polygons), item (the last-picked item's center), world, or top, center, bottom (the world bounding box; position only). Instances of a changed mesh are moved so they still show the geometry where it was.
+  - `to` (string): selection (default), item, world, top, center or bottom.
+  - `position` (boolean): Move the center (default true).
+  - `rotation` (boolean): Turn the center (default true; ignored for the bounding box).
+  - `keepInstances` (boolean): Move Mesh Instances so they stay in place (default true); false refuses a mesh with instances.
+- **`item.propagate`** — Copy the source (item: or the last-picked item) to every other selected item: each copy takes that item's world position and rotation, keeps the source's scale, and goes under that item's parent right after it. mode instance makes Mesh Instances of a mesh source (other items are copied); mode copy copies the source with all its children. group true puts the copies under a new Group Locator.
+  - `item` (item reference): The source (default the last-picked item).
+  - `mode` (string): instance (default) or copy.
+  - `group` (boolean): Put the copies under a new Group Locator named after the source (default false).
+- **`item.propagateChildren`** — Copy the children of the host (item: or the last-picked item) under every other selected item, keeping their local transforms. Mesh children become Mesh Instances. Refused when the host has no children.
+  - `item` (item reference): The item whose children are copied (default the last-picked item).
+- **`item.replaceWithInstance`** — Replace the selected items with Mesh Instances of the mesh (item: or the last-picked item). Each instance takes the replaced item's name, place in the Items list, parent, children and world position, rotation and scale. Group Locators, ancestors of the mesh and its own instances are left alone.
+  - `item` (item reference): The mesh to instance (default the last-picked item).
 - **`item.delete`** — Delete the active item; with `item`, that item whatever is selected (the rest of the selection stays); with only `children`, every selected item.
   - `children` (string): "delete" deletes their child items too; "root" moves them to the scene root in place (default).
   - `item` (item reference): The item to delete (an item id), or a mesh operation written op:<item>:<op> (Mesh Stack).

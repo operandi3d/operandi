@@ -291,7 +291,8 @@ fn headless_entries_carry_their_arguments() {
     // operandi.physics.whitewater.add / set (whitewater).
     // operandi.physics.rule.add / set / remove (simulation rules).
     // select.itemInstances / itemSource / itemSourceSelected (instance-select), item.instanceSource.
-    assert_eq!(crate::command_exec::specs().count(), 656);
+    // item.centerTo / propagate / propagateChildren / replaceWithInstance, select.itemNameIndex (Propagate kit).
+    assert_eq!(crate::command_exec::specs().count(), 661);
 }
 
 #[test]

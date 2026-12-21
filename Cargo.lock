@@ -3385,6 +3385,7 @@ dependencies = [
  "operandi-uv",
  "png",
  "rayon",
+ "regex",
  "robust",
  "roxmltree",
  "rustybuzz",

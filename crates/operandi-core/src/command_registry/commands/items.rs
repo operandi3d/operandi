@@ -248,6 +248,19 @@ pub(super) const COMMANDS: &[Entry] = &[
         )
         .undo()
         .example("select.itemSourceSelected"),
+    // Propagate kit port (PKT-Q06): items named alike.
+    script("select.itemNameIndex", Selection, "Select by Name Index: adds every item whose name without its trailing number matches a selected item's (\"Chair\", \"Chair 2\", \"Chair_03\"); pattern: sets what the shared part is.")
+        .on_editor(
+            "Add to the selection every item named like a selected one once the trailing index is taken off. The shared part is the pattern's first group (the whole match without a group). Hidden items are left out unless hidden is true. Works in any selection mode.",
+            &[
+            jopt("pattern", "string", "A regular expression whose first group is the shared part of a name (default: the name without trailing separators, brackets and digits)."),
+            jopt("hidden", "boolean", "Include hidden items (default false)."),
+        ],
+            crate::selections::name_index_select::run,
+        )
+        .undo()
+        .operandi()
+        .example("select.itemNameIndex"),
     // Change Source of Instance: Operandi's own, no counterpart (agreed
     // with the maintainer, 2026-12-21).
     script("item.instanceSource", Items, "Change Source of Instance: points the selected instances at a new source mesh, the last-picked item (or item:); each keeps its transform, name and parent; one undo step.")
@@ -262,6 +275,57 @@ pub(super) const COMMANDS: &[Entry] = &[
         .undo()
         .operandi()
         .example("item.instanceSource item:7"),
+    // Propagate kit port (h3d_propagate_tools, MIT; DEPENDENCIES.md):
+    // Operandi's own commands, no reference counterpart (PKT-Q01..Q09).
+    script("item.centerTo", Items, "Set Item Center: moves and/or turns the selected meshes' centers onto the component selection, the last-picked item, the world origin or a bounding box side; geometry, children and Mesh Instances stay where they are; one undo step.")
+        .on_editor(
+            "Move the selected meshes' centers without moving their geometry. to: selection (component selection of the active mesh; in Item mode each mesh's own polygons), item (the last-picked item's center), world, or top, center, bottom (the world bounding box; position only). Instances of a changed mesh are moved so they still show the geometry where it was.",
+            &[
+            jopt("to", "string", "selection (default), item, world, top, center or bottom."),
+            jopt("position", "boolean", "Move the center (default true)."),
+            jopt("rotation", "boolean", "Turn the center (default true; ignored for the bounding box)."),
+            jopt("keepInstances", "boolean", "Move Mesh Instances so they stay in place (default true); false refuses a mesh with instances."),
+        ],
+            crate::transforms::center_to::run,
+        )
+        .undo()
+        .operandi()
+        .example("item.centerTo to:world rotation:false"),
+    script("item.propagate", Items, "Propagate Item: a copy of the last-picked item at every other selected item, with its position and rotation; Mesh Instances of a mesh by default; one undo step.")
+        .on_editor(
+            "Copy the source (item: or the last-picked item) to every other selected item: each copy takes that item's world position and rotation, keeps the source's scale, and goes under that item's parent right after it. mode instance makes Mesh Instances of a mesh source (other items are copied); mode copy copies the source with all its children. group true puts the copies under a new Group Locator.",
+            &[
+            jopt("item", "item reference", "The source (default the last-picked item)."),
+            jopt("mode", "string", "instance (default) or copy."),
+            jopt("group", "boolean", "Put the copies under a new Group Locator named after the source (default false)."),
+        ],
+            crate::duplication::propagate_item::run,
+        )
+        .undo()
+        .operandi()
+        .example("item.propagate group:true"),
+    script("item.propagateChildren", Items, "Propagate Children: copies the last-picked item's children (with everything under them) under every other selected item, keeping their local transforms; mesh children become Mesh Instances; one undo step.")
+        .on_editor(
+            "Copy the children of the host (item: or the last-picked item) under every other selected item, keeping their local transforms. Mesh children become Mesh Instances. Refused when the host has no children.",
+            &[
+            jopt("item", "item reference", "The item whose children are copied (default the last-picked item)."),
+        ],
+            crate::duplication::propagate_children::run,
+        )
+        .undo()
+        .operandi()
+        .example("item.propagateChildren"),
+    script("item.replaceWithInstance", Items, "Replace with Instance: swaps every other selected item for a Mesh Instance of the last-picked mesh, which takes its name, parent, children and world transform; one undo step.")
+        .on_editor(
+            "Replace the selected items with Mesh Instances of the mesh (item: or the last-picked item). Each instance takes the replaced item's name, place in the Items list, parent, children and world position, rotation and scale. Group Locators, ancestors of the mesh and its own instances are left alone.",
+            &[
+            jopt("item", "item reference", "The mesh to instance (default the last-picked item)."),
+        ],
+            crate::duplication::replace_with_instance::run,
+        )
+        .undo()
+        .operandi()
+        .example("item.replaceWithInstance"),
     // N11 (Jason, 2026-11-16): Ctrl+G groups the selected items under a
     // new Group Locator (GL-04).
     action("Parent to Group Locator", Items, "Parents the selected items to a new Group Locator, in place.")

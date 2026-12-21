@@ -7,6 +7,7 @@ pub mod element_state;
 pub mod instance_select;
 pub(crate) mod mode_eligibility;
 pub mod multi_active;
+pub(crate) mod name_index_select;
 pub mod select_conditional;
 pub mod select_tools;
 pub mod selection;

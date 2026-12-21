@@ -35,6 +35,12 @@ The entries of the **Item** menu, in order. A **▸** opens a submenu. Keys in b
   - **Teapot** · `Teapot`
   - **Teapot in New Mesh** · `Teapot Item`
   - **Plane in New Mesh** · `Plane Item`
+- **Propagate ▸**
+  - **Propagate Item** · `item.propagate`
+  - **Propagate Item then Group** · `item.propagate group:true`
+  - **Propagate Clone** · `item.propagate mode:copy`
+  - **Propagate Children** · `item.propagateChildren`
+  - **Replace with Instance** · `item.replaceWithInstance`
 
 ## Related
 

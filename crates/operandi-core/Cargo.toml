@@ -67,6 +67,9 @@ robust = "1"
 # MeshBlend tidy (meshblend/tidy.rs): constrained Delaunay triangulation
 # with refinement for the faces cut beside strips; MIT OR Apache-2.0.
 spade = "2.15"
+# Select by Name Index (selections/name_index_select.rs): the name pattern;
+# MIT OR Apache-2.0, already in the tree through other crates.
+regex = "1.13"
 # 3D painting's images (PNT stage 1); always built in (2026-12-11).
 operandi-paint = { path = "../operandi-paint" }
 

@@ -18,6 +18,8 @@ active meshes, and geometry lock and quick hide.
 - `selection_inference.rs`: what a tool started in another mode infers.
 - `selection_sets.rs`, `tag_selection.rs`: sets and tag modes.
 - `multi_active.rs`: every selected mesh item is active.
+- `name_index_select.rs`: Select > Select by Name Index (ported from the
+  h3d_propagate_tools kit, MIT).
 - `element_state.rs`: locks and hides.
 - `selection_symmetry.rs`, `mode_eligibility.rs`.
 

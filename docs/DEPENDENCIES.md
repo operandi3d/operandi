@@ -1547,6 +1547,28 @@ files belong to). MIT, confirmed by Dmytro Holub on 2026-11-30. The MIT text is 
 the notice is at the top of the file and in `NOTICE`. Thank you, Dmytro.
 No new crate.
 
+## The rest of h3d_propagate_tools (2026-12-21, Propagate, Replace with Instance, Select by Name Index, Set Item Center)
+
+From the same kit, version 2.1, ported from Python to Rust: Propagate Item,
+Propagate Item then Group and Propagate Rig (Clone)
+(`scripts/propagate_item.py`, `propagate_item_then_group.py`,
+`propagate_rig.py`) as `operandi-core/src/duplication/propagate_item.rs`;
+Propagate Children (`propagate_children.py`) as `propagate_children.rs`;
+Replace Items with Instance (`replace_with_instance.py`) as
+`replace_with_instance.rs`; Select by Name Index and its regex form
+(`select_by_name.py`, `select_by_regex.py`, `is_name_similar` and the
+default pattern in `center_utilites.py`) as
+`operandi-core/src/selections/name_index_select.rs`; and the Set Item Center
+entries (`center_entries.py`, `center_core.py`, `set_center_*.py`,
+`center_to_*.py`, `*_center_to_*.py`) as
+`operandi-core/src/transforms/center_to.rs`. Only the behaviour is taken;
+none of the kit's Modo glue is used, and the center fit uses Operandi's own
+Align Work Plane fit. Copyright (c) 2025-2026 Dmytro Holub; Copyright (c)
+2026 Leonard Billeke (the 2026 update). MIT, as above
+(`LICENSES/MIT-h3d_propagate_tools.txt`, `NOTICE`). The kit's Voxel
+Geodesic Bind is not ported. New direct dependency: **regex** 1.13 (MIT OR
+Apache-2.0, already in the tree through other crates) for the name pattern.
+
 ## Physics stage 0 (2026-12-05, `crates/operandi-physics`)
 
 Leo's physics crate, from Jason's physics handoff spec (answers 3 and 4).

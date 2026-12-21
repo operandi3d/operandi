@@ -113,7 +113,7 @@ fn translated(mut matrix: DMat4, delta: DVec3) -> DMat4 {
     matrix
 }
 
-fn bounds(scene: &Scene, id: u64, side: usize) -> Result<DVec3> {
+pub(crate) fn bounds(scene: &Scene, id: u64, side: usize) -> Result<DVec3> {
     let item = scene.item(id).ok_or("Missing mesh")?;
     let world = scene.world_matrix(id)?;
     let (mut min, mut max) = (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY));

@@ -28,6 +28,9 @@
     },
     {
       "form": "menu.item.primitive"
+    },
+    {
+      "form": "menu.item.propagate"
     }
   ]
 }

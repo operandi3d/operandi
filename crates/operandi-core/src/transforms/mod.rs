@@ -9,6 +9,7 @@ pub mod align_tools;
 pub mod angle_snap;
 pub mod auto_axis;
 pub mod center_placement;
+pub(crate) mod center_to;
 pub mod element_center;
 pub mod freeze;
 pub mod item_pivots;
