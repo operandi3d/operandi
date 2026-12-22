@@ -263,6 +263,9 @@ impl Editor {
         if t == Tool::SymmetryTool && self.active_symmetry().axis.is_none() {
             return Err("Turn Symmetry on (X, Y or Z) to use the Symmetry Tool".into());
         }
+        if t == Tool::VertexColor {
+            self.check_start_vertex_color(&item.mesh)?;
+        }
         if t.card().family == crate::tool_card::Family::Deform
             && self.scene.selection.mode.is_item_selection()
         {
@@ -494,7 +497,6 @@ impl Editor {
             // Probe eligibility; nothing selected means every polygon (IN10).
             crate::inset_geometry(&item.mesh, &self.scene.selection.faces, 0.)?;
         }
-        // Poly Haul: Tear and Slide pick points, so Vertex mode works too (C8).
         if t == Tool::PolyHaul && !self.scene.selection.faces.is_empty() {
             crate::poly_haul_geometry(&item.mesh, &self.scene.selection.faces, 0.)?;
         }

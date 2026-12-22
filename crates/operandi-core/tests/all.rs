@@ -195,6 +195,8 @@ mod chamfer_basic;
 #[cfg(operandi_specs)]
 #[path = "chamfer_edit_clean_spec.rs"]
 mod chamfer_edit_clean_spec;
+#[path = "chamfer_edit_falloff.rs"]
+mod chamfer_edit_falloff;
 #[path = "chamfer_edit_options.rs"]
 mod chamfer_edit_options;
 #[path = "channel_copy_paste.rs"]
@@ -359,6 +361,8 @@ mod edge_loop_delete;
 mod edge_loop_double_click;
 #[path = "edge_relax_chains.rs"]
 mod edge_relax_chains;
+#[path = "edge_relax_convergence_arc.rs"]
+mod edge_relax_convergence_arc;
 #[path = "edge_relax_tension_propagate.rs"]
 mod edge_relax_tension_propagate;
 #[path = "edge_slide_duplicate.rs"]
@@ -368,6 +372,8 @@ mod edge_slide_duplicate;
 mod edge_slide_measured;
 #[path = "edge_slide_stop.rs"]
 mod edge_slide_stop;
+#[path = "edge_split.rs"]
+mod edge_split;
 #[path = "edge_zip_spec.rs"]
 mod edge_zip_spec;
 #[path = "edges_to_curves.rs"]
@@ -869,6 +875,8 @@ mod mid_tool_undo;
 mod mode_availability;
 #[path = "morph_carry.rs"]
 mod morph_carry;
+#[path = "morph_influence.rs"]
+mod morph_influence;
 #[path = "morph_maps.rs"]
 mod morph_maps;
 #[path = "morph_speed_probe.rs"]
@@ -1070,6 +1078,8 @@ mod poly_haul_clean_spec;
 #[cfg(operandi_specs)]
 #[path = "poly_haul_modes_clean_spec.rs"]
 mod poly_haul_modes_clean_spec;
+#[path = "poly_haul_picked_1932.rs"]
+mod poly_haul_picked_1932;
 #[path = "poly_reduce_clean_spec.rs"]
 mod poly_reduce_clean_spec;
 #[path = "polygon_align_basic.rs"]
@@ -1299,6 +1309,8 @@ mod skin_bind;
 mod skin_influence;
 #[path = "skin_weights.rs"]
 mod skin_weights;
+#[path = "slice_solids.rs"]
+mod slice_solids;
 #[path = "slice_tools.rs"]
 mod slice_tools;
 #[path = "smart_inset.rs"]
@@ -1485,6 +1497,8 @@ mod vertex_bevel_round;
 mod vertex_join_shared_polygon;
 #[path = "vertex_map_falloff.rs"]
 mod vertex_map_falloff;
+#[path = "vertex_map_list.rs"]
+mod vertex_map_list;
 #[path = "vertex_map_order.rs"]
 mod vertex_map_order;
 #[path = "vertex_map_tools.rs"]
@@ -1495,6 +1509,8 @@ mod vertex_merge;
 mod vertex_normals;
 #[path = "vertex_remove_cases.rs"]
 mod vertex_remove_cases;
+#[path = "vertex_slide_duplicate.rs"]
+mod vertex_slide_duplicate;
 #[cfg(operandi_specs)]
 #[path = "vertex_subd_weights.rs"]
 mod vertex_subd_weights;
