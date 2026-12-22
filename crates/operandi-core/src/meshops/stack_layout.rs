@@ -88,7 +88,13 @@ impl Editor {
         forget: Vec<String>,
     ) -> Result<()> {
         self.require_idle()?;
-        let stack = self.stack_item(item)?.mesh_stack.as_ref().expect("checked");
+        // A mesh without a Mesh Stack has no layout to place into: refused,
+        // not a panic (the patch monkey session, seed 11, found it).
+        let stack = self
+            .stack_item(item)?
+            .mesh_stack
+            .as_ref()
+            .ok_or("That mesh item has no Mesh Stack")?;
         let changes = place.iter().any(|(k, at)| stack.layout.get(k) != Some(at))
             || forget.iter().any(|k| stack.layout.contains_key(k));
         if !changes {
