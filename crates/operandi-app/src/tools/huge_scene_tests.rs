@@ -476,6 +476,25 @@ fn polygon_mode(run: &mut Run, a: &mut Operandi) {
 /// back in Polygon mode, so the actions after it see the scene as
 /// loaded; `move_point` later times a drag on a mesh already edited.
 fn first_edit(run: &mut Run, a: &mut Operandi) {
+    if std::env::var_os("OPERANDI_HITCH_PACK_FIRST").is_some()
+        && crate::items::idle_packer::enabled()
+    {
+        let t = Instant::now();
+        let mut n = 0;
+        while !a.idle_packer.has_nothing_left() && t.elapsed().as_secs_f64() < 300. {
+            std::thread::sleep(FILL_LOOK);
+            run.frame(a, vec![]);
+            n += 1;
+        }
+        for _ in 0..5 {
+            run.frame(a, vec![]);
+        }
+        let (jobs, given_up) = a.idle_packer.counts();
+        eprintln!(
+            "HITCH packed first: {n} frames, {:.1} s, jobs {jobs}, given up {given_up}",
+            t.elapsed().as_secs_f64()
+        );
+    }
     if std::env::var("OPERANDI_HITCH_GDB").is_ok_and(|v| v == "editall") {
         eprintln!("HITCH sample pid={}", std::process::id());
         std::thread::sleep(std::time::Duration::from_secs(15));
