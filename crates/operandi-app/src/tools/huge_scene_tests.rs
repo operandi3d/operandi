@@ -444,14 +444,16 @@ fn polygon_mode(run: &mut Run, a: &mut Operandi) {
             "HITCH polygon_mode command_ms={:.1}",
             c.elapsed().as_secs_f64() * 1e3
         );
-        if std::env::var_os("OPERANDI_HITCH_GDB").is_some() {
+        if std::env::var("OPERANDI_HITCH_GDB").is_ok_and(|v| v == "mode") {
             eprintln!("HITCH gdb pid={}", std::process::id());
             std::thread::sleep(std::time::Duration::from_secs(45));
             hitch_marker();
         }
         let t = Instant::now();
         let mut frames = vec![run.frame(a, vec![])];
-        hitch_marker_end();
+        if std::env::var("OPERANDI_HITCH_GDB").is_ok_and(|v| v == "mode") {
+            hitch_marker_end();
+        }
         eprintln!("HITCH polygon_mode first_frame_ms={:.1}", frames[0]);
         while a.resident_cache.building_behind() && t.elapsed().as_secs_f64() < ACTION_MOST_SECS {
             std::thread::sleep(FILL_LOOK);
@@ -470,8 +472,19 @@ fn polygon_mode(run: &mut Run, a: &mut Operandi) {
 fn first_edit(run: &mut Run, a: &mut Operandi) {
     run.measure(a, "first_edit", |run, a| {
         let mut frames = drag_one_point(run, a);
+        let gdb = std::env::var("OPERANDI_HITCH_GDB").is_ok_and(|v| v == "edit");
+        if gdb {
+            eprintln!("HITCH gdb pid={}", std::process::id());
+            std::thread::sleep(std::time::Duration::from_secs(45));
+            hitch_marker();
+        }
+        eprintln!("HITCH drop begins");
         a.run(Command::Drop);
         frames.push(run.frame(a, vec![]));
+        eprintln!("HITCH drop frame done");
+        if gdb {
+            hitch_marker_end();
+        }
         frames.extend(run.settle(a));
         (frames, 0)
     });
