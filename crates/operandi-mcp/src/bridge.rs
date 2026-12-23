@@ -103,6 +103,9 @@ pub struct Bridge {
     /// Inside the running app (attached): app-only jobs such as frame
     /// renders and playblasts are left for the app to run.
     pub attached: bool,
+    /// The app's read-only project query answer for `python_run`. The JSON
+    /// text can be "null"; `None` means there is no app to answer it.
+    pub project_paths_answer: Option<String>,
 }
 
 /// Which file the headless session is, and the scene as last saved.
@@ -134,6 +137,7 @@ impl Bridge {
             editor,
             document: Document { path: None, saved },
             attached: false,
+            project_paths_answer: None,
         }
     }
 
@@ -602,10 +606,14 @@ impl Bridge {
     /// `python_run`: runs Python against a staged copy and returns what it printed.
     fn python_run(&mut self, args: &Map<String, Value>) -> Result<Value> {
         let code = req_str(args, "code")?.to_owned();
+        let project_paths_answer = self.project_paths_answer.clone();
         let mut printed = String::new();
         let mut out = self.staged(|e| {
             let outcome = operandi_python::run_blocking(
-                &mut crate::script_host::BridgeHost(e),
+                &mut crate::script_host::BridgeHost {
+                    editor: e,
+                    project_paths_answer: project_paths_answer.as_deref(),
+                },
                 operandi_python::Source::file_text(code, "<bridge>"),
             );
             printed = outcome.output;

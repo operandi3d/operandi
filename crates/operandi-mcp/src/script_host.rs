@@ -72,17 +72,39 @@ pub fn call(e: &mut Editor, name: &str, args: &Map<String, Value>) -> Result<Val
 
 /// An editor as a script's host with the bridge's calls: what
 /// `python_run` runs scripts on.
-pub struct BridgeHost<'a>(pub &'a mut Editor);
+pub struct BridgeHost<'a> {
+    pub editor: &'a mut Editor,
+    pub project_paths_answer: Option<&'a str>,
+}
+
+impl BridgeHost<'_> {
+    fn project_answer(&self, line: &str) -> Option<String> {
+        if line.split_whitespace().next()? == "operandi.project.paths" {
+            self.project_paths_answer.map(str::to_owned)
+        } else {
+            None
+        }
+    }
+}
 
 impl operandi_python::Host for BridgeHost<'_> {
     fn run(&mut self, line: &str) -> std::result::Result<Option<String>, String> {
-        operandi_python::EditorHost(self.0).run(line)
+        if let Some(answer) = self.project_answer(line) {
+            return Ok(Some(answer));
+        }
+        operandi_python::EditorHost(self.editor).run(line)
     }
     fn editor(&mut self) -> &mut Editor {
-        self.0
+        self.editor
+    }
+    fn query(&mut self, line: &str) -> std::result::Result<String, String> {
+        match self.project_answer(line) {
+            Some(answer) => Ok(answer),
+            None => operandi_python::query_editor(self.editor, line),
+        }
     }
     fn bridge(&mut self, name: &str, args: &Map<String, Value>) -> Result<Value> {
-        call(self.0, name, args)
+        call(self.editor, name, args)
     }
 }
 
