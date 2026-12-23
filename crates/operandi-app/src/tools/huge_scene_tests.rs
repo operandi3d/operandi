@@ -476,6 +476,11 @@ fn polygon_mode(run: &mut Run, a: &mut Operandi) {
 /// back in Polygon mode, so the actions after it see the scene as
 /// loaded; `move_point` later times a drag on a mesh already edited.
 fn first_edit(run: &mut Run, a: &mut Operandi) {
+    if std::env::var("OPERANDI_HITCH_GDB").is_ok_and(|v| v == "editall") {
+        eprintln!("HITCH sample pid={}", std::process::id());
+        std::thread::sleep(std::time::Duration::from_secs(15));
+        eprintln!("HITCH first_edit begins");
+    }
     run.measure(a, "first_edit", |run, a| {
         let mut frames = drag_one_point(run, a);
         let gdb = std::env::var("OPERANDI_HITCH_GDB").is_ok_and(|v| v == "edit");
