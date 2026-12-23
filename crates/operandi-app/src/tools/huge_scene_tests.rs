@@ -425,6 +425,16 @@ fn drag_one_point(run: &Run, a: &mut Operandi) -> Vec<f64> {
 /// (gpu_scene.rs `building_behind`, F's #688): `seconds` is how long that
 /// takes, `stall_ms` the worst frame meanwhile (the hitch a user feels).
 /// The edit that follows (`first_edit`) then finds the mesh ready.
+#[inline(never)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hitch_marker() {
+    std::hint::black_box(());
+}
+#[inline(never)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hitch_marker_end() {
+    std::hint::black_box(());
+}
 fn polygon_mode(run: &mut Run, a: &mut Operandi) {
     run.measure(a, "polygon_mode", |run, a| {
         eprintln!("HITCH polygon_mode begins");
@@ -434,8 +444,14 @@ fn polygon_mode(run: &mut Run, a: &mut Operandi) {
             "HITCH polygon_mode command_ms={:.1}",
             c.elapsed().as_secs_f64() * 1e3
         );
+        if std::env::var_os("OPERANDI_HITCH_GDB").is_some() {
+            eprintln!("HITCH gdb pid={}", std::process::id());
+            std::thread::sleep(std::time::Duration::from_secs(45));
+            hitch_marker();
+        }
         let t = Instant::now();
         let mut frames = vec![run.frame(a, vec![])];
+        hitch_marker_end();
         eprintln!("HITCH polygon_mode first_frame_ms={:.1}", frames[0]);
         while a.resident_cache.building_behind() && t.elapsed().as_secs_f64() < ACTION_MOST_SECS {
             std::thread::sleep(FILL_LOOK);
@@ -533,6 +549,19 @@ fn run_actions(run: &mut Run, a: &mut Operandi, path: &std::path::Path, scratch:
         (frames, 0)
     });
     polygon_mode(run, a);
+    if let Some(n) = std::env::var("OPERANDI_HITCH_LOOP")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+    {
+        eprintln!("HITCH loop begins pid={}", std::process::id());
+        for _ in 0..n {
+            a.run(Command::Mode(Mode::Item));
+            run.frame(a, vec![]);
+            a.run(Command::Mode(Mode::Polygon));
+            run.frame(a, vec![]);
+        }
+        eprintln!("HITCH loop ends");
+    }
     run.measure(a, "select_polygon", |run, a| {
         a.run(Command::Mode(Mode::Polygon));
         let mut frames = vec![run.frame(a, vec![])];

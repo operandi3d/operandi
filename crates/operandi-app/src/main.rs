@@ -3807,61 +3807,170 @@ impl Operandi {
     }
     fn compose(&mut self, ctx: &Context) {
         let hitch_t0 = std::time::Instant::now();
+        let mut hitch_steps: Vec<(&str, f64)> = Vec::new();
         self.shading.file_drop = None;
         // A Preferences colour change reaches every widget from this frame on.
         theme::refresh(ctx);
         // Tool values a drag changed are recorded before its release lands
         // (Command History, CMD-14); again after the panels drew.
+        let hitch_s = std::time::Instant::now();
         self.history_frame(ctx, true);
+        hitch_steps.push(("history_frame", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.dot_frame_begin();
+        hitch_steps.push(("dot_frame_begin", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.workbench_frame_begin(ctx);
+        hitch_steps.push((
+            "workbench_frame_begin",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.form_editor_frame_begin(ctx);
+        hitch_steps.push((
+            "form_editor_frame_begin",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.tick_view_motion(ctx);
+        hitch_steps.push(("tick_view_motion", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.tick_space_mouse(ctx);
+        hitch_steps.push(("tick_space_mouse", hitch_s.elapsed().as_secs_f64() * 1e3));
         // Decided once per frame: the dock tree is out of `views` while it
         // draws, so panels drawn inside it can't ask the tree themselves.
         self.layouts.message_line_here = self.message_line_in_tool_properties();
         // Playback, the rows' key requests and frame jobs (anim_ui.rs).
+        let hitch_s = std::time::Instant::now();
         self.anim_frame(ctx);
+        hitch_steps.push(("anim_frame", hitch_s.elapsed().as_secs_f64() * 1e3));
         // A running script's calls and the Script Console (python_ui.rs).
+        let hitch_s = std::time::Instant::now();
         self.python_frame(ctx);
+        hitch_steps.push(("python_frame", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.kit_worker_frame(ctx);
+        hitch_steps.push(("kit_worker_frame", hitch_s.elapsed().as_secs_f64() * 1e3));
         // Alt+Tab / Alt+Shift+Tab presses the raw-input hook kept.
+        let hitch_s = std::time::Instant::now();
         self.tool_set_cycle_keys(ctx);
+        hitch_steps.push(("tool_set_cycle_keys", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.toolbar(ctx);
+        hitch_steps.push(("toolbar", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.timeline_panel(ctx);
+        hitch_steps.push(("timeline_panel", hitch_s.elapsed().as_secs_f64() * 1e3));
         // The workbench row along the top, when shown (LAY-82).
+        let hitch_s = std::time::Instant::now();
         self.workbench_top_bar(ctx);
+        hitch_steps.push(("workbench_top_bar", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.dock_work_area(ctx);
+        hitch_steps.push(("dock_work_area", hitch_s.elapsed().as_secs_f64() * 1e3));
         // Rebuild hit regions from panels drawn this frame, in tree order.
+        let hitch_s = std::time::Instant::now();
         self.toolbox_rects.clear();
+        hitch_steps.push(("toolbox_rects.clear", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.form_rects.clear();
+        hitch_steps.push(("form_rects.clear", hitch_s.elapsed().as_secs_f64() * 1e3));
         self.tool_divider_rect = Rect::NOTHING;
         self.scene_divider_rect = Rect::NOTHING;
         self.scene_rect = Rect::NOTHING;
+        let hitch_s = std::time::Instant::now();
         self.visible_scene_lists.clear();
+        hitch_steps.push((
+            "visible_scene_lists.clear",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.sidebars(ctx);
+        hitch_steps.push(("sidebars", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.viewport(ctx);
+        hitch_steps.push(("viewport", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.autosave_frame(ctx);
+        hitch_steps.push(("autosave_frame", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.floating_windows(ctx);
+        hitch_steps.push(("floating_windows", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.side_copy_windows(ctx);
+        hitch_steps.push(("side_copy_windows", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.palettes_frame(ctx);
+        hitch_steps.push(("palettes_frame", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.finish_kit_widget_frame();
+        hitch_steps.push((
+            "finish_kit_widget_frame",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.dot_requests();
+        hitch_steps.push(("dot_requests", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.close_panel_requests();
+        hitch_steps.push((
+            "close_panel_requests",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.zone_requests();
+        hitch_steps.push(("zone_requests", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.render_window(ctx);
+        hitch_steps.push(("render_window", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.image_preview_window(ctx);
+        hitch_steps.push((
+            "image_preview_window",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.node_view_frame();
+        hitch_steps.push(("node_view_frame", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.schematic_extra_windows(ctx);
+        hitch_steps.push((
+            "schematic_extra_windows",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.preview_window(ctx);
+        hitch_steps.push(("preview_window", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.snapping_window(ctx);
+        hitch_steps.push(("snapping_window", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.mesh_constraint_window(ctx);
+        hitch_steps.push((
+            "mesh_constraint_window",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.sync_mesh_constraint();
+        hitch_steps.push((
+            "sync_mesh_constraint",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.snaps_window(ctx);
+        hitch_steps.push(("snaps_window", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.absolute_window(ctx);
+        hitch_steps.push(("absolute_window", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.preset_browser_frame(ctx);
+        hitch_steps.push((
+            "preset_browser_frame",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.update_snap_hold(ctx);
+        hitch_steps.push(("update_snap_hold", hitch_s.elapsed().as_secs_f64() * 1e3));
         let mut overlay_rects = Vec::new();
         if self.surface_mini_properties
             && self
@@ -3889,71 +3998,247 @@ impl Operandi {
         overlay_rects.extend(self.space_offer_ui(ctx));
         overlay_rects.extend(self.panel_popover_frame(ctx));
         self.overlay_rects = overlay_rects;
+        let hitch_s = std::time::Instant::now();
         self.workspace_dialogs(ctx);
+        hitch_steps.push(("workspace_dialogs", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.backdrop_clip_chooser(ctx);
+        hitch_steps.push((
+            "backdrop_clip_chooser",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.gradient_editor_window(ctx);
+        hitch_steps.push((
+            "gradient_editor_window",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.text_editor_window(ctx);
+        hitch_steps.push(("text_editor_window", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.about_window(ctx);
+        hitch_steps.push(("about_window", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.project_dialog_window(ctx);
+        hitch_steps.push((
+            "project_dialog_window",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.dialogs(ctx);
+        hitch_steps.push(("dialogs", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.mesh_cleanup_dialog(ctx);
+        hitch_steps.push(("mesh_cleanup_dialog", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.set_part_dialog(ctx);
+        hitch_steps.push(("set_part_dialog", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.rename_material_dialog(ctx);
+        hitch_steps.push((
+            "rename_material_dialog",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.kit_manager_dialogs(ctx);
+        hitch_steps.push(("kit_manager_dialogs", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.save_profile_dialog(ctx);
+        hitch_steps.push(("save_profile_dialog", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.selection_set_dialog(ctx);
+        hitch_steps.push((
+            "selection_set_dialog",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
         // The Channels panel's and Properties tab's user channel dialogs.
+        let hitch_s = std::time::Instant::now();
         self.channels_list_user_dialog(ctx);
+        hitch_steps.push((
+            "channels_list_user_dialog",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.preset_dialog_window(ctx);
+        hitch_steps.push((
+            "preset_dialog_window",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.set_position_dialog(ctx);
+        hitch_steps.push(("set_position_dialog", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.vertex_dialog_window(ctx);
+        hitch_steps.push((
+            "vertex_dialog_window",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.set_material_dialog(ctx);
+        hitch_steps.push(("set_material_dialog", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.align_notice_dialog(ctx);
+        hitch_steps.push(("align_notice_dialog", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.file_error_dialog(ctx);
+        hitch_steps.push(("file_error_dialog", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.unify_dialog(ctx);
+        hitch_steps.push(("unify_dialog", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.usd_import_dialog(ctx);
+        hitch_steps.push(("usd_import_dialog", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.obj_import_dialog(ctx);
+        hitch_steps.push(("obj_import_dialog", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.export_selected_dialog(ctx);
+        hitch_steps.push((
+            "export_selected_dialog",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.flip_it_dialog(ctx);
+        hitch_steps.push(("flip_it_dialog", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.report_bug_frame(ctx);
+        hitch_steps.push(("report_bug_frame", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.update_check_dialogs(ctx);
+        hitch_steps.push((
+            "update_check_dialogs",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.subdivide_dialogs(ctx);
+        hitch_steps.push(("subdivide_dialogs", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.detriangulate_dialog(ctx);
+        hitch_steps.push((
+            "detriangulate_dialog",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.curves_color_dialog(ctx);
+        hitch_steps.push(("curves_color_dialog", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.cut_dialog_frame(ctx);
+        hitch_steps.push(("cut_dialog_frame", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.curve_dialog_frame(ctx);
+        hitch_steps.push(("curve_dialog_frame", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.relax_mesh_dialog(ctx);
+        hitch_steps.push(("relax_mesh_dialog", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.select_tools_dialog(ctx);
+        hitch_steps.push(("select_tools_dialog", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.kit_dialogs(ctx);
+        hitch_steps.push(("kit_dialogs", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.environment_preset_dialog(ctx);
+        hitch_steps.push((
+            "environment_preset_dialog",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.environment_drop_menu(ctx);
+        hitch_steps.push((
+            "environment_drop_menu",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.remesh_dialogs(ctx);
+        hitch_steps.push(("remesh_dialogs", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.kit_import_dialogs(ctx);
+        hitch_steps.push(("kit_import_dialogs", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.lwo_bake_progress(ctx);
+        hitch_steps.push(("lwo_bake_progress", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.uv_dialogs(ctx);
+        hitch_steps.push(("uv_dialogs", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.bake_dialogs(ctx);
+        hitch_steps.push(("bake_dialogs", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.painting_frame(ctx);
+        hitch_steps.push(("painting_frame", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.boolean_dialog(ctx);
+        hitch_steps.push(("boolean_dialog", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.drill_dialog(ctx);
+        hitch_steps.push(("drill_dialog", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.save_subdivide_settings();
+        hitch_steps.push((
+            "save_subdivide_settings",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.save_sculpt_settings();
+        hitch_steps.push((
+            "save_sculpt_settings",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.scale_offset_dialog(ctx);
+        hitch_steps.push(("scale_offset_dialog", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.solid_sketch_dialog(ctx);
+        hitch_steps.push(("solid_sketch_dialog", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.preferences_window(ctx);
+        hitch_steps.push(("preferences_window", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.reset_preferences_dialog(ctx);
+        hitch_steps.push((
+            "reset_preferences_dialog",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
+        let hitch_s = std::time::Instant::now();
         self.watch_gpu_memory();
+        hitch_steps.push(("watch_gpu_memory", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.wake_for_gpu_memory(ctx);
+        hitch_steps.push(("wake_for_gpu_memory", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.layout_cursor(ctx);
+        hitch_steps.push(("layout_cursor", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.pie_window(ctx);
+        hitch_steps.push(("pie_window", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.workbench_frame_end(ctx);
+        hitch_steps.push(("workbench_frame_end", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.route_os_file_drop(ctx, self.shading.file_drop);
+        hitch_steps.push(("route_os_file_drop", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.history_frame(ctx, false);
+        hitch_steps.push(("history_frame", hitch_s.elapsed().as_secs_f64() * 1e3));
+        let hitch_s = std::time::Instant::now();
         self.help_mode_after_compose(ctx);
+        hitch_steps.push((
+            "help_mode_after_compose",
+            hitch_s.elapsed().as_secs_f64() * 1e3,
+        ));
         // What this frame opened of a Static Mesh to build or read it goes
         // back to its packed form (static_mesh.rs, HS-11). Undo steps share
         // the item list, so the copies a read opened are shed from all of
         // them first; packing through the shared list would copy it and
         // leave the steps holding the open meshes.
+        if std::env::var_os("OPERANDI_HITCH").is_some() {
+            for (name, ms) in &hitch_steps {
+                if *ms >= 3. {
+                    eprintln!("HITCH step {name} {ms:.1}");
+                }
+            }
+        }
         let hitch_ui = hitch_t0.elapsed();
         let t = std::time::Instant::now();
         if crate::items::idle_packer::enabled()
