@@ -3806,6 +3806,7 @@ impl Operandi {
         }
     }
     fn compose(&mut self, ctx: &Context) {
+        let hitch_t0 = std::time::Instant::now();
         self.shading.file_drop = None;
         // A Preferences colour change reaches every widget from this frame on.
         theme::refresh(ctx);
@@ -3953,6 +3954,8 @@ impl Operandi {
         // the item list, so the copies a read opened are shed from all of
         // them first; packing through the shared list would copy it and
         // leave the steps holding the open meshes.
+        let hitch_ui = hitch_t0.elapsed();
+        let t = std::time::Instant::now();
         if crate::items::idle_packer::enabled()
             && let Some(after) = self.idle_packer.frame(
                 &mut self.editor,
@@ -3962,14 +3965,31 @@ impl Operandi {
         {
             ctx.request_repaint_after(after);
         }
+        let hitch_packer = t.elapsed();
+        let t = std::time::Instant::now();
         if self.editor.shed_open_copies() > 0 {
             // The picking surface keeps the items it was built from: the
             // same open copies (huge-scene E3e).
             self.surface_cache.shed_open_copies(&self.editor.scene);
         }
+        let hitch_shed = t.elapsed();
+        let t = std::time::Instant::now();
         self.editor.scene.pack_static();
         // Big meshes' picking parts, built ahead while nothing changes.
+        let hitch_static = t.elapsed();
+        let t = std::time::Instant::now();
         self.warm_picking(ctx);
+        let hitch_warm = t.elapsed();
+        if std::env::var_os("OPERANDI_HITCH").is_some() && hitch_t0.elapsed().as_millis() >= 20 {
+            eprintln!(
+                "HITCH compose ui_ms={:.1} packer_ms={:.1} shed_ms={:.1} static_ms={:.1} warm_ms={:.1}",
+                hitch_ui.as_secs_f64() * 1e3,
+                hitch_packer.as_secs_f64() * 1e3,
+                hitch_shed.as_secs_f64() * 1e3,
+                hitch_static.as_secs_f64() * 1e3,
+                hitch_warm.as_secs_f64() * 1e3,
+            );
+        }
     }
 }
 impl Operandi {

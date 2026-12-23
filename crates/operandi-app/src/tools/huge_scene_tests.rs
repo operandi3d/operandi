@@ -138,6 +138,10 @@ impl Run {
     fn frame(&self, a: &mut Operandi, events: Vec<Event>) -> f64 {
         let t = Instant::now();
         std::hint::black_box(crate::tests::draw(a, &self.ctx, VIEW, events));
+        let drawn = t.elapsed().as_secs_f64() * 1000.;
+        if std::env::var_os("OPERANDI_HITCH").is_some() && drawn >= 20. {
+            eprintln!("HITCH frame draw_ms={drawn:.1}");
+        }
         let _ = self
             .device
             .poll(egui_wgpu::wgpu::PollType::wait_indefinitely());
@@ -423,9 +427,16 @@ fn drag_one_point(run: &Run, a: &mut Operandi) -> Vec<f64> {
 /// The edit that follows (`first_edit`) then finds the mesh ready.
 fn polygon_mode(run: &mut Run, a: &mut Operandi) {
     run.measure(a, "polygon_mode", |run, a| {
+        eprintln!("HITCH polygon_mode begins");
+        let c = Instant::now();
         a.run(Command::Mode(Mode::Polygon));
+        eprintln!(
+            "HITCH polygon_mode command_ms={:.1}",
+            c.elapsed().as_secs_f64() * 1e3
+        );
         let t = Instant::now();
         let mut frames = vec![run.frame(a, vec![])];
+        eprintln!("HITCH polygon_mode first_frame_ms={:.1}", frames[0]);
         while a.resident_cache.building_behind() && t.elapsed().as_secs_f64() < ACTION_MOST_SECS {
             std::thread::sleep(FILL_LOOK);
             frames.push(run.frame(a, vec![]));
