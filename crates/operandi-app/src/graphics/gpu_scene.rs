@@ -650,6 +650,32 @@ fn one_record_per_stroke(corners: &[EdgeVertex]) -> Vec<EdgeVertex> {
 /// a small part of a mesh, many enough that a 486k-quad mesh's two
 /// thousand clusters are read in a fraction of a millisecond a frame.
 const WIRE_CLUSTER: usize = 512;
+/// A cluster's few long strokes are sent alone, with the ones that never
+/// fade, when they are over this many times as long as the rest: one long
+/// stroke kept its whole cluster on the card where only it showed. On a
+/// user's 47M-triangle scene 36 of the 39 million strokes sent a frame
+/// were in such clusters, and the wire took 42 of a frame's 77 ms
+/// (2026-12-23). The card fades each stroke by its own length as before,
+/// so the picture is the same.
+const LONG_ALONE_TIMES: f32 = 2.;
+/// "The rest" for `LONG_ALONE_TIMES`: all but this share of a cluster's
+/// fading strokes, its longest. At most that share goes alone, so the
+/// list of strokes sent alone stays a small part of the wire.
+const LONG_ALONE_SHARE: usize = 16;
+
+/// The length over which a cluster's fading strokes are sent alone
+/// (`LONG_ALONE_TIMES`), from their `lengths` (none for a stroke that
+/// never fades).
+fn long_alone(lengths: &[Option<f32>]) -> f32 {
+    let mut fading: Vec<f32> = lengths.iter().flatten().copied().collect();
+    if fading.len() < LONG_ALONE_SHARE {
+        return f32::INFINITY;
+    }
+    let rest = fading.len() - fading.len() / LONG_ALONE_SHARE - 1;
+    let (_, typical, _) = fading.select_nth_unstable_by(rest, f32::total_cmp);
+    *typical * LONG_ALONE_TIMES
+}
+
 /// Clusters whose strokes the fade removes, between two that keep theirs,
 /// sent whole all the same so the three are one draw call and not a run
 /// of strokes, a run of features and a run of strokes: the bike's wire
@@ -727,18 +753,25 @@ impl WireCull {
         );
         let centre = (lo + hi) * 0.5;
         let radius = ends().map(|p| (p - centre).length()).fold(0., f32::max);
-        let mut longest = 0f32;
-        for (k, e) in strokes().enumerate() {
-            if never_fades(e) {
-                features.push((c * WIRE_CLUSTER + k) as u32);
-            } else {
+        // How long each stroke counts as for the fade; none for one that
+        // never fades.
+        let lengths: Vec<Option<f32>> = strokes()
+            .map(|e| {
                 let length = (glam::Vec3::from(e.b) - glam::Vec3::from(e.a)).length();
                 let apart = if e.crowded {
                     crate::gpu::CROWDED_APART
                 } else {
                     1.
                 };
-                longest = longest.max(length * apart);
+                (!never_fades(e)).then_some(length * apart)
+            })
+            .collect();
+        let alone = long_alone(&lengths);
+        let mut longest = 0f32;
+        for (k, length) in lengths.iter().enumerate() {
+            match length {
+                Some(length) if *length <= alone => longest = longest.max(*length),
+                _ => features.push((c * WIRE_CLUSTER + k) as u32),
             }
         }
         WireCluster {
@@ -8357,6 +8390,39 @@ mod tests {
         assert_eq!(FillCull::of(&indexed), in_order);
     }
 
+    /// A cluster's one long stroke among short ones is sent alone, as a
+    /// stroke that never fades is, and no longer counts as the cluster's
+    /// longest: a view where only it shows gets it, not the whole cluster.
+    /// Strokes all much of a length stay together.
+    #[test]
+    fn a_clusters_few_long_strokes_are_sent_alone() {
+        let stroke = |k: usize, length: f32| EdgeVertex {
+            a: [k as f32, 0., 0.],
+            b: [k as f32, length, 0.],
+            end: 0.,
+            side: 0.,
+            width: 0.,
+            color: Color32::WHITE,
+            uses: 1.,
+            sides: [[0., 0., 1.], [0., 0., 1.]],
+            always: false,
+            crowded: false,
+        };
+        // Two clusters: short strokes with one long one each; then one of
+        // strokes between 1 and 1.5 long.
+        let mut strokes: Vec<EdgeVertex> = (0..WIRE_CLUSTER * 2).map(|k| stroke(k, 0.01)).collect();
+        strokes[7] = stroke(7, 3.);
+        strokes[WIRE_CLUSTER + 9] = stroke(WIRE_CLUSTER + 9, 0.5);
+        strokes.extend((0..WIRE_CLUSTER).map(|k| stroke(k, 1. + (k % 5) as f32 * 0.125)));
+        let cull = WireCull::of(&strokes, 1).unwrap();
+        assert_eq!(cull.features, vec![7, (WIRE_CLUSTER + 9) as u32]);
+        let longest: Vec<f32> = cull.clusters.iter().map(|c| c.longest).collect();
+        assert_eq!(longest, vec![0.01, 0.01, 1.5]);
+        assert_eq!(cull.clusters[2].features_end, 2);
+        // The long strokes still fade by their own length on the card.
+        assert!(!never_fades(&strokes[7]));
+    }
+
     /// Clusters measured again where an edit rewrote records
     /// (`WireCull::remeasure`, `FillCull::remeasure`) are the ones a
     /// fresh measure of the whole list makes: when strokes only moved,
@@ -8385,8 +8451,10 @@ mod tests {
         let mut cull = WireCull::of(&strokes, 1).unwrap();
         // Moved: some plain strokes, and one that never fades (stroke 600).
         let moved = [WIRE_CLUSTER - 3..WIRE_CLUSTER + 5, 598..603];
+        // (Not so far that they become their clusters' long strokes, which
+        // are listed with the ones that never fade.)
         for k in moved.iter().cloned().flatten() {
-            strokes[k].b[1] += 5.;
+            strokes[k].b[1] += 0.2;
         }
         let features = cull.remeasure(&strokes, &moved).unwrap();
         assert_eq!(cull, WireCull::of(&strokes, 1).unwrap());
