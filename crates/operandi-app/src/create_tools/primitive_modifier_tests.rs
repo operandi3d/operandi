@@ -1050,6 +1050,36 @@ fn shift_drag_before_drawing_starts_nothing_new() {
 }
 
 #[test]
+fn torus_and_capsule_ctrl_drag_draws_solid_geometry() {
+    for kind in [ShapeKind::Torus, ShapeKind::Capsule] {
+        let mut a = Operandi::empty();
+        a.run(Command::NewMesh);
+        a.camera.view = View::Top;
+        let ctx = Context::default();
+        theme::install(&ctx);
+        frame(&mut a, &ctx, Modifiers::NONE, true, vec![]);
+        let cell = a.toolbox_rects[kind.label()].center();
+        drag(&mut a, &ctx, cell, cell, Modifiers::NONE);
+        frame(&mut a, &ctx, Modifiers::CTRL, true, vec![]);
+        let session = a.editor.session.shape.as_ref().unwrap();
+        assert_eq!(session.kind(), kind);
+        assert!(session.preview.is_none());
+
+        let start = a.viewport_rect.center();
+        drag(&mut a, &ctx, start, start + vec2(80., 40.), Modifiers::CTRL);
+        let preview = a.editor.session.shape.as_ref().unwrap().preview.as_ref();
+        let mesh = preview.unwrap_or_else(|| panic!("{kind:?}: {}", a.status));
+        assert!(!mesh.faces.is_empty());
+        assert!(mesh.vertices.iter().any(|p| p.y > 0.));
+        assert!(mesh.vertices.iter().any(|p| p.y < 0.));
+        mesh.validate().unwrap();
+        let expected = a.editor.shape_preview_scene().unwrap().unwrap();
+        a.run(Command::Drop);
+        assert_eq!(a.editor.scene, expected);
+    }
+}
+
+#[test]
 fn ellipsoid_cone_torus_capsule_cells_make_units() {
     // Jason, 2026-11-05: these four had no unit primitive.
     for label in ["Ellipsoid", "Cone", "Torus", "Capsule"] {

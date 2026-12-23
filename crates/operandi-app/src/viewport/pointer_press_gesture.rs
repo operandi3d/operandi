@@ -101,7 +101,17 @@ impl Operandi {
             // A drag anywhere drives these numeric sessions too
             // (Jason, 2026-11-04; DRAG-Q01; was RED-002, BRI-Q05,
             // SA-Q01, NPR-Q01).
-            if modifiers.is_none() {
+            // Torus and Capsule also use Ctrl to draw a solid directly
+            // on the first drag (UIC-77), just like the other primitives.
+            if modifiers.is_none()
+                || (ctrl_only(modifiers)
+                    && self
+                        .editor
+                        .session
+                        .shape
+                        .as_ref()
+                        .is_some_and(|s| matches!(s.kind(), ShapeKind::Torus | ShapeKind::Capsule)))
+            {
                 self.begin_numeric_drag(pos, r)
             } else {
                 input::GestureKind::Blocked
