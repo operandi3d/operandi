@@ -13,12 +13,29 @@
 //!   Section with Hole Size kept.
 //! - Text gets the move arrows only. Arc and Teapot (#42) have one size
 //!   each, so their squares all set that size: the Arc's sit on its circle
-//!   along the world axes in its plane (none when it lies at a slant), the
-//!   Teapot's on the box's sides across its up axis.
+//!   along the world axes in its plane, the Teapot's on the box's sides
+//!   across its up axis. Arc also has angle and radius handles in its own
+//!   plane, including when slanted (#2170).
 //! - A flat base (no height yet) keeps its green height handle instead
 //!   (session_draw.rs).
 use crate::*;
-use operandi_core::shapes::ShapeParameters;
+use operandi_core::shapes::{ArcParameters, ShapeParameters};
+
+const ARC_ANGLE_HANDLE: usize = 9;
+const ARC_RADIUS_HANDLE: usize = 10;
+/// Extend the handles beyond the circle so the old size squares remain usable.
+const ARC_ANGLE_EXTENSION: f32 = 48.;
+const ARC_RADIUS_EXTENSION: f32 = 24.;
+/// Keep a non-reversed wedge from collapsing into a line during a drag.
+const ARC_MIN_DRAG_ANGLE: f64 = 0.1;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ArcHandleFrame {
+    radius: f64,
+    angle: f64,
+    start_direction: DVec3,
+    normal: DVec3,
+}
 
 /// Where the open session's shape is, read at the press.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -28,6 +45,7 @@ pub(crate) struct SessionShape {
     pub radius: Option<DVec3>,
     /// The squares resize about the centre (else the far side stays).
     pub from_center: bool,
+    arc: Option<ArcHandleFrame>,
 }
 
 impl Operandi {
@@ -42,6 +60,7 @@ impl Operandi {
                 position,
                 radius: radius.map(DVec3::abs),
                 from_center,
+                arc: None,
             })
         };
         if let Some(s) = &self.editor.session.cone {
@@ -58,7 +77,17 @@ impl Operandi {
             ShapeParameters::Torus(t) => shape(t.position, Some(t.radius()), true),
             ShapeParameters::Capsule(c) => shape(c.position, Some(c.radius), false),
             ShapeParameters::Text(t) => shape(t.position, None, false),
-            ShapeParameters::Arc(arc) => shape(arc.center, Some(arc_radius(arc)), true),
+            ShapeParameters::Arc(arc) => Some(SessionShape {
+                position: arc.center,
+                radius: Some(arc_radius(arc)),
+                from_center: true,
+                arc: Some(ArcHandleFrame {
+                    radius: arc.radius,
+                    angle: arc.angle,
+                    start_direction: arc.start_direction,
+                    normal: arc.normal,
+                }),
+            }),
             ShapeParameters::Teapot(t) => shape(t.position, Some(teapot_radius(t)), true),
             _ => None,
         }
@@ -91,6 +120,9 @@ impl Operandi {
                 ));
             }
         }
+        if let Some(arc) = self.drawn_arc() {
+            self.append_arc_handles(arc, r, s, &mut out);
+        }
         let Some(radius) = shape.radius else {
             return out;
         };
@@ -122,7 +154,9 @@ impl Operandi {
     /// A press on one of the session's handles starts its drag.
     pub(crate) fn begin_session_handle(&self, pos: Pos2, r: Rect) -> Option<input::GestureKind> {
         let base = self.session_shape()?;
-        let id = self.handle_hit(pos, r).filter(|&id| id < 9)?;
+        let id = self.handle_hit(pos, r).filter(|&id| {
+            id < 9 || (base.arc.is_some() && matches!(id, ARC_ANGLE_HANDLE | ARC_RADIUS_HANDLE))
+        })?;
         Some(input::GestureKind::SessionHandle { id, base })
     }
 
@@ -137,6 +171,12 @@ impl Operandi {
         pos: Pos2,
         r: Rect,
     ) {
+        if let Some(arc) = base.arc
+            && matches!(id, ARC_ANGLE_HANDLE | ARC_RADIUS_HANDLE)
+        {
+            self.arc_handle_drag(id, base.position, arc, start, pos, r);
+            return;
+        }
         let axis = if id < 3 { id } else { (id - 3) / 2 };
         let direction = [DVec3::X, DVec3::Y, DVec3::Z][axis];
         let Some((screen, end_on)) = self.axis_per_unit(base.position, direction, r) else {
@@ -182,6 +222,103 @@ impl Operandi {
             return;
         }
         self.set_session_shape(position, Some((axis, value)));
+    }
+
+    fn drawn_arc(&self) -> Option<&ArcParameters> {
+        let session = self.editor.session.shape.as_ref()?;
+        session.preview.as_ref()?;
+        match &session.requested {
+            ShapeParameters::Arc(arc) => Some(arc),
+            _ => None,
+        }
+    }
+
+    /// UIC-05: role names are used by the standard handle tooltips.
+    fn append_arc_handles(
+        &self,
+        arc: &ArcParameters,
+        r: Rect,
+        scale: f32,
+        out: &mut Vec<(usize, Pos2, Pos2, String)>,
+    ) {
+        let end = arc.end();
+        if let Some((origin, arrow)) =
+            self.handle_arrow(end, end - arc.center, ARC_ANGLE_EXTENSION * scale, r)
+            && self
+                .ray_on_plane(origin, r, arc.center, arc.normal)
+                .is_some()
+        {
+            out.push((ARC_ANGLE_HANDLE, origin, origin + arrow, "A · Angle".into()));
+        }
+        if let Some((origin, arrow)) = self.handle_arrow(
+            arc.start(),
+            arc.start_direction,
+            ARC_RADIUS_EXTENSION * scale,
+            r,
+        ) {
+            out.push((
+                ARC_RADIUS_HANDLE,
+                origin,
+                origin + arrow,
+                "B · Radius".into(),
+            ));
+        }
+    }
+
+    /// Live readout uses the same values and units as Tool Properties.
+    pub(crate) fn arc_handle_readout(&self) -> Option<String> {
+        let arc = self.drawn_arc()?;
+        Some(format!(
+            "A Angle {} · B Radius {} · {} segments",
+            workspace::number_text(arc.angle, "°"),
+            workspace::number_text(arc.radius, " m"),
+            arc.segments,
+        ))
+    }
+
+    fn arc_handle_drag(
+        &mut self,
+        id: usize,
+        center: DVec3,
+        base: ArcHandleFrame,
+        start: Pos2,
+        pos: Pos2,
+        r: Rect,
+    ) {
+        let Some(mut arc) = self.drawn_arc().cloned() else {
+            return;
+        };
+        if id == ARC_ANGLE_HANDLE {
+            // Measure the turn in the arc's plane, relative to the press.
+            // This keeps the plane, start direction and radius fixed.
+            let direction =
+                |p| (self.ray_on_plane(p, r, center, base.normal)? - center).try_normalize();
+            let (Some(from), Some(to)) = (direction(start), direction(pos)) else {
+                return;
+            };
+            let delta = base
+                .normal
+                .dot(from.cross(to))
+                .atan2(from.dot(to))
+                .to_degrees();
+            let min = if arc.reverse { 0. } else { ARC_MIN_DRAG_ANGLE };
+            arc.set_angle((base.angle + delta).max(min));
+        } else {
+            let direction = base.start_direction;
+            let Some(amount) = self.camera.axis_drag(center, direction, start, pos, r) else {
+                return;
+            };
+            let from = center + direction * base.radius;
+            let aim = self.snap_aim(from, pos - start, r);
+            let at = self.snap_along_line(from + direction * amount, aim, direction, r);
+            let radius = (at - center).dot(direction);
+            if radius <= 1e-9 {
+                return;
+            }
+            arc.radius = radius;
+        }
+        self.run(Command::ConfigureShape(ShapeParameters::Arc(arc)));
+        self.clear_fields();
     }
 
     /// Reconfigures the open session at `position`, with radius `axis` set

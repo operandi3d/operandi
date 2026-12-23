@@ -494,6 +494,7 @@ undone and the tool is still active.
 | DA-G07 Sphere / Cylinder | Draw one, then drag away from it: the nearest side handle resizes. |
 | DA-G08 Spike, Bridge, Reduction | Spike: up lengthens. Bridge (two loops selected): right adds segments. Reduction: press initializes, drag left reduces. |
 | DA-G09 Torus, Capsule, Arc, Tube | Arm, then drag on the grid: the shape is drawn from the press, sized by the drag. |
+| #2170 Arc handles | Draw an Arc in Top view. Drag A around its centre to change Angle, then drag B outward to change Radius. The viewport readout and Tool Properties follow both drags; the segment count is preserved. Drop to keep the edited arc. |
 | DA-G10 Modifiers | Ctrl-drag off the handles with Bevel: nothing changes. |
 
 ## Selection Sets (2026-11-04)

@@ -265,3 +265,80 @@ fn the_teapot_has_no_square_on_its_up_axis() {
         "{ids:?}"
     );
 }
+
+#[test]
+fn drawn_arc_angle_and_radius_handles_edit_preview() {
+    let mut a = box_app();
+    a.run(Command::ArmShape(ShapeKind::Arc));
+    let r = rect();
+    let project = |a: &Operandi, p| a.camera.project(p, r).unwrap().0;
+    let from = project(&a, DVec3::ZERO);
+    let to = project(&a, DVec3::X * 2.);
+    let input::GestureKind::Numeric(draw) = a.begin_numeric_drag(from, r) else {
+        panic!("no draw");
+    };
+    a.numeric_drag(&draw, from, to, r, false);
+    let arc = |a: &Operandi| match &a.editor.session.shape.as_ref().unwrap().requested {
+        ShapeParameters::Arc(arc) => arc.clone(),
+        _ => unreachable!(),
+    };
+    let before = arc(&a);
+    let angle = a
+        .handles(r)
+        .into_iter()
+        .find(|h| h.3.starts_with("A · Angle"))
+        .expect("drawn arc needs an angle handle");
+    let Some(input::GestureKind::SessionHandle { id, base }) = a.begin_session_handle(angle.2, r)
+    else {
+        panic!("angle handle did not grab");
+    };
+    assert_eq!(id, angle.0);
+    let mut expected = before.clone();
+    expected.set_angle(45.);
+    let to = project(&a, expected.end());
+    a.session_handle_drag(id, base, angle.2, to, r);
+    // Repeated frames use the press-time angle, not the previous preview.
+    a.session_handle_drag(id, base, angle.2, to, r);
+    let after = arc(&a);
+    assert!((after.angle - 45.).abs() < 1e-3, "{after:?}");
+    assert_eq!(after.radius, before.radius);
+    assert_eq!(after.start_direction, before.start_direction);
+    assert_eq!(after.normal, before.normal);
+
+    let radius = a
+        .handles(r)
+        .into_iter()
+        .find(|h| h.3.starts_with("B · Radius"))
+        .expect("drawn arc needs a radius handle");
+    let Some(input::GestureKind::SessionHandle { id, base }) = a.begin_session_handle(radius.2, r)
+    else {
+        panic!("radius handle did not grab");
+    };
+    assert_eq!(id, radius.0);
+    let step = project(&a, after.start() + after.start_direction) - project(&a, after.start());
+    a.session_handle_drag(id, base, radius.2, radius.2 + step, r);
+    a.session_handle_drag(id, base, radius.2, radius.2 + step, r);
+    let resized = arc(&a);
+    assert!(
+        (resized.radius - after.radius - 1.).abs() < 1e-3,
+        "{resized:?}"
+    );
+    assert_eq!(resized.angle, after.angle);
+    assert_eq!(resized.center, before.center);
+    assert_eq!(resized.segments, before.segments);
+    let readout = a.arc_handle_readout().unwrap();
+    assert!(readout.contains(&workspace::number_text(resized.angle, "°")));
+    assert!(readout.contains(&workspace::number_text(resized.radius, " m")));
+    assert!(readout.contains(&format!("{} segments", resized.segments)));
+    let preview = a
+        .editor
+        .session
+        .shape
+        .as_ref()
+        .unwrap()
+        .preview
+        .as_ref()
+        .unwrap();
+    assert!(preview.vertices[0].distance(resized.start()) < 1e-6);
+    assert!(preview.vertices[resized.segments as usize].distance(resized.end()) < 1e-6);
+}

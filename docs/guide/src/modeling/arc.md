@@ -13,8 +13,12 @@
    without drawing and that empty mesh goes away again.
 2. Click **Arc** in the **Draw** section of the **Create** tool tab.
 3. Drag in the **3D view** to draw the arc on the **Work Plane**.
-4. Drag one of the arrows at its centre to move it along just X, Y or Z,
-   or one of the squares on its circle to change its **Radius**.
+4. Drag the extended **A** handle at the end of the arc to change its
+   **Angle**, or the extended **B** handle at the start to change its
+   **Radius**. Hover over either handle to see its name. The viewport
+   displays the current angle, radius and segment count.
+   The squares on the circle also set the radius. Drag an arrow at the
+   centre to move the arc along X, Y or Z.
 5. Type exact values in **Tool Properties** if you need them.
 6. Click **Drop** to keep it, or **Apply** to keep it and draw another.
 

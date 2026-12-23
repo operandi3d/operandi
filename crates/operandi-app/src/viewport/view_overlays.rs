@@ -193,16 +193,19 @@ impl Operandi {
         // How to finish or leave the active tool, with the user's own
         // keys (tool_exit_hint.rs); live tools lead with what they do.
         let exit = self.tool_exit_hint();
-        let lead = self.editor.session.live.as_ref().map(|l| {
-            if matches!(l.tool, Tool::Bevel | Tool::TwistBevel | Tool::Extrude) {
-                "Handles edit this stage · Shift-click continues on caps"
-            } else {
-                "Live tool · drag handles or edit properties"
-            }
+        let lead = self.arc_handle_readout().or_else(|| {
+            self.editor.session.live.as_ref().map(|l| {
+                if matches!(l.tool, Tool::Bevel | Tool::TwistBevel | Tool::Extrude) {
+                    "Handles edit this stage · Shift-click continues on caps"
+                } else {
+                    "Live tool · drag handles or edit properties"
+                }
+                .to_owned()
+            })
         });
         let line = match (lead, exit) {
             (Some(lead), Some(exit)) => Some(format!("{lead} · {exit}")),
-            (Some(lead), None) => Some(lead.to_owned()),
+            (Some(lead), None) => Some(lead),
             (None, exit) => exit,
         };
         if let Some(line) = line {
