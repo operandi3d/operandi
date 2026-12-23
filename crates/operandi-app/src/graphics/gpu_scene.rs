@@ -4098,6 +4098,7 @@ impl Resident {
         live: bool,
         on_card: &dyn Fn(u64) -> bool,
     ) -> Option<Drawn> {
+        let _hitch = operandi_core::hitch::scope("item_patched");
         let key = self.key(
             item,
             selection,

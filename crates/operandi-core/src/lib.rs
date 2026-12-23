@@ -1,4 +1,5 @@
 //! Portable modeling state. No window, graphics, or platform API dependencies.
+pub mod hitch;
 mod transforms;
 #[allow(unused_imports)]
 pub use transforms::workplane_edit;

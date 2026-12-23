@@ -929,6 +929,7 @@ impl IdentityRuntime {
     /// pass is 85 ms; comparing with the remembered copy is a few stamps
     /// (the copy shares the scene's lists, so it costs no memory either).
     pub(crate) fn validate_scene(&mut self, scene: &Scene) -> Result<()> {
+        let _hitch = crate::hitch::scope("identity.validate_scene");
         if self.passed.0.as_ref() == Some(scene) {
             return Ok(());
         }
@@ -940,6 +941,7 @@ impl IdentityRuntime {
         Ok(())
     }
     pub fn synchronize(&mut self, scene: &Scene) -> Result<()> {
+        let _hitch = crate::hitch::scope("identity.synchronize");
         self.validate_scene(scene)?;
         let observed = self.observed.as_ref() == Some(scene);
         if self.epoch == 0 {
@@ -1079,6 +1081,7 @@ impl IdentityRuntime {
         Ok(true)
     }
     pub fn validate_current(&self, scene: &Scene) -> Result<()> {
+        let _hitch = crate::hitch::scope("identity.validate_current");
         self.current.validate(scene)?;
         let (next, generation) = self.marks()?;
         let meshes = &self.current.meshes;

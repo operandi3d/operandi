@@ -254,6 +254,7 @@ impl Operandi {
         response: &egui::Response,
         view_started: std::time::Instant,
     ) {
+        let _hitch = operandi_core::hitch::scope("paint_scene_view");
         let r = response.rect;
         let painter = ui.painter_at(r);
         let background = self.paint_view_background_layers(ctx, &painter, r);
@@ -417,6 +418,7 @@ impl Operandi {
         grid_label: &str,
         components: view_components::ComponentOverlay<'_>,
     ) {
+        let _hitch = operandi_core::hitch::scope("paint_view_overlays");
         let r = response.rect;
         let painter = components.painter;
         let display_scene = components.display_scene;

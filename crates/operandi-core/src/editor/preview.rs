@@ -98,6 +98,7 @@ impl Editor {
     }
     /// One live tool preview on the primary mesh.
     pub(crate) fn preview_one(&mut self, mut p: Parameters, apply: bool) -> Result<()> {
+        let _hitch = crate::hitch::scope("preview_one");
         let inferred = self.inferred_mode();
         let live = self.session.live.as_ref().ok_or("No active tool")?;
         let mut scene = live.base.clone();
@@ -213,6 +214,7 @@ impl Editor {
         p: Parameters,
         twist_note: Option<String>,
     ) -> Result<()> {
+        let _hitch = crate::hitch::scope("finish_preview");
         // A drag that only moves points skips re-checking every polygon.
         if let Some(live) = &self.session.live {
             // (A packed mesh, a Static Mesh, answers `validate` from the

@@ -25,6 +25,7 @@ impl Operandi {
     }
 
     pub(super) fn viewport_input(&mut self, ui: &Ui, response: &Response, r: Rect) {
+        let _hitch = operandi_core::hitch::scope("viewport_input");
         if self.viewport_pointer_blocked(ui) {
             self.cancel_kit_view_capture();
             self.end_gesture();

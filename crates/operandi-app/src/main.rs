@@ -4274,7 +4274,14 @@ impl Operandi {
         let t = std::time::Instant::now();
         self.warm_picking(ctx);
         let hitch_warm = t.elapsed();
+        let hitch_sums = operandi_core::hitch::take();
         if std::env::var_os("OPERANDI_HITCH").is_some() && hitch_t0.elapsed().as_millis() >= 20 {
+            let parts: Vec<String> = hitch_sums
+                .iter()
+                .filter(|e| e.1 >= 0.5)
+                .map(|e| format!("{}={:.1}x{}", e.0, e.1, e.2))
+                .collect();
+            eprintln!("HITCH parts {}", parts.join(" "));
             eprintln!(
                 "HITCH compose ui_ms={:.1} packer_ms={:.1} shed_ms={:.1} static_ms={:.1} warm_ms={:.1}",
                 hitch_ui.as_secs_f64() * 1e3,

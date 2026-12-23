@@ -418,7 +418,16 @@ fn drag_one_point(run: &Run, a: &mut Operandi) -> Vec<f64> {
         ],
     ));
     let mut end = start;
+    let gdb_drag = std::env::var("OPERANDI_HITCH_GDB").is_ok_and(|v| v == "drag");
     frames.extend(run.frames(a, DRAG_FRAMES, |_, k| {
+        if gdb_drag && k == 1 {
+            eprintln!("HITCH gdb pid={}", std::process::id());
+            std::thread::sleep(std::time::Duration::from_secs(45));
+            hitch_marker();
+        }
+        if gdb_drag && k == 3 {
+            hitch_marker_end();
+        }
         end = start + vec2(k as f32 * 0.7, k as f32 * -0.5);
         vec![Event::PointerMoved(end)]
     }));
@@ -500,6 +509,7 @@ fn first_edit(run: &mut Run, a: &mut Operandi) {
         std::thread::sleep(std::time::Duration::from_secs(15));
         eprintln!("HITCH first_edit begins");
     }
+    eprintln!("HITCH first_edit starts");
     run.measure(a, "first_edit", |run, a| {
         let mut frames = drag_one_point(run, a);
         let gdb = std::env::var("OPERANDI_HITCH_GDB").is_ok_and(|v| v == "edit");

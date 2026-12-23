@@ -155,6 +155,7 @@ impl<'a> WorldFrame<'a> {
     /// geometry, the active meshes' point dots, Edge mode's strokes and a
     /// tag selection's outline.
     pub(super) fn build(mut self) -> crate::gpu::WorldDraw {
+        let _hitch = operandi_core::hitch::scope("WorldFrame::build");
         let display_scene = self.display_scene;
         // A point or edge tool started from another mode shows the
         // elements it works on, on the smooth surface where there

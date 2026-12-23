@@ -1765,6 +1765,7 @@ impl ViewportGpu {
     /// Uploads the items whose geometry changed (a new generation), whole
     /// or only a drag's changed blocks. Returns the bytes sent.
     fn sync_items(&mut self, items: &[WorldItem]) -> u64 {
+        let _hitch = operandi_core::hitch::scope("sync_items");
         let mut uploaded = 0;
         // Which item holds each shared generation (`lists_on_card`),
         // worked out when an item first needs to know.
@@ -2626,6 +2627,7 @@ impl ViewportGpu {
         world: Option<&WorldDraw>,
         picture: Option<&crate::storm_gpu::ViewportPicture>,
     ) -> TextureId {
+        let _hitch = operandi_core::hitch::scope("ViewportGpu::draw");
         // A projected numeric tool preview replaces the resident scene.
         let picture = picture.filter(|frame| frame.depth.is_some() || world.is_some());
         // The grid follows the current camera even while Cycles displays a
@@ -2797,6 +2799,7 @@ impl ViewportGpu {
                 sample,
             );
         }
+        let _hitch = operandi_core::hitch::scope("encoder.finish+submit");
         self.state.queue.submit([encoder.finish()]);
         target.drawn = key;
         if let Some(history) = &mut target.progressive_aa {
@@ -2997,6 +3000,7 @@ impl ViewportGpu {
         camera: &[f32; 24],
         size: [u32; 2],
     ) {
+        let _hitch = operandi_core::hitch::scope("sync_view");
         let anisotropic = world
             .looks
             .iter()
@@ -3384,6 +3388,7 @@ impl ViewportGpu {
         effects: Option<ssao::Effects>,
         camera: Option<&[f32; 24]>,
     ) {
+        let _hitch = operandi_core::hitch::scope("surface_layers");
         let screen = effects
             .zip(target.ssao.as_ref())
             .zip(self.raster.ssao.as_ref());
@@ -3587,6 +3592,7 @@ impl ViewportGpu {
         view: u32,
         [scene, patches]: [&wgpu::BindGroup; 2],
     ) {
+        let _hitch = operandi_core::hitch::scope("draw_solids");
         let looks = &self.looks[&view];
         pass.set_bind_group(0, &self.cameras[&view].1, &[]);
         pass.set_bind_group(2, scene, &[]);

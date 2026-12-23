@@ -309,6 +309,7 @@ impl PackedMesh {
     /// A big mesh's polygon records are built on every core: each is one
     /// to three small allocations, and that is all the time opening takes.
     pub fn to_mesh(&self) -> Mesh {
+        let _hitch = crate::hitch::scope("PackedMesh::to_mesh");
         use rayon::prelude::*;
         let count = self.polygon_count();
         let face = |f: usize| Face {
