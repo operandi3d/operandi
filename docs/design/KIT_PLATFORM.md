@@ -326,8 +326,8 @@ through the shared form component [code]. Most public Modo kits put their button
   ```
 
   The host draws it with the shared form (UIC-125, 126). Package channels are keyable and saved (lane C).
-- **Bar slots:** the ends of the mode bar, the top bar, a view's header and the timeline become form slots
-  a kit form can target. Each is a small host change. The UI owners accept or trim this list (KP-Q4).
+- **Bar slot:** the end of the mode bar becomes a form slot a kit form can target. The top bar, view headers
+  and the timeline stay closed to kits for now (KP-Q4, Jason's choice).
 
 ### 3.3 Keys
 
@@ -525,8 +525,8 @@ repository on 24 December.
   callback's return value.
 - Calibration: lanes A to E, G and H were sized at 21 to 34 agent-days in KIT_API_2 and were built between
   9 and 14 December. Steps 1 to 4 here total about 53 to 83 by the same yardstick.
-- Owners: Leo co-owns kits (CODEOWNERS), so he should review this before a build. Step 3's places need
-  Sylvain and mrUzu, and the maintainer's OK for any bible change. Steve reviews 4.4.
+- Owners: Leo co-owns kits (CODEOWNERS), so he should review this before a build. Jason has decided
+  step 3's places (KP-Q4, KP-Q5); any bible change is his too. Steve reviews 4.4.
 - Freeze: Kits phase 2 is parked until after the freeze for our own threads. Starting any build is the
   maintainer's call.
 
@@ -537,8 +537,8 @@ repository on 24 December.
 | KP-Q1 | Do tables imply capabilities, or must authors list them? | Imply |
 | KP-Q2 | Develop mode for an author's own kit folder? | Yes, with a badge, set only by a person in Kit Manager |
 | KP-Q3 | May an API 4 kit also run in-process Python? | No: one place for kit code |
-| KP-Q4 | Which interface places accept kit forms and sections? | Section 3.2's list, trimmed by the UI owners |
-| KP-Q5 | Kit icons as custom images: size, format, light and dark? | UI owners decide; UIC-314 as the base |
+| KP-Q4 | Which interface places accept kit forms and sections? | **Answered (Jason, 2026-12-24): Properties panels and the end of the mode bar.** The top bar, view headers and the timeline stay closed to kits for now |
+| KP-Q5 | Kit icons as custom images: size, format, light and dark? | **Answered (Jason, 2026-12-24): yes, any square picture** from the kit's own folder, on the kit's own buttons. A second one for light themes is optional. Operandi's own icons still come from the icon studio |
 | KP-Q6 | Per-kit switch to hide a kit's additions to our panels? | Yes, on by default |
 | KP-Q7 | Symmetry for kit tools: data only, or the host mirrors results? | Data only first; host mirroring for position-only tools |
 | KP-Q8 | Help pages for kit commands (F1)? | Later; tooltips and descriptions now |
