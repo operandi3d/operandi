@@ -247,6 +247,25 @@ impl<'a> WorldFrame<'a> {
         })
     }
 
+    /// Fade More Wireframe While Navigating applies to this frame: the
+    /// view shows through another `camera` than a moment ago. Asks for the
+    /// frame that brings the full wire back once it stands still.
+    fn wire_thinned(&mut self, camera: &[f32; 24]) -> bool {
+        let preferences = self.viewport_preferences;
+        if !(preferences.fade_small_wire && preferences.fade_wire_more_moving) {
+            return false;
+        }
+        let corner = [self.r.min.x.round() as i32, self.r.min.y.round() as i32];
+        let Some(gpu) = self.viewport_gpu.as_mut() else {
+            return false;
+        };
+        let (moving, still_in) = gpu.view_moving(corner, camera);
+        if let Some(still_in) = still_in {
+            self.ctx.request_repaint_after(still_in);
+        }
+        moving
+    }
+
     /// The frame before any item is in it: the camera, the two looks, the
     /// view's light, and the volumes and splats to draw.
     fn start_draw(&mut self, mode: Mode) -> crate::gpu::WorldDraw {
@@ -260,8 +279,15 @@ impl<'a> WorldFrame<'a> {
         let env_light = self.env_light;
         let selections_drawn = self.selections_drawn;
         let wide_wire = self.wide_wire;
+        let camera = {
+            let mut camera = crate::gpu_scene::camera_uniform(self.camera, r, wide_wire);
+            camera[22] = crate::gpu_scene::plain_wire_width(wide_wire, ctx.pixels_per_point());
+            camera
+        };
+        let wire_thinned = self.wire_thinned(&camera);
         let looks = crate::gpu::Look::pair(self.display, mode).map(|look| crate::gpu::Look {
             fade_small_wire: self.viewport_preferences.fade_small_wire,
+            wire_thinned,
             checker: self.display.settings.drawing.checker,
             // FS-01: a shown falloff draws as the weight tint too.
             weights: self.display.settings.drawing.weights || crate::gpu_scene::falloff_tinted(),
@@ -298,11 +324,7 @@ impl<'a> WorldFrame<'a> {
             Vec::new()
         };
         let mut draw = crate::gpu::WorldDraw {
-            camera: {
-                let mut camera = crate::gpu_scene::camera_uniform(self.camera, r, wide_wire);
-                camera[22] = crate::gpu_scene::plain_wire_width(wide_wire, ctx.pixels_per_point());
-                camera
-            },
+            camera,
             progressive: self.progressive_sampling(),
             raster_samples: advanced_view::raster_samples(&self.display.settings),
             looks,

@@ -456,6 +456,14 @@ boxes and shaded copies of Instancers fade the same way (boxes down to a
 faint grey). A smooth mesh too small on screen to show its wireframe draws
 none at all.
 
+With **Fade More Wireframe While Navigating** on as well (Preferences >
+Display, on by default), the fade reaches larger polygons while you orbit,
+pan or zoom a view: wireframe edges up to about four times longer on
+screen drop out, so a heavy scene turns faster. Sharp edges and open
+borders stay, so you still see the shapes. The full wireframe is back a
+moment after you stop. Turn it off to keep the same wireframe at all
+times.
+
 **Wireframe Opacity** (Viewport Properties, the **Active Meshes** and
 **Inactive Meshes** tabs) sets how strongly the wire shows over the
 surface, in every selection mode, **Item** mode included. In Item mode

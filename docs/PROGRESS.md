@@ -6002,3 +6002,9 @@ Provisional material, lighting and overlay choices are recorded under
 - **Any toolbox form as a Dynamic Toolbox (Jason, 2026-12-24, branch
   form-to-dynamic-toolbox):** a Dynamic Toolbox checkbox in the Form Editor
   (`operandi.form.set attr:dynamic`, `form_editor_dynamic.rs`).
+- **Fade More Wireframe While Navigating (Jason, 2026-12-24, branch
+  wire-thin-while-moving):** new Display preference, on by default. While
+  a view's camera changes (and for 250 ms after), Fade Wireframe on Small
+  Polygons uses 8 and 16 points in place of 2 and 6. Tests:
+  `wire_moving_tests`; timing: `perf_big_scene` with `OPERANDI_PERF_WIRES=1`
+  (`wire_as_shown` moves, `wire_standing_still` does not).
