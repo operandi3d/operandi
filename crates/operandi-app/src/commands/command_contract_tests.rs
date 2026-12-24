@@ -258,6 +258,17 @@ fn check_with_app(line: &str, mut a: Operandi) -> std::result::Result<bool, Fail
         ));
     }
     if after == before {
+        // A step that changed the user's tool presets (kept outside the
+        // scene, NG-299) is a real step with nothing in the scene to undo.
+        let outside = added == 1
+            && a.editor
+                .history
+                .undo
+                .last()
+                .is_some_and(|c| c.tool_presets.is_some());
+        if outside {
+            return Ok(false);
+        }
         // Nothing to undo; that's fine when the setup gives it nothing to
         // work on, and the step count must say so too.
         return match added {
@@ -351,126 +362,6 @@ fn work_plane_ui_commands_meet_the_edit_contract() {
 /// command and delete its line; the test says when a line is stale.
 pub(crate) const KNOWN: &[(&str, Broken, &str)] = &[
     (
-        "Vertices polygons",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
-        "Vertices edges",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
-        "Vertices nothing",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
-        "Edges polygons",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
-        "Edges points",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
-        "Edges nothing",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
-        "Polygons edges",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
-        "Polygons points",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
-        "Items polygons",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
-        "Items edges",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
-        "Items points",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
-        "Items nothing",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
-        "Materials polygons",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
-        "Materials edges",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
-        "Materials points",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
-        "Materials nothing",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
-        "select.nextMode polygons",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
-        "select.nextMode edges",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
-        "select.nextMode points",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
-        "select.nextMode nothing",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
-        "Toggle Item Mode polygons",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
-        "Toggle Item Mode edges",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
-        "Toggle Item Mode points",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
-        "Toggle Item Mode nothing",
-        Broken::ChangeWithoutStep,
-        "registry marks it undoable, but a mode switch records no undo step",
-    ),
-    (
         "vert.merge polygons",
         Broken::ChangeWithoutStep,
         "changes the selection with no undo step when there are no points to merge",
@@ -479,16 +370,6 @@ pub(crate) const KNOWN: &[(&str, Broken, &str)] = &[
         "vert.merge edges",
         Broken::ChangeWithoutStep,
         "changes the selection with no undo step when there are no points to merge",
-    ),
-    (
-        "edge.split points",
-        Broken::ChangeWithoutStep,
-        "changes the selection with no undo step when the points split nothing",
-    ),
-    (
-        "Edge Split points",
-        Broken::ChangeWithoutStep,
-        "changes the selection with no undo step when the points split nothing",
     ),
     (
         "edge.addPoint edges",

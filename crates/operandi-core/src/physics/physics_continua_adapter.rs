@@ -6,7 +6,7 @@ use glam::DVec3;
 use operandi_physics as op;
 
 use crate::physics_adapter::SolverSetup;
-use crate::physics_continua::{ContinuumKind, ContinuumSettings};
+use crate::physics_continua::{ContinuumKind, ContinuumMethod, ContinuumSettings};
 use crate::physics_items::BodyRole;
 use crate::{Item, Result, Scene};
 
@@ -35,7 +35,7 @@ pub(crate) fn add_continua(start: &Scene, solver_id: u64, out: &mut SolverSetup)
                 deeper.y = floor;
                 if fits_the_grid(deeper, hi, c.resolution) {
                     lo = deeper;
-                } else {
+                } else if !c.grow {
                     out.problems.push(format!(
                         "{}: the ground is too far below for the automatic domain; \
                          set the domain box or use larger cells",
@@ -193,15 +193,49 @@ fn mpm_desc(
     }
     d.density = v.density as f32;
     d.initial_velocity = c.velocity.as_vec3().to_array();
+    d.open_sides = [c.grow; 6];
     d.gravity_scale = c.gravity_scale as f32;
     d.collide = c.collide;
+    d.push_bodies = c.push_bodies;
     d.friction = c.friction as f32;
+    d.values = crate::physics_values::to_physics(&c.values);
+    d.solver = match c.method {
+        ContinuumMethod::Mls => op::MpmSolver::Mls,
+        ContinuumMethod::PositionBased => op::MpmSolver::PositionBased {
+            iterations: c.iterations,
+        },
+    };
     d
 }
 
 const _: () = assert!(
+    crate::physics_continua::MAX_ITERATIONS == op::MAX_PB_ITERATIONS
+        && crate::physics_continua::DEFAULT_ITERATIONS == op::DEFAULT_PB_ITERATIONS,
+    "the settings' iteration limits are the solver's"
+);
+
+const _: () = assert!(
+    crate::physics_estimate::MAX_GRAINS == op::MAX_MPM_POINTS as u64
+        && crate::physics_estimate::MAX_LIQUID_PARTICLES == op::MAX_FLIP_PARTICLES as u64,
+    "the estimate's limits are the solvers'"
+);
+
+const _: () = assert!(
     crate::physics_continua::MAX_NARROW_BAND == op::MAX_NARROW_BAND,
     "the settings' narrow band limit is the solver's"
+);
+// f32 to f64 isn't const, but these are whole numbers an f32 holds.
+const _: () = assert!(
+    crate::physics_continua::WATER_DENSITY as f32 == op::WATER_DENSITY
+        && crate::physics_continua::MAX_LIQUID_VISCOSITY as f32 == op::MAX_FLIP_VISCOSITY
+        && crate::physics_continua::MIN_LIQUID_DENSITY as f32 == op::MIN_LIQUID_DENSITY
+        && crate::physics_continua::MAX_LIQUID_DENSITY as f32 == op::MAX_LIQUID_DENSITY,
+    "the settings' liquid limits are the solver's"
+);
+const _: () = assert!(
+    crate::physics_smoke::MAX_SUBSTEPS == op::MAX_FLIP_SUBSTEPS
+        && crate::physics_smoke::MAX_SUBSTEPS == op::MAX_SMOKE_SUBSTEPS,
+    "the settings' step limit is the solvers'"
 );
 
 fn flip_desc(
@@ -211,6 +245,7 @@ fn flip_desc(
     (dmin, dmax): (op::Vec3, op::Vec3),
 ) -> op::FlipDesc {
     let mut d = op::FlipDesc::new(op::FlipId(id), dmin, dmax, c.resolution as f32);
+    d.values = crate::physics_values::to_physics(&c.values);
     let triangles = shape
         .triangles
         .iter()
@@ -224,8 +259,11 @@ fn flip_desc(
     d.flip_ratio = c.flip_ratio as f32;
     d.gravity_scale = c.gravity_scale as f32;
     d.collide = c.collide;
+    d.push_bodies = c.push_bodies;
     d.no_slip = c.no_slip;
-    d.closed_walls[3] = !c.open_top;
+    d.grow = c.grow;
+    d.closed_walls = [!c.grow; 6];
+    d.closed_walls[3] &= !c.open_top;
     d.transfer = if c.apic {
         op::FlipTransfer::Apic
     } else {
@@ -234,7 +272,11 @@ fn flip_desc(
     d.reseed = c.reseed;
     d.keep_sheets = c.reseed;
     d.surface_tension = c.surface_tension as f32;
+    d.viscosity = c.liquid_viscosity as f32;
+    d.density = c.liquid_density as f32;
     d.narrow_band = c.narrow_band;
+    d.cfl = c.cfl as f32;
+    d.max_substeps = c.max_substeps.max(d.substeps);
     d
 }
 
@@ -286,7 +328,11 @@ mod tests {
     #[test]
     fn a_body_without_fine_settings_keeps_its_material() {
         for kind in ContinuumKind::ALL {
-            let c = ContinuumSettings::of(kind);
+            // Saved before new snow started softer (`NEW_SNOW_HARDENING`).
+            let c = ContinuumSettings {
+                hardening: None,
+                ..ContinuumSettings::of(kind)
+            };
             let before = match kind {
                 ContinuumKind::Sand => op::MpmMaterial::Sand {
                     friction_angle: c.friction_angle as f32,
@@ -303,5 +349,25 @@ mod tests {
             };
             assert_eq!(mpm_material(&c), before, "{kind:?}");
         }
+    }
+
+    /// New snow hardens less than snow saved without a hardening, which
+    /// keeps the reference value.
+    #[test]
+    fn new_snow_hardens_less_than_saved_snow() {
+        let new = mpm_material(&ContinuumSettings::of(ContinuumKind::Snow));
+        let saved = mpm_material(&ContinuumSettings {
+            kind: ContinuumKind::Snow,
+            ..ContinuumSettings::default()
+        });
+        let hardening = |m: op::MpmMaterial| match m {
+            op::MpmMaterial::Snow { hardening, .. } => hardening,
+            _ => unreachable!(),
+        };
+        assert_eq!(
+            hardening(new),
+            crate::physics_continua::NEW_SNOW_HARDENING as f32
+        );
+        assert_eq!(saved, op::MpmMaterial::snow());
     }
 }

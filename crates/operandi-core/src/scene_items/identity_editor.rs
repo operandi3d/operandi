@@ -118,12 +118,24 @@ impl Editor {
         // what the command touches is then known against the scene as it
         // was here, which is the one its undo step starts from and the one
         // the identities last saw (stamped_items.rs, huge-scene D3).
+        // A primitive's new item, still empty when another tool is picked,
+        // goes first; if that tool refuses, nothing has changed.
+        if self.session.dispatch_depth == 0
+            && let Some(mut staged) = self.without_empty_new_item(&cmd)
+        {
+            staged.dispatch_transaction(cmd, report)?;
+            *self = *staged;
+            return Ok(());
+        }
         if self.session.dispatch_depth == 0 {
             self.cancel_channel_haul_drag();
             self.scene.items.rebase();
         }
         let kit_events = self.kit_event_before(&cmd);
-        let result = self.dispatch_transaction_yielding(cmd, report);
+        let result = match self.point_command_through_morph(&cmd) {
+            Some(result) => result,
+            None => self.dispatch_transaction_yielding(cmd, report),
+        };
         if result.is_ok()
             && let Some(before) = kit_events
         {
@@ -142,7 +154,7 @@ impl Editor {
         }
         result
     }
-    fn dispatch_transaction_yielding(
+    pub(crate) fn dispatch_transaction_yielding(
         &mut self,
         cmd: Command,
         report: &mut Option<crate::history_completion::HistoryReport>,

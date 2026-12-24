@@ -708,37 +708,14 @@ impl Scene {
             name,
             visible: true,
             transform,
-            transform_stack: None,
             mesh: Mesh::default().into(),
             parent,
-            source_id: None,
-            source_display_name: None,
-            subdivision: None,
-            backdrop: None,
-            camera: None,
-            light: None,
-            texture: None,
-            locator: None,
-            splats: None,
-            volume: None,
-            environment: None,
-            common: Default::default(),
-            elements: Default::default(),
-            hides_children: false,
-            mesh_stack: None,
-            kit: None,
-            instance_of: None,
-            replicator: None,
             falloff: Some(Box::new(FalloffItem {
                 layers,
                 group: None,
                 weight_map: None,
             })),
-            multires: None,
-            usd_origin: None,
-            reference: None,
-            generator: None,
-            push_apart: None,
+            ..Default::default()
         }));
         Ok(id)
     }
@@ -857,7 +834,7 @@ pub(crate) fn retire_falloff_steps(scene: &mut Scene) -> Result<()> {
         let mut kept: Vec<MeshOp> = Vec::with_capacity(ops.len());
         for mut op in ops {
             if op.kind.type_id() == FALLOFF_ID {
-                if !op.enabled {
+                if !op.live() {
                     continue;
                 }
                 let layers = match &op.kind {

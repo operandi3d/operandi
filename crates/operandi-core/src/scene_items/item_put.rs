@@ -89,7 +89,7 @@ fn built_mesh(
         .map(|vertices| Face {
             vertices,
             uv: None,
-            material: material.to_owned(),
+            material: material.into(),
             smooth: true,
             part: None,
             material_label: None,
@@ -127,7 +127,7 @@ fn built_mesh(
         attributes: crate::Shared::new(attributes),
         ..Default::default()
     };
-    mesh.validate()?;
+    mesh.validate_explained()?;
     Ok(mesh)
 }
 

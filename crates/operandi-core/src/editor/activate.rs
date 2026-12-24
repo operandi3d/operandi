@@ -63,7 +63,10 @@ impl Editor {
             && t.transforms_items()
             && !self.scene.selection.mode.is_item_selection()
         {
-            self.dispatch(Command::Mode(Mode::Item))?;
+            // Part of starting the tool, so not an undo step of its own.
+            self.scene.selection.mode = Mode::Item;
+            self.scene.selection.tag = None;
+            self.uv_tear_off = false;
         }
         // PNM-02..04, PNM-D1: a primitive finds or makes its mesh.
         if t.is_primitive() {
@@ -95,6 +98,7 @@ impl Editor {
             preview_error: None,
             point_copy_drag: false,
             pivots: Default::default(),
+            morph_on_base: false,
             // The action-centre layer: tools that work about a frame
             // capture it now.
             placed_centre: None,
@@ -232,7 +236,7 @@ impl Editor {
                 let faces = &self.scene.selection.faces;
                 let all: Vec<u32>;
                 let faces = if faces.is_empty() {
-                    all = (0..item.mesh.faces.len() as u32).collect();
+                    all = item.mesh.surface_faces();
                     &all
                 } else {
                     faces
@@ -242,19 +246,28 @@ impl Editor {
                 // PB-O-01: with nothing selected Bevel works on every polygon.
                 // Checked per polygon here; a closed mesh grouped as one
                 // region only shifts (GitHub #85).
-                let all: Vec<u32> = (0..item.mesh.faces.len() as u32).collect();
+                let all: Vec<u32> = item.mesh.surface_faces();
                 item.mesh.validate_polygon_selection(&all, false)?;
             } else if t == Tool::Bevel {
                 // A whole closed mesh grouped as one region shifts (#85).
-                item.mesh
-                    .validate_bevel_selection(&self.scene.selection.faces, true)?;
+                // Curves in the selection are skipped (#1868, CM-02).
+                let polygons = item.mesh.without_curves(&self.scene.selection.faces);
+                if !polygons.is_empty() {
+                    item.mesh.validate_bevel_selection(&polygons, true)?;
+                }
             } else if !t.is_smooth_shift() {
-                item.mesh
-                    .validate_polygon_selection(&self.scene.selection.faces, true)?;
+                let faces = &self.scene.selection.faces;
+                let polygons = item.mesh.without_curves(faces);
+                if !polygons.is_empty() || faces.is_empty() {
+                    item.mesh.validate_polygon_selection(&polygons, true)?;
+                }
             }
         }
         if t == Tool::SymmetryTool && self.active_symmetry().axis.is_none() {
             return Err("Turn Symmetry on (X, Y or Z) to use the Symmetry Tool".into());
+        }
+        if t == Tool::VertexColor {
+            self.check_start_vertex_color(&item.mesh)?;
         }
         if t.card().family == crate::tool_card::Family::Deform
             && self.scene.selection.mode.is_item_selection()
@@ -324,12 +337,24 @@ impl Editor {
     /// The edge tools need edges they can work on; each is probed with a
     /// tiny change.
     fn check_start_edges(&self, t: Tool, item: &crate::Item) -> Result<()> {
+        // VW-02: Edge Weight in Vertex mode weights points, any or none
+        // selected (none: every point).
+        if t == Tool::EdgeCrease && self.scene.selection.mode == Mode::Vertex {
+            return Ok(());
+        }
+        // WX-02: on a weight map, any selected elements stand for their points.
+        if t == Tool::EdgeCrease
+            && let Some(name) = self.weight_tool_map()
+        {
+            return crate::weight_map_values::refuse_corner_values(&item.mesh, name);
+        }
         if t.card().family == crate::tool_card::Family::Edge {
             // TA-06 (tool-activation v1): Edge Bevel with nothing selected
-            // acts on every edge, and so does Edge Extrude (extrude-2026-11-05,
-            // EE07). The other edge tools still need a selection.
+            // acts on every edge, and so do Edge Extrude (extrude-2026-11-05,
+            // EE07) and Edge Weight (SW-04). The other edge tools still need
+            // a selection.
             let all_edges;
-            let edges = if matches!(t, Tool::EdgeBevel | Tool::EdgeExtrude)
+            let edges = if matches!(t, Tool::EdgeBevel | Tool::EdgeExtrude | Tool::EdgeCrease)
                 && self.scene.selection.mode == Mode::Edge
                 && self.scene.selection.edges.is_empty()
             {
@@ -481,7 +506,6 @@ impl Editor {
             // Probe eligibility; nothing selected means every polygon (IN10).
             crate::inset_geometry(&item.mesh, &self.scene.selection.faces, 0.)?;
         }
-        // Poly Haul: Tear and Slide pick points, so Vertex mode works too (C8).
         if t == Tool::PolyHaul && !self.scene.selection.faces.is_empty() {
             crate::poly_haul_geometry(&item.mesh, &self.scene.selection.faces, 0.)?;
         }
@@ -499,30 +523,9 @@ impl Editor {
         item: &crate::Item,
         params: Parameters,
     ) -> Result<Parameters> {
-        // Edge Weight starts at the first selected edge's current weight.
-        let params = if t == Tool::EdgeCrease {
-            let first = self.scene.selection.edges.first().copied();
-            let weight = first.and_then(|(a, b)| {
-                let (a, b) = (a.min(b), a.max(b));
-                item.mesh
-                    .attributes
-                    .creases
-                    .iter()
-                    .find(|c| (c.a, c.b) == (a, b))
-                    .map(|c| c.weight)
-            });
-            // With Additive the field is the amount added, from 0.
-            Parameters {
-                shift: if params.edge_weight_additive {
-                    0.
-                } else {
-                    weight.unwrap_or(0.)
-                },
-                ..params
-            }
-        } else {
-            params
-        };
+        // Edge Weight starts at its remembered Weight, not the edges'
+        // (SW-06): tool memory keeps it (`Parameters::remembered`).
+
         // Edge and Vertex Extrude start with Width 0, as the reference does
         // after a reset (LO-05, LO-Q1): the tool does nothing until a Width
         // is dragged or typed.
@@ -671,7 +674,11 @@ impl Editor {
         if t == Tool::UvRelax {
             return self.start_relax_controls(params);
         }
-        self.remembered_primitive_settings(t, params)
+        let mut params = self.remembered_primitive_settings(t, params);
+        if let Some(smooth) = self.row_smooth_options(t) {
+            params.smooth = smooth;
+        }
+        params
     }
 
     /// Continue the live tool on a new stage (e.g. Shift-click on caps).

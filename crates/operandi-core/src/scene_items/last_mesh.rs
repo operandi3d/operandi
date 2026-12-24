@@ -142,6 +142,7 @@ impl crate::Editor {
                 | Command::SelectItems(_)
                 | Command::Select { .. }
                 | Command::ClearSelection
+                | Command::DropItems { .. }
                 | Command::EndSelection { .. }
         ) || item_level(cmd)
             || self.scene.selection.item.is_some()
@@ -225,6 +226,7 @@ fn item_level(cmd: &Command) -> bool {
             | Command::ResetTransform { .. }
             | Command::MatchWorkplane(_)
             | Command::FreezeTransform { .. }
+            | Command::ZeroTransform { .. }
             | Command::EditLight { .. }
             | Command::EditItemCommon { .. }
             | Command::NewGroup { .. }
@@ -243,6 +245,7 @@ fn item_level(cmd: &Command) -> bool {
             | Command::DuplicateForDrag(_)
             | Command::DuplicateItem
             | Command::InstanceItems
+            | Command::InstanceItemsAlone
             | Command::InsertItems { .. }
             | Command::RemoveBranch { .. }
             | Command::ItemTransform { .. }
@@ -284,6 +287,7 @@ fn item_level(cmd: &Command) -> bool {
             | Command::FalloffStamps { .. }
             | Command::FalloffPath { .. }
             | Command::SelectWeightMap { .. }
+            | Command::PickColorMaps { .. }
             | Command::EnterTagMode { .. }
             | Command::SetPolygonTagKind { .. }
     )

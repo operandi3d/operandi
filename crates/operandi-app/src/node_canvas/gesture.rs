@@ -1,7 +1,7 @@
 //! The canvas's pointer and key handling as a pure state machine: one
 //! `PointerFrame` in, the view updated and `CanvasEvent`s out. `canvas.rs`
 //! fills the frame from egui; tests fill it by hand.
-use super::dots::{FAN_REACH, Fan};
+use super::dots::{FAN_REACH, Fan, PLUS_REACH};
 use super::events::{CancelReason, CanvasEvent, MoveEnd, WireDrop};
 use super::geometry::ScreenGeometry;
 use super::marking::{self, CanvasTool, SelectOp};
@@ -37,6 +37,11 @@ pub(crate) struct PointerFrame {
     /// Modifiers held (when a drag starts, they pick its kind).
     pub mods: Modifiers,
     pub scroll_y: f32,
+    /// This frame's scroll split by where it came from: a mouse wheel's
+    /// (lines and pages, in points, up/down only) and a trackpad's
+    /// two-finger swipe (points, which way the content moves).
+    pub wheel_y: f32,
+    pub swipe: Vec2,
     /// The pinch's zoom factor; 1 when there is none.
     pub pinch: f32,
     pub hovered: bool,
@@ -63,6 +68,8 @@ impl Default for PointerFrame {
             secondary_clicked: false,
             mods: Modifiers::NONE,
             scroll_y: 0.,
+            wheel_y: 0.,
+            swipe: Vec2::ZERO,
             pinch: 1.,
             hovered: false,
             focused: false,
@@ -214,8 +221,9 @@ impl CanvasState {
     /// Which port fans are up this frame (NG-78), given where the
     /// pointer is (`None` off the canvas) on `geo`, drawn without a fan:
     /// while a wire is drawn, every compact box's that can take it; while
-    /// idle, the compact box under the pointer's, kept while the pointer
-    /// stays within `FAN_REACH` of it; during any other gesture, none.
+    /// idle, the compact box (or expanded box with "+" buttons) under the
+    /// pointer's, kept while the pointer stays within `FAN_REACH` of it;
+    /// during any other gesture, none.
     pub(crate) fn next_fan(&mut self, geo: &ScreenGeometry, pointer: Option<Pos2>) -> Fan {
         if !geo.style().port_fan {
             return Fan::None;
@@ -223,13 +231,23 @@ impl CanvasState {
         if let Gesture::DrawWire { from, .. } = &self.gesture {
             return Fan::Accepting(from.clone());
         }
+        // A compact box fans all its ports; an expanded one only its "+"
+        // buttons, which show while the pointer is over it (NG-115).
         let compact = |id: &BoxId| {
             let m = geo.model();
-            m.index_of(id)
-                .is_some_and(|i| m.boxes[i].display == super::model::Display::Compact)
+            m.index_of(id).is_some_and(|i| {
+                let b = &m.boxes[i];
+                match b.display {
+                    super::model::Display::Compact => true,
+                    super::model::Display::Expanded => b.ports.iter().any(|p| p.button),
+                    _ => false,
+                }
+            })
         };
         let under = pointer.and_then(|p| geo.box_at(p)).filter(|id| compact(id));
-        let reach = FAN_REACH * geo.transform().zoom;
+        // The buttons keep their screen size and distance at any zoom, so
+        // the reach never shrinks below what crosses over to them.
+        let reach = (FAN_REACH * geo.transform().zoom).max(PLUS_REACH);
         let kept = self.fan_box.take().filter(|id| {
             // Near the box, or on one of its pills or ✕ marks.
             let near = |p: Pos2| {
@@ -660,7 +678,17 @@ fn wheel_zoom(view: &mut CanvasView, cx: &StepInput, f: &PointerFrame) {
     let Some(p) = f.pos.filter(|_| f.hovered) else {
         return;
     };
-    let factor = cx.nav.wheel_factor(f.scroll_y, f.pinch);
+    // NG-150: a trackpad swipe pans the page, as dragging it would; with
+    // Cmd or Ctrl held it zooms, as egui makes it a pinch then.
+    let scroll = if cx.style.swipe_pans {
+        if !f.mods.command && !f.mods.ctrl {
+            view.pan += f.swipe;
+        }
+        f.wheel_y
+    } else {
+        f.scroll_y
+    };
+    let factor = cx.nav.wheel_factor(scroll, f.pinch);
     if factor != 1. {
         view.zoom_about(cx.panel, cx.style.anchor, p, factor, cx.style.zoom);
     }

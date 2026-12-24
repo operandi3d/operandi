@@ -19,7 +19,7 @@ A point on a UV seam shows up as more than one dot in the UV view, one on
 each side of the seam. Clicking a dot in the UV view selects **that dot
 only**. The point counts as selected in the 3D views too, but a UV tool
 (Move, Rotate, Scale ...) moves just the dots you picked, and the tool's
-handle sits at them.
+handle sits at them in the UV view.
 
 - **Shift**-click another dot of the same point to add it.
 - **Ctrl**-click (**Cmd**-click on a Mac) a dot to drop it.
@@ -59,4 +59,5 @@ Over a 3D view, these shortcuts act on geometry.
 ## Related
 
 - [Fit UVs](fit-uvs.md)
+- [Select Error UVs](select-error-uvs.md)
 - [Flip U and Flip V](flip-uvs.md)

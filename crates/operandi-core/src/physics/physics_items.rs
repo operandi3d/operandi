@@ -53,6 +53,9 @@ pub const MARGIN_RANGE: std::ops::RangeInclusive<f64> = 0.0..=1.0;
 pub const SPEED_LIMIT: f64 = 1.0e4;
 /// m/s², per axis.
 pub const GRAVITY_LIMIT: f64 = 1.0e4;
+/// Time Scale's range: a thousandth of real time (slow motion) to a
+/// hundred times it. Operandi's own and *provisional* (PHYS-Q01).
+pub const TIME_SCALE_RANGE: std::ops::RangeInclusive<f64> = 0.001..=100.0;
 /// Metres, a locator body's collider size.
 pub const SIZE_RANGE: std::ops::RangeInclusive<f64> = 1.0e-4..=1.0e4;
 
@@ -194,6 +197,13 @@ pub struct PhysicsBody {
     /// version 106.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub start_asleep: bool,
+    /// Reshape Each Frame: the item's Mesh Stack runs after every frame
+    /// on the shape the body had in it, with a weight map `hit` on the
+    /// polygons that touched something, and the body takes the result as
+    /// its shape
+    /// (operandi-physics reshape.rs). Native version 170.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reshape: bool,
     /// The collision groups it is in (bits) and those it hits.
     pub group: u32,
     pub filter: u32,
@@ -256,6 +266,7 @@ impl Default for PhysicsBody {
             spin: DVec3::ZERO,
             may_sleep: true,
             start_asleep: false,
+            reshape: false,
             group: u32::MAX,
             filter: u32::MAX,
             size: DEFAULT_LOCATOR_SIZE,
@@ -364,6 +375,20 @@ pub struct DynamicsSolver {
     /// Left out of the scene file while it is the CPU.
     #[serde(skip_serializing_if = "SolverCompute::is_default")]
     pub compute: SolverCompute,
+    /// Rules run on its particles and material points once a frame
+    /// (physics_rules.rs, native version 163).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<crate::physics_rules::SimRule>,
+    /// Slow motion: the simulated seconds of each frame as a share of the
+    /// frame (1 real time, 0.1 ten times slower). A keyed channel is read
+    /// on every frame (physics_adapter.rs). Left out of the scene file at
+    /// 1 (native version 203).
+    #[serde(skip_serializing_if = "is_real_time")]
+    pub time_scale: f64,
+}
+
+fn is_real_time(v: &f64) -> bool {
+    *v == 1.0
 }
 
 impl Default for DynamicsSolver {
@@ -379,6 +404,8 @@ impl Default for DynamicsSolver {
             checkpoint_interval: DEFAULT_CHECKPOINT_INTERVAL,
             method: SolverMethod::Rapier,
             compute: SolverCompute::Cpu,
+            rules: Vec::new(),
+            time_scale: 1.0,
         }
     }
 }
@@ -398,6 +425,7 @@ pub enum BodyEdit {
     Spin(DVec3),
     MaySleep(bool),
     StartAsleep(bool),
+    Reshape(bool),
     Group(u32),
     Filter(u32),
     Size(f64),
@@ -424,6 +452,7 @@ impl BodyEdit {
             BodyEdit::Spin(_) => "Start Spin",
             BodyEdit::MaySleep(_) => "Allow Sleep",
             BodyEdit::StartAsleep(_) => "Start Asleep",
+            BodyEdit::Reshape(_) => "Reshape Each Frame",
             BodyEdit::Group(_) => "Collision Group",
             BodyEdit::Filter(_) => "Collides With",
             BodyEdit::Size(_) => "Collider Size",
@@ -486,6 +515,7 @@ impl BodyEdit {
             BodyEdit::Spin(v) => body.spin = v,
             BodyEdit::MaySleep(v) => body.may_sleep = v,
             BodyEdit::StartAsleep(v) => body.start_asleep = v,
+            BodyEdit::Reshape(v) => body.reshape = v,
             BodyEdit::Group(v) => body.group = v,
             BodyEdit::Filter(v) => body.filter = v,
             BodyEdit::Size(v) => body.size = v,
@@ -511,6 +541,9 @@ pub enum SolverEdit {
     CheckpointInterval(u32),
     Method(SolverMethod),
     Compute(SolverCompute),
+    TimeScale(f64),
+    /// The whole list of rules.
+    Rules(Vec<crate::physics_rules::SimRule>),
 }
 
 impl SolverEdit {
@@ -526,6 +559,8 @@ impl SolverEdit {
             SolverEdit::CheckpointInterval(_) => "Checkpoint Interval",
             SolverEdit::Method(_) => "Solver Method",
             SolverEdit::Compute(_) => "Solver Compute",
+            SolverEdit::TimeScale(_) => "Time Scale",
+            SolverEdit::Rules(_) => "Simulation Rules",
         }
     }
 
@@ -557,11 +592,21 @@ impl SolverEdit {
             {
                 Err("That frame is out of range".into())
             }
+            SolverEdit::TimeScale(v) if !TIME_SCALE_RANGE.contains(v) => Err(format!(
+                "Time Scale must be between {} and {}",
+                TIME_SCALE_RANGE.start(),
+                TIME_SCALE_RANGE.end()
+            )),
+            SolverEdit::Rules(rules) => crate::physics_rules::check(rules),
             _ => Ok(()),
         }
     }
 
     pub fn apply(&self, solver: &mut DynamicsSolver) {
+        if let SolverEdit::Rules(rules) = self {
+            solver.rules = rules.clone();
+            return;
+        }
         match *self {
             SolverEdit::Enabled(v) => solver.enabled = v,
             SolverEdit::Start(v) => solver.start = v,
@@ -573,6 +618,8 @@ impl SolverEdit {
             SolverEdit::CheckpointInterval(v) => solver.checkpoint_interval = v,
             SolverEdit::Method(v) => solver.method = v,
             SolverEdit::Compute(v) => solver.compute = v,
+            SolverEdit::TimeScale(v) => solver.time_scale = v,
+            SolverEdit::Rules(_) => {}
         }
     }
 }
@@ -612,6 +659,9 @@ pub enum PhysicsData {
     /// A Particle Surface's settings (a mesh item, physics_surface.rs).
     /// Native version 113.
     ParticleSurface(crate::physics::physics_surface::ParticleSurface),
+    /// A Whitewater's settings (a mesh item, physics_whitewater.rs).
+    /// Native version 155.
+    Whitewater(crate::physics::physics_whitewater::Whitewater),
 }
 
 impl Item {

@@ -1,8 +1,9 @@
 # Runs the same checks AGENTS.md asks for (fmt, clippy, tests) on every
 # pull request and every push to main, on macOS, Linux and Windows.
 #
-# Cycles is NOT built here: operandi-cycles only links it with the `cycles`
-# feature, which nothing turns on by default, so tests run without it.
+# Cycles and USD are NOT built here: their features link libraries that only
+# the Mac check has, and nothing turns them on by default, so tests run
+# without them. The Linux job does compile their code and tests (below).
 #
 # Machines (2026-12-08): the repo is public, so GitHub's machines cost no
 # minutes. macOS and Windows run on GitHub's machines. The macOS job used
@@ -139,6 +140,11 @@ jobs:
         if: runner.os == 'Linux'
         run: python3 scripts/area-deps.py --self-test && python3 scripts/area-deps.py --check --strict --no-report
 
+      # One note file per pull request (docs/notes/README.md).
+      - name: Pull request notes
+        if: runner.os == 'Linux'
+        run: python3 scripts/notes.py --self-test && python3 scripts/notes.py check
+
       # Which crates to build and test: on a pull request, only those the
       # change can break (scripts/test-scope.py); everywhere else, all.
       - name: Test scope
@@ -151,18 +157,65 @@ jobs:
           fi
 
       # Function size (CONTRIBUTING.md, "Code style"): no function over 150
-      # code lines, and the allowlisted giants may only shrink. Main's copy
-      # of the allowlist is fetched so the check also fails when a branch
-      # adds or raises an allowlist line. Everyone's pull request runs it.
+      # code lines, and the allowlisted giants may only shrink. The check
+      # also fails when a branch adds or raises an allowlist line, compared
+      # with the main it was merged onto. On a pull request that is the
+      # merge commit's first parent (HEAD^1), not today's main: when a train
+      # lands and drops allowlist lines, an older merge would otherwise look
+      # like it adds them back. Pushes compare with main's tip.
+      # Everyone's pull request runs it.
       - name: Function size
         if: runner.os == 'Linux'
         run: |
-          git fetch --no-tags --depth=1 origin main || echo "note: couldn't fetch main"
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            BASE=HEAD^1
+          else
+            git fetch --no-tags --depth=1 origin main || echo "note: couldn't fetch main"
+            BASE=FETCH_HEAD
+          fi
           python3 scripts/function-size.py --self-test
-          python3 scripts/function-size.py --check --base FETCH_HEAD
+          python3 scripts/function-size.py --check --base "$BASE"
+
+      # Scene file versions are given when a feature lands
+      # (crates/operandi-core/scene-features/README.md): a pull request
+      # leaves the list of numbers alone, and on a merge train and on main
+      # every feature has one.
+      - name: Scene file versions
+        if: runner.os == 'Linux'
+        env:
+          HEAD_BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          python3 scripts/scene-features.py --self-test
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            case "$HEAD_BRANCH" in
+              merge-train/*) python3 scripts/scene-features.py check --base HEAD^1 ;;
+              *) python3 scripts/scene-features.py check --pull-request --base HEAD^1 ;;
+            esac
+          elif [ "$HEAD_BRANCH" = main ] || [ "${HEAD_BRANCH#merge-train/}" != "$HEAD_BRANCH" ]; then
+            git fetch --no-tags --depth=1 origin main
+            python3 scripts/scene-features.py check --base FETCH_HEAD
+          fi
 
       - name: Clippy
         run: cargo clippy --locked $SCOPE --all-targets -- -D warnings
+
+      # Compiles the code and tests behind the `cycles` and `usd` features,
+      # so a change that breaks them fails here and not first in the Mac
+      # merge check (2026-12-24, #2303). Clippy never links, so an empty
+      # folder stands in for the libraries; the tests themselves run on the
+      # Mac. They are the app's features: without the app in the scope,
+      # nothing here can have changed them (as in scripts/merge-check.sh).
+      - name: Clippy with Cycles and USD
+        if: runner.os == 'Linux'
+        run: |
+          case " $SCOPE " in
+            *" --workspace "* | *" -p operandi-app "*) ;;
+            *) echo "The app isn't in this scope ($SCOPE): nothing to compile."; exit 0 ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/no-libraries"
+          export OPERANDI_CYCLES_LIB_DIR="$RUNNER_TEMP/no-libraries"
+          export OPERANDI_USD_LIB_DIR="$RUNNER_TEMP/no-libraries"
+          cargo clippy --locked $SCOPE --all-targets --features operandi-app/cycles,operandi-app/usd -- -D warnings
 
       # Jason's Linux runner hides its graphics card from the tests, so GPU
       # tests skip there as on GitHub's machine: they're tuned to Apple's

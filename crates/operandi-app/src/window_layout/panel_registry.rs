@@ -33,9 +33,6 @@ pub enum PanelKind {
     UvMaps,
     /// The Command History (UIC-228, command_history_ui.rs).
     CommandHistory,
-    /// A material's node view (node_material_ui.rs): docks like any panel
-    /// and follows the Shader Tree's selected material.
-    NodeView,
     /// Vertex Normal Tools (vertex_normal_ui.rs, G9 VN-0).
     VertexNormalTools,
     /// The Statistics panel (statistics_ui.rs): counts by group, +/− to
@@ -47,13 +44,20 @@ pub enum PanelKind {
     /// Render passes (render_passes_ui.rs): the pass table and
     /// combinations.
     RenderPasses,
+    /// Bakes of render outputs into textures (bake_items_panel.rs).
+    BakeItems,
+    /// The shot list (shots_ui.rs): shots, takes, Looks and clip stacks.
+    Shots,
     /// Tool Properties as a panel of its own (TMB-43): a tab in any panel
     /// group, torn off, docked or floated. While one is anywhere in the
     /// layout, the tool bar shows no Tool Properties (TMB-44).
     ToolProperties,
     /// The Schematic (schematic_ui.rs), docked in the main window: the
     /// Windows pie puts it under the views (window_pie.rs). Its own window
-    /// stays shut while it is docked.
+    /// stays shut while it is docked. Since One Schematic step 6 it is also
+    /// the material Node View: saved layouts and zones naming `node_view`
+    /// (or a "Node View" tab) open it (#1953).
+    #[serde(alias = "node_view")]
     Schematic,
     /// The Preview, docked in a viewport zone (window_pie.rs); its own
     /// window stays shut while it is.
@@ -67,6 +71,10 @@ pub enum PanelKind {
     Timeline,
     /// Every channel of the selected items (channels_list_ui.rs).
     Channels,
+    /// Tool presets and their recipes (tool_presets_panel.rs, #1409).
+    ToolPresets,
+    /// Every image in the scene (images_panel.rs, #1743).
+    Images,
     /// A tab whose kind a layout file names but this build doesn't have
     /// (LAY-49, UIC-209): an empty panel showing the name its group keeps
     /// at this index (`PanelGroup::missing`). Never offered by "+".
@@ -154,6 +162,12 @@ pub static REGISTRY: &[PanelType] = &[
         draw: |a, ui, rect| a.mesh_stack_section(ui, rect),
     },
     PanelType {
+        kind: PanelKind::Images,
+        name: "Images",
+        category: Category::DataLists,
+        draw: |a, ui, rect| a.images_panel(ui, rect),
+    },
+    PanelType {
         kind: PanelKind::UvMaps,
         name: "UV Maps",
         category: Category::DataLists,
@@ -201,6 +215,12 @@ pub static REGISTRY: &[PanelType] = &[
         draw: |a, ui, rect| a.statistics_panel(ui, rect),
     },
     PanelType {
+        kind: PanelKind::ToolPresets,
+        name: "Tool Presets",
+        category: Category::Editors,
+        draw: |a, ui, rect| a.tool_presets_panel(ui, rect),
+    },
+    PanelType {
         kind: PanelKind::ImportStructure,
         name: "Import Structure",
         category: Category::Utilities,
@@ -213,16 +233,22 @@ pub static REGISTRY: &[PanelType] = &[
         draw: |a, ui, rect| a.render_passes_panel(ui, rect),
     },
     PanelType {
+        kind: PanelKind::BakeItems,
+        name: "Bake Items",
+        category: Category::Editors,
+        draw: |a, ui, rect| a.bake_items_panel(ui, rect),
+    },
+    PanelType {
+        kind: PanelKind::Shots,
+        name: "Shots",
+        category: Category::Editors,
+        draw: |a, ui, rect| a.shots_panel(ui, rect),
+    },
+    PanelType {
         kind: PanelKind::ToolProperties,
         name: "Tool Properties",
         category: Category::Properties,
         draw: |a, ui, rect| a.tool_properties_panel(ui, rect, false),
-    },
-    PanelType {
-        kind: PanelKind::NodeView,
-        name: "Node View",
-        category: Category::Editors,
-        draw: |a, ui, _| a.node_view_tab(ui),
     },
     PanelType {
         kind: PanelKind::Schematic,
@@ -641,13 +667,15 @@ mod tests {
             PanelKind::UvMaps,
             PanelKind::VertexMaps,
             PanelKind::CommandHistory,
-            PanelKind::NodeView,
             PanelKind::VertexNormalTools,
             PanelKind::Statistics,
             PanelKind::ImportStructure,
             PanelKind::RenderPasses,
+            PanelKind::BakeItems,
+            PanelKind::Shots,
             PanelKind::ToolProperties,
             PanelKind::Channels,
+            PanelKind::ToolPresets,
         ] {
             assert_eq!(REGISTRY.iter().filter(|t| t.kind == kind).count(), 1);
         }
@@ -670,6 +698,7 @@ mod tests {
                 "Shader Tree",
                 "Groups",
                 "Mesh Stack",
+                "Images",
                 "UV Maps",
                 "Vertex Maps",
                 "Channels"

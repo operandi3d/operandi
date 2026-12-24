@@ -16,7 +16,7 @@ pub type Result<T> = std::result::Result<T, String>;
 /// resolve through `operandi_core::command_names`.
 /// Kept in sorted order (case-insensitive), so parallel branches add
 /// lines in different places (AGENTS.md, "Code"); a test checks it.
-pub const TOOLS: [(&str, Tool); 29] = [
+pub const TOOLS: [(&str, Tool); 31] = [
     // BRQ-10: the Edit panel's slices (with Primitive Slice and
     // poly.julienne); their options go in params.slice.
     ("Curve Slice", Tool::CurveSlice),
@@ -33,6 +33,9 @@ pub const TOOLS: [(&str, Tool); 29] = [
     // Bridge request 2026-11-20: Inset (params.inset, m).
     ("poly.inset", Tool::Inset),
     ("poly.julienne", Tool::AxisSlice),
+    // #2006: several loops across each ring at once; options in
+    // params.slice.
+    ("poly.loopSlice", Tool::LoopSlice),
     ("poly.smshift", Tool::SmoothShift),
     ("prim.cube", Tool::Box),
     ("prim.cylinder", Tool::Cylinder),
@@ -50,6 +53,8 @@ pub const TOOLS: [(&str, Tool); 29] = [
     ("vert.tear", Tool::VertexTear),
     // Bridge request 2026-11-20: params.step [x, y, z], m; 0 leaves that
     // axis alone.
+    // The picked colour map (select.vertexMap); params.vertex_color.
+    ("vertMap.setColor", Tool::VertexColor),
     ("xfrm.quantize", Tool::Quantize),
 ];
 
@@ -141,8 +146,17 @@ impl Bridge {
         vec![
             def(
                 "scene_info",
-                "Items (id, name, kind: mesh, camera, light, backdrop or groupLocator; parent, visibility, transform, element counts, world bounds),  the selection, the active tool, symmetry, and undo/redo history labels. Transforms: translation metres, rotation radians (Euler X, Y, Z), scale factors, shear (the lean XY, XZ, YZ; 0 = none). item_get gives one item's camera, light or backdrop properties. Visibility: visible is the item's eye (hides it everywhere, renders too), shown is whether it is shown after its parents' eyes, display_visible is the Display tab's Visible row (Default, Yes, No, No (Hide Children); the 3D view only, renders ignore it). bounds: the item's geometry in world space {min, max, size} in metres, as the view shows it (Mesh Stacks, deformers, a Reference item's whole file); null without geometry; exact for moved and scaled items, a little larger for rotated ones.",
-                json!({"type": "object", "properties": {}}),
+                "Items (id, name, kind: mesh, camera, light, backdrop, environment, groupLocator, locator, falloff, replicator (an Instancer), generator, push_apart, volume, splats, texture_locator or kit; parent, visibility, transform, element counts, world bounds), the selection, the active tool, symmetry, and undo/redo history labels. Transforms: translation metres, rotation radians (Euler X, Y, Z), scale factors, shear (the lean XY, XZ, YZ; 0 = none). item_get gives one item's camera, light or backdrop properties. Visibility: visible is the item's eye (hides it everywhere, renders too), shown is whether it is shown after its parents' eyes, display_visible is the Display tab's Visible row (Default, Yes, No, No (Hide Children); the 3D view only, renders ignore it). bounds: the item's geometry in world space {min, max, size} in metres, as renders show it (Mesh Stacks, deformers, a Reference item's whole file); null without geometry, and for an Instancer, whose copies aren't counted; exact for moved and scaled items, a little larger for rotated ones. vertices, edges and faces count the Base Mesh; an item with Mesh Operations also has evaluated {vertices, edges, faces}, the counts after them. A big scene can be read in parts: under, name, kind and within filter the items, brief and history:false shrink them, offset and limit page them (the answer then has total, and next_offset while more remain).",
+                json!({"type": "object", "properties": {
+                    "under": {"type": "integer", "description": "Only this item and everything below it."},
+                    "name": {"type": "string", "description": "Only items whose name matches, case-blind: * stands for any run of characters (R3_Crate_*), without * any part of the name matches."},
+                    "kind": {"type": "string", "description": "Only items of this kind (mesh, groupLocator, camera, light, backdrop, falloff ...)."},
+                    "within": {"type": "object", "description": "Only items whose world bounds meet this box, {min: [x, y, z], max: [x, y, z]} in metres; items without geometry never do.", "properties": {"min": {"type": "array", "items": {"type": "number"}}, "max": {"type": "array", "items": {"type": "number"}}}},
+                    "brief": {"type": "boolean", "description": "Each item with only id, name, kind, parent and bounds (default false)."},
+                    "history": {"type": "boolean", "description": "Include the undo and redo labels (default true)."},
+                    "offset": {"type": "integer", "description": "Skip this many matching items (paging)."},
+                    "limit": {"type": "integer", "description": "At most this many items; the answer's total and next_offset say what is left."}
+                }, "additionalProperties": false}),
             ),
             def(
                 "mesh_get",
@@ -202,7 +216,7 @@ impl Bridge {
             ),
             def(
                 "python_run",
-                "Run a Python script (kits plan K3). It imports operandi: operandi.run(line) runs any command (raises operandi.CommandError with the command's own message on failure), operandi.query(line) answers a query (JSON answers as Python values), with operandi.undo_group(name): folds steps into one, operandi.mesh_get()/mesh_set(points, polygons) read and write a mesh in bulk. The whole script is one undo step (UIC-227). Returns what it printed; a Python exception is an error with its traceback and leaves the scene as it was.",
+                "Run a Python script (kits plan K3). It imports operandi: operandi.run(line) runs any command (raises operandi.CommandError with the command's own message on failure), operandi.query(line) answers a query (JSON answers as Python values), with operandi.undo_group(name): folds steps into one, operandi.mesh_get(item) and mesh_set(points, polygons, item, materials, parts, kinds, uvs, weights, colors, morphs, creases) read and write a mesh in bulk (all but points optional; materials, parts and kinds: one entry per polygon; uvs: {map: per polygon [(u, v) per corner]}; weights, colors, morphs: {map: {point index: value}}; creases: [(a, b, weight)]), operandi.put_items(entries) makes many items at once, operandi.keys_set(item, {channel: [(frame, value), ...]}) writes many keys in one call, and operandi.item_get(id), mesh_check(items, gap), select(mode, item, vertices/edges/faces), selection_op(op), tool_run(tool, params), meshop_set(op, values), material_get/material_set, shader_tree_get, shader_layer_add/shader_layer_set, light_set, camera_set, backdrop_set, environment_set and subdivision_set make this bridge's calls of the same names (transforms, mesh checks, component selection, interactive tools such as edge.chamfer, materials, lights, cameras). The whole script is one undo step (UIC-227). Returns what it printed; a Python exception is an error with its traceback and leaves the scene as it was.",
                 json!({"type": "object", "properties": {
                     "code": {"type": "string", "description": "The script's Python source."}
                 }, "required": ["code"], "additionalProperties": false}),
@@ -243,13 +257,13 @@ impl Bridge {
             ),
             def(
                 "command_help",
-                "What command_run's commands take: each argument's name, type, unit, default and meaning. Pass command for one, or nothing for all.",
-                json!({"type": "object", "properties": {"command": {"enum": ids(&commands())}}, "additionalProperties": false}),
+                "What command_run's commands take: each argument's name, type, unit, default and meaning. Pass command for one, or nothing for all. command also takes a Mesh Operation's type (curve.sweep) or a selection operation's (operandi.edgeAngle.selop) and answers its values with their units and defaults; command_help meshop.create and selop.create list the types.",
+                json!({"type": "object", "properties": {"command": {"type": "string", "description": "A command_run command, or a type id meshop.create or selop.create takes."}}, "additionalProperties": false}),
             ),
             def(
                 "item_get",
-                "One item's kind (mesh, camera, light, backdrop), transform and own properties: for a camera its lens, film, clipping, depth of field and render resolution; for a light its type, intensity, colour and shape; for a backdrop its image (file, pixel size), projection, sizes, flip/invert/blend, contrast, brightness, transparency and show in perspective. Every field's unit is listed next to it (camera_units / light_units / backdrop_units).",
-                json!({"type": "object", "properties": {"item": {"type": "integer", "description": "Item id; default the active item."}}, "additionalProperties": false}),
+                "One item's kind (as scene_info names it), transform and own properties: for a camera its lens, film, clipping, depth of field and render resolution; for a light its type, intensity, colour and shape; for a mesh its counts and mesh_stack, each step with its values, selection rows (command_help with a row's type gives its units), falloffs (the falloff items it uses, bottom row first, with enable, invert and blend) and status (ok, off, failed or notes); for a backdrop its image (file, pixel size), projection, sizes, flip/invert/blend, contrast, brightness, transparency and show in perspective; for an Instancer (replicator), Surface or Curve Generator (generator) or Push Apart (push_apart) its settings as the matching operandi.*.set command takes them (merge:true there changes only the fields given); an Instancer also answers picked_copies (instance ids picked with operandi.replicator.pickCopies or a double-click), and with copies:true each copy the view shows (instance id, item copied, world position, rotation in radians, scale, override; hidden copies by their override; at most 10,000). Every field's unit is listed next to it (camera_units / light_units / backdrop_units).",
+                json!({"type": "object", "properties": {"item": {"type": "integer", "description": "Item id; default the active item."}, "copies": {"type": "boolean", "description": "Instancers: also list the copies the view shows (default false)."}}, "additionalProperties": false}),
             ),
         ]
         .into_iter()
@@ -258,8 +272,10 @@ impl Bridge {
         .chain([
             crate::layout_check::definition(),
             crate::layout_tags::definition(),
+            crate::mesh_check::definition(),
         ])
         .chain(crate::render_outputs::definitions())
+        .chain(crate::graph::definitions())
         .chain(crate::pymeshop::definitions())
         .collect()
     }
@@ -318,7 +334,7 @@ impl Bridge {
                 json!({"type": "object", "properties": {
                     "view": {"enum": VIEW_NAMES, "description": "camera = look through a camera (the camera argument, else the active camera, else the newest)."},
                     "camera": {"type": "integer", "description": "Camera item id to look through (implies view camera). A light item id looks through that light instead (Light view; navigating then moves the light)."},
-                    "shading": {"enum": SHADING_STYLES, "description": "Shading style of the view's active meshes: wireframe (edges only), solid (flat unlit), vertex_map, shaded (lit), texture (material colour unlit), default (shaded plus image maps; new views start here), advanced (default plus shadows), gooch, cel, matcap (the view's matcap; its old name reflection works too). The Display menu's names (\"Vertex Map\", \"Gooch Tone Shading\") are accepted too."},
+                    "shading": {"enum": SHADING_STYLES, "description": "Shading style of the view's active meshes: wireframe (edges only), solid (flat unlit), vertex_map, shaded (lit), texture (material colour unlit), default (shaded plus image maps; new views start here), lux (the full viewport engine; its old name advanced works too), gooch, cel, matcap (the view's matcap; its old name reflection works too), random (each mesh its own colour), hidden line (a wireframe you can't see through). The Display menu's names (\"Vertex Map\", \"Gooch Tone Shading\") are accepted too."},
                     "viewport": {"type": "integer", "minimum": 0, "description": "Which viewport, by index in the layout (0 = first; the answer's viewports gives the count). Default the active viewport."}
                 }, "additionalProperties": false}),
             ),
@@ -340,12 +356,12 @@ impl Bridge {
                 "panel_show",
                 "Running app only: bring a side panel to the front of its tab group so a viewport_capture or a screen shot shows it, as clicking its tab does; a panel that was closed is added back to its group (Properties to the lower group, the others to the upper). Panel layout only: no undo step, no scene change, never opens a dialog. Answers each group's tabs and which is in front.",
                 json!({"type": "object", "properties": {
-                    "panel": {"enum": PANEL_NAMES, "description": "items (Items list), shader_tree (Shader Tree), groups, properties, mesh_stack (Mesh Stack), preset_browser (Preset Browser), uv_maps (UV Maps), vertex_maps (Vertex Maps), command_history (Command History), vertex_normal_tools (Vertex Normal Tools), statistics (Statistics), import_structure (Import Structure), render_passes (Render Passes), tool_properties (Tool Properties), node_view (Node View), schematic (Schematic), preview (Preview), render (Render)."}
+                    "panel": {"enum": PANEL_NAMES, "description": "items (Items list), shader_tree (Shader Tree), groups, properties, mesh_stack (Mesh Stack), images (Images), preset_browser (Preset Browser), uv_maps (UV Maps), vertex_maps (Vertex Maps), command_history (Command History), vertex_normal_tools (Vertex Normal Tools), statistics (Statistics), tool_presets (Tool Presets), import_structure (Import Structure), render_passes (Render Passes), bake_items (Bake Items), shots (Shots), tool_properties (Tool Properties), schematic (Schematic, also the material Node View), preview (Preview), render (Render)."}
                 }, "required": ["panel"], "additionalProperties": false}),
             ),
             def(
                 "app_command",
-                "Running app only: run one of the app's own command lines, as typed on its command line: the paint tools (operandi.paint.airbrush, operandi.paint.set size:30 fg:1,1,1), image commands (operandi.paint.addTexture kind:color resolution:1024 color:0,0,0, operandi.image.new resolution:512 name:Skin, operandi.image.saveAs filename:/x/skin.png, operandi.image.save) and every other app command that command_run can't reach. Recorded in the History tab as a bridge line. A line that would open a dialog (a bare operandi.image.new) is an error and the dialog waits in the app for the person: give the command its values. Runs while a tool is on (it may be what turns the tool on). Answers the scene echo, the line and the status line.",
+                "Running app only: run one of the app's own command lines, as typed on its command line: the paint tools (operandi.paint.airbrush, operandi.paint.set size:30 fg:1,1,1), image commands (operandi.paint.addTexture kind:color resolution:1024 color:0,0,0, operandi.image.new resolution:512 name:Skin, operandi.image.saveAs filename:/x/skin.png, operandi.image.save) and every other app command that command_run can't reach (Duplicate Item, Duplicate Hierarchy, Instance and Instance Without Children copy the selected items; without the app, python_run's operandi.put_items makes copies with instance_of or mesh_from). Recorded in the History tab as a bridge line. A line that would open a dialog (a bare operandi.image.new) is an error and the dialog waits in the app for the person: give the command its values. Runs while a tool is on (it may be what turns the tool on). Answers the scene echo, the line and the status line.",
                 json!({"type": "object", "properties": {
                     "line": {"type": "string", "description": "The command line, e.g. \"operandi.paint.smudge\"."}
                 }, "required": ["line"], "additionalProperties": false}),
@@ -370,14 +386,16 @@ impl Bridge {
                     "camera": {"type": "integer", "description": "Look through this camera item (implies view camera)."},
                     "path": {"type": "string", "description": "Where to save the PNG; default the next 'Viewport NNN.png' in ~/Pictures/Operandi Renders."},
                     "include_image": {"type": "boolean", "description": "Return the picture in the result (default true)."},
-                    "max_size": {"type": "integer", "description": "Longest side of the returned image in pixels (default 1024; the saved file keeps full size)."}
+                    "max_size": {"type": "integer", "description": "Longest side of the returned image in pixels (default 1024; the saved file keeps full size)."},
+                    "frame_item": {"description": "An item id or a list of them: the view fits them (with their children and an Instancer's copies) for this picture, like Fit Selected, then goes back."},
+                    "full_copies": {"type": "boolean", "description": "Draw every Instancer copy in full for this picture instead of as wire boxes (the Instancers drawing setting goes back afterwards)."}
                 }, "additionalProperties": false}),
             ),
             def(
                 "render",
                 "A final Cycles render (Render > Render Viewport) to an image file, from the scene's render camera (or the given camera). In the running app it waits for the picture up to timeout seconds and returns it as an image (scaled to max_size; include_image false leaves it out), or returns while the render goes on; render_status reports it (include_image for its picture). Headless it always waits, renders with renderer (Storm from the bundled Hydra kit needs no Cycles; cycles needs operandi-mcp built with --features cycles), writes a .png (default a new file in the temporary folder) and, without a render camera, frames every mesh from the default perspective angle at 960 x 540. Needs a build with Cycles.",
                 json!({"type": "object", "properties": {
-                    "path": {"type": "string", "description": "Output file (.png, .jpg); default the next 'Render NNN' in ~/Pictures/Operandi Renders."},
+                    "path": {"type": "string", "description": "Output file (.png, .jpg), best as a full path: a relative one starts from the folder the program runs in. The answer's path is always the full one. Default the next 'Render NNN' in ~/Pictures/Operandi Renders."},
                     "renderer": {"type": "string", "description": "Headless only: the renderer, e.g. hydra.storm (Storm, fast, no Cycles needed) or cycles; default the scene's. The app renders with the scene's renderer."},
                     "width": {"type": "integer", "description": "Picture width in pixels (default the camera's render size). Give both width and height, or neither."},
                     "height": {"type": "integer", "description": "Picture height in pixels."},
@@ -420,7 +438,7 @@ impl Bridge {
             ),
             def(
                 "material_set",
-                "Set a Material's channels as the Shading panel does (one undo step). Channels go at the top level or under channels, by material_get's names, e.g. {\"material\": \"Red\", \"diffuse_color\": [0.8, 0.05, 0.05], \"roughness\": 0.25, \"metallic\": 1}. Units: fractions 0-1 (the panel's percent), radians, metres, linear RGB 0-1. Also name, enable, opacity, blend, invert, shading_model (Principled, Physically Based, Traditional, Energy Conserving). An unknown channel is an error listing the right names.",
+                "Set a Material's channels as the Shading panel does (one undo step). Channels go at the top level or under channels, by material_get's names, e.g. {\"material\": \"Red\", \"diffuse_color\": [0.8, 0.05, 0.05], \"roughness\": 0.25, \"metallic\": 1}. Units: fractions 0-1 (the panel's percent), radians, metres, linear RGB 0-1. Also name, enable, opacity, blend, invert, shading_model (Principled, Physically Based, Traditional, Energy Conserving). A material tag that has no Material yet gets one (Material Group and Material, as poly.setMaterial makes them) in the same step. An unknown channel is an error listing the right names.",
                 json!({"type": "object", "properties": {
                     "material": {"type": "string", "description": "Material tag or Material layer name; default \"Default\"."},
                     "layer": {"type": "integer", "description": "Material layer id (instead of material)."},
@@ -588,7 +606,7 @@ impl Bridge {
         let mut printed = String::new();
         let mut out = self.staged(|e| {
             let outcome = operandi_python::run_blocking(
-                &mut operandi_python::EditorHost(e),
+                &mut crate::script_host::BridgeHost(e),
                 operandi_python::Source::file_text(code, "<bridge>"),
             );
             printed = outcome.output;
@@ -698,7 +716,11 @@ impl Bridge {
             _ => return Err("Arguments must be an object".into()),
         };
         match name {
-            "scene_info" => Ok(self.scene_info()),
+            "scene_info" => {
+                let mut info = self.scene_info();
+                crate::scene_info_filter::apply(&mut info, args)?;
+                Ok(info)
+            }
             "mesh_get" => self.mesh_get(args),
             "scene_new" => self.scene_new(args),
             "scene_load" => self.scene_load(args),
@@ -734,6 +756,7 @@ impl Bridge {
             "meshop_set" => self.staged(|e| crate::properties::meshop_set(e, args)),
             "layout_check" => crate::layout_check::layout_check(&self.editor, args),
             "layout_get" => crate::layout_tags::layout_get(&self.editor, args),
+            "mesh_check" => crate::mesh_check::mesh_check(&self.editor, args),
             "render_outputs_get" => crate::render_outputs::outputs_get(&self.editor, args),
             "render_output_set" => self.render_output_set(args),
             "render_settings_get" => crate::properties::render_settings_get(&self.editor, args),
@@ -741,6 +764,7 @@ impl Bridge {
                 self.staged(|e| crate::properties::render_settings_set(e, args))
             }
             "shader_tree_get" => crate::shading::tree_get(&self.editor, args),
+            g if crate::graph::is_graph_tool(g) => crate::graph::call(&self.editor, g, args),
             "material_get" => crate::shading::material_get(&self.editor, args),
             "material_set" => self.staged(|e| crate::shading::material_set(e, args)),
             "shader_layer_set" => self.staged(|e| crate::shading::layer_set(e, args)),
@@ -779,6 +803,7 @@ impl Bridge {
             "selection": selection_json(e),
             "undo": e.history.undo.len(),
             "redo": e.history.redo.len(),
+            "undo_dropped": e.history.memory_dropped,
         })
     }
 
@@ -802,10 +827,10 @@ impl Bridge {
             .items
             .iter()
             .map(|i| {
-                json!({
+                let mut entry = json!({
                     "id": i.id,
                     "name": i.name,
-                    "kind": item_kind(i),
+                    "kind": operandi_core::item_query::kind(i),
                     "parent": i.parent,
                     "visible": i.visible,
                     "shown": e.scene.shows(i),
@@ -820,7 +845,11 @@ impl Bridge {
                     "vertices": i.mesh.vertices.len(),
                     "edges": i.mesh.edges().len(),
                     "faces": i.mesh.faces.len(),
-                })
+                });
+                if let Some(counts) = evaluated_counts(e, i) {
+                    entry["evaluated"] = counts;
+                }
+                entry
             })
             .collect();
         json!({
@@ -831,6 +860,8 @@ impl Bridge {
             "symmetry": {"axis": e.symmetry.axis, "offset": e.symmetry.offset},
             "undo": e.history.undo.iter().map(|c| c.label.as_str()).collect::<Vec<_>>(),
             "redo": e.history.redo.iter().rev().map(|c| c.label.as_str()).collect::<Vec<_>>(),
+            // Old steps the undo memory budget dropped this session (#1964).
+            "undo_dropped": e.history.memory_dropped,
             "references": crate::references::references_json(&e.scene),
         })
     }
@@ -1018,21 +1049,15 @@ pub fn op_status(s: &operandi_core::mesh_stack::OpStatus) -> Value {
     }
 }
 
-/// An item's kind, as `item_get` names it (BRQ-30).
-fn item_kind(i: &operandi_core::Item) -> &'static str {
-    if i.camera.is_some() {
-        "camera"
-    } else if i.light.is_some() {
-        "light"
-    } else if i.backdrop.is_some() {
-        "backdrop"
-    } else if i.is_group_locator() {
-        "groupLocator"
-    } else if i.is_plain_locator() {
-        "locator"
-    } else {
-        "mesh"
-    }
+/// The element counts of `i` after its Mesh Operations, as `mesh_get`
+/// with `evaluated` gives them; `None` for an item without any.
+pub(crate) fn evaluated_counts(e: &Editor, i: &operandi_core::Item) -> Option<Value> {
+    let result = e.mesh_stack.current(&e.scene, i)?;
+    Some(json!({
+        "vertices": result.mesh.vertices.len(),
+        "edges": result.mesh.edges().len(),
+        "faces": result.mesh.faces.len(),
+    }))
 }
 
 /// Views `view_set` and `viewport_capture` name.
@@ -1050,27 +1075,30 @@ pub const VIEW_NAMES: [&str; 9] = [
 
 /// Shading styles `view_set shading` names, in the Display menu's order (the
 /// app's `view_display::Style::ALL`; a test there keeps the two alike).
-pub const SHADING_STYLES: [&str; 10] = [
+pub const SHADING_STYLES: [&str; 12] = [
     "wireframe",
     "solid",
     "vertex_map",
     "shaded",
     "texture",
     "default",
-    "advanced",
+    "lux",
     "gooch",
     "cel",
     "matcap",
+    "random",
+    "hidden line",
 ];
 
 /// Side panels `panel_show` names (the app's panel registry; a test there
 /// keeps the two alike).
-pub const PANEL_NAMES: [&str; 19] = [
+pub const PANEL_NAMES: [&str; 22] = [
     "items",
     "shader_tree",
     "groups",
     "properties",
     "mesh_stack",
+    "images",
     "uv_maps",
     "vertex_maps",
     "channels",
@@ -1078,10 +1106,12 @@ pub const PANEL_NAMES: [&str; 19] = [
     "command_history",
     "vertex_normal_tools",
     "statistics",
+    "tool_presets",
     "import_structure",
     "render_passes",
+    "bake_items",
+    "shots",
     "tool_properties",
-    "node_view",
     "schematic",
     "preview",
     "render",
@@ -1136,7 +1166,7 @@ fn tool_run_definition(tool_ids: &[&str]) -> Value {
     let ids = |v: &[&str]| json!(v);
     def(
         "tool_run",
-        "Activate an interactive tool, set its parameters, and drop it (one undo step). Parameters not given keep the tool's starting values (for prim.* that is the last-used segment counts; primitive_add starts from Reset values instead). Units: metres, radians, factors. TransformMove delta is an offset in metres; TransformRotate delta is radians about X, Y, Z; TransformScale delta is factors; Transform uses delta (m), rotation_delta (rad) and scale_delta (factors); Extrude uses extent (m); Bevel uses inset and shift (m); vert.bevel uses inset (m) and round_level; prim.cube uses position (centre) and size (FULL edge lengths) and segments [x, y, z]; prim.sphere and prim.cylinder use position (centre), radius (HALF extents [x, y, z]), sides (around the axis) and radial_segments (divisions along the Y axis: latitude bands for the sphere, height rows for the cylinder); Smooth Shift and Thicken use smooth_shift {offset m, scale factor, angle rad, thicken, sharp, angle_weight, both_sides}; edge.bevel/edge.chamfer use chamfer {offset m, segments, depth 0-1}; ElementMove/tweak moves the element in tweak (on the active mesh) by the world offset delta (m), with tweak_options {mode, range (m), connect (Ignore / Use Connectivity / Rigid Connections / Edge Loops), shape (Linear / Ease-In / Ease-Out / Smooth)}. edge.bridge bridges the selection (two edge runs, or two polygons or clusters) with bridge {segments, mode (linear, curve, smooth), twist, tension, remove, flip, reverse}, applied at once; Bridge's other panel options aren't built and are refused. Curve Slice, Primitive Slice and poly.julienne (Polygon Axis Slice, the Edit panel's Dice) take their options in slice {...} and start from Reset values each call. falloffs [{type, ...options, mix?}] runs the tool under that falloff stack for this call only: linear {start, end, shape, in, out, symmetric, world}, radial {center, size, shape, in, out, world}, cylinder {center, size, axis, shape, world}, vertexMap {mode, index}, invert, selection {steps, shape, p0, p1}, softSelection {radius, connectivity, shape}, element {mode, range, connect, shape}, coplanar {angle, connectivity, shape}, noise {scale, world}, curvature {scale}; mix multiply (default), add, subtract, max or min.",
+        "Activate an interactive tool, set its parameters, and drop it (one undo step). Parameters not given keep the tool's starting values (for prim.* that is the last-used segment counts; primitive_add starts from Reset values instead). Units: metres, radians, factors. TransformMove delta is an offset in metres; TransformRotate delta is radians about X, Y, Z; TransformScale delta is factors; Transform uses delta (m), rotation_delta (rad) and scale_delta (factors); poly.extrude uses extent (m); poly.bevel uses inset and shift (m); vert.bevel uses inset (m) and round_level; prim.cube uses position (centre) and size (FULL edge lengths) and segments [x, y, z]; prim.sphere and prim.cylinder use position (centre), radius (HALF extents [x, y, z]), sides (around the axis) and radial_segments (divisions along the Y axis: latitude bands for the sphere, height rows for the cylinder); poly.smshift and Thicken use smooth_shift {offset m, scale factor, angle rad, thicken, sharp, angle_weight, both_sides}; edge.bevel/edge.chamfer use chamfer {offset m, segments, depth 0-1}; ElementMove/tweak moves the element in tweak (on the active mesh) by the world offset delta (m), with tweak_options {mode, range (m), connect (Ignore / Use Connectivity / Rigid Connections / Edge Loops), shape (Linear / Ease-In / Ease-Out / Smooth)}. edge.bridge bridges the selection (two edge runs, or two polygons or clusters) with bridge {segments, mode (linear, curve, smooth), twist, tension, remove, flip, reverse}, applied at once; Bridge's other panel options aren't built and are refused. Curve Slice, Primitive Slice, poly.julienne (Polygon Axis Slice, the Edit panel's Dice) and poly.loopSlice (Loop Slice: several edge loops across each ring at once, e.g. {\"tool\": \"poly.loopSlice\", \"params\": {\"slice\": {\"count\": 3}}} on a selected edge) take their options in slice {...} and start from Reset values each call. falloffs [{type, ...options, mix?}] runs the tool under that falloff stack for this call only: linear {start, end, shape, in, out, symmetric, world}, radial {center, size, shape, in, out, world}, cylinder {center, size, axis, shape, world}, vertexMap {mode, index}, invert, selection {steps, shape, p0, p1}, softSelection {radius, connectivity, shape}, element {mode, range, connect, shape}, coplanar {angle, connectivity, shape}, noise {scale, world}, curvature {scale}; mix multiply (default), add, subtract, max or min.",
         json!({"type": "object", "properties": {
             "tool": {"enum": ids(tool_ids)},
             "params": {"type": "object", "properties": {
@@ -1162,16 +1192,13 @@ fn tool_run_definition(tool_ids: &[&str]) -> Value {
                     "thicken": {"type": "boolean"}, "sharp": {"type": "boolean"}, "angle_weight": {"type": "boolean"}, "both_sides": {"type": "boolean"}
                 }, "additionalProperties": false},
                 "step": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "xfrm.quantize: the grid step per axis, metres; 0 leaves that axis alone (default [0, 0, 0])"},
+                "vertex_color": vertex_color_schema(),
                 "slice": crate::slices::schema(),
                 "slide": slide_schema(),
                 "curve_extrude": curve_extrude_schema(),
                 "bridge": bridge_schema(),
             "transform_options": crate::transform_options::schema(),
-                "tweak": {"type": "object", "description": "One of vertex (index), edge ([a, b]) or polygon (index).", "properties": {
-                    "vertex": {"type": "integer"},
-                    "edge": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
-                    "polygon": {"type": "integer"}
-                }}
+                "tweak": tweak_schema()
             }, "additionalProperties": false},
             "action_center": {"type": "object", "description": "Run this call under this Action Center (the earlier one comes back after): mode none, auto, selection, selection_auto_axis, border, element or screen (both need center [x, y, z], world metres: a manual centre), origin, local, parent, pivot, pivot_center_parent_axis, item_world, item_local, item_parent, or part (each part about a spot on its own world box: box center, bottom, top, back, front, left or right; source island, partTag or allSel); axis world (default; each mode's own for border, local, parent, pivot and the item modes), origin (World always), selection, parent, item, local, xz, yz, xy, or element with normal [x, y, z].", "properties": {
                 "mode": {"type": "string"}, "center": vec3, "axis": {"type": "string"}, "normal": vec3,
@@ -1207,7 +1234,7 @@ fn def(name: &str, description: &str, schema: Value) -> Value {
 /// lists too (Make Polygon's new polygon, Edge Subdivide's and Edge
 /// Bevel's new points), as the spec oracles record them. The tools work
 /// on `mode`'s list.
-fn selection_json(e: &Editor) -> Value {
+pub(crate) fn selection_json(e: &Editor) -> Value {
     let s = &e.scene.selection;
     let edges: Vec<[u32; 2]> = s.edges.iter().map(|&(a, b)| [a, b]).collect();
     json!({
@@ -1253,7 +1280,7 @@ fn parse_mode(s: &str) -> Result<Mode> {
     })
 }
 
-fn select(e: &mut Editor, args: &Map<String, Value>) -> Result<()> {
+pub(crate) fn select(e: &mut Editor, args: &Map<String, Value>) -> Result<()> {
     crate::commands::check_keys(
         "select",
         args,
@@ -1324,7 +1351,7 @@ fn select(e: &mut Editor, args: &Map<String, Value>) -> Result<()> {
     picked
 }
 
-fn selection_op(e: &mut Editor, args: &Map<String, Value>) -> Result<()> {
+pub(crate) fn selection_op(e: &mut Editor, args: &Map<String, Value>) -> Result<()> {
     use SelectionOperation as S;
     let op = match req_str(args, "op")? {
         "grow" => S::Grow,
@@ -1772,13 +1799,26 @@ const BRIDGE_NOT_BUILT: [&str; 9] = [
 
 /// tools/list's description of `tool_run CurveExtrude`'s options.
 fn curve_extrude_schema() -> Value {
-    json!({"type": "object", "description": "tool CurveExtrude (one undo step on the selected polygons; options left out take the Curve Extrude button's Reset values): points [[x, y, z], ...] (world metres, in order; required), closed (default false), steps (default 24), kind (curve (default), bezier, b_spline, pen), start_control, end_control, by_length, create_curve_polygon (all default false), bank and twist (radians, default 0), automatic (default false), smoothing_angle (radians, default 5°), align_to_path (default true), start_at_source (default true), cap_start (default false), cap_end (default true), invert (default true), size (last section's scale, default 1), corner_scale (pen, default true).", "properties": {
+    json!({"type": "object", "description": "tool CurveExtrude (one undo step on the selected polygons, or on the selected curves when no polygon is; options left out take the Curve Extrude button's Reset values): points [[x, y, z], ...] (world metres, in order; required), closed (default false), steps (default 24), kind (curve (default), bezier, b_spline, pen), start_control, end_control, by_length, create_curve_polygon (all default false), bank and twist (radians, default 0), banks (Bank Angle, radians: one per point in order, on top of bank; not on bezier), weights (b_spline: one per point in order, 0 = 0 %, the point pulls with 1 + weight), curve_cage (default false: with only a B-Spline or Bezier curve selected, extrude the lines between its points instead of the smooth curve), automatic (default false), smoothing_angle (radians, default 5°), align_to_path (default true), start_at_source (default true), cap_start (default false), cap_end (default true), invert (default true), size (last section's scale, default 1), corner_scale (pen, default true).", "properties": {
                             "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}}, "closed": {"type": "boolean"}, "steps": {"type": "integer"},
                             "kind": {"enum": ["curve", "bezier", "b_spline", "pen"]}, "start_control": {"type": "boolean"}, "end_control": {"type": "boolean"},
                             "by_length": {"type": "boolean"}, "create_curve_polygon": {"type": "boolean"}, "bank": {"type": "number"}, "twist": {"type": "number"},
+                            "banks": {"type": "array", "items": {"type": "number"}}, "weights": {"type": "array", "items": {"type": "number"}}, "curve_cage": {"type": "boolean"},
                             "automatic": {"type": "boolean"}, "smoothing_angle": {"type": "number"}, "align_to_path": {"type": "boolean"}, "start_at_source": {"type": "boolean"},
                             "cap_start": {"type": "boolean"}, "cap_end": {"type": "boolean"}, "invert": {"type": "boolean"}, "size": {"type": "number"}, "corner_scale": {"type": "boolean"}
                         }, "additionalProperties": false})
+}
+
+/// `value` as a list of numbers.
+fn numbers(value: &Value, name: &str) -> Result<impl Iterator<Item = f64> + use<>> {
+    let list = value
+        .as_array()
+        .ok_or_else(|| format!("{name} is a list of numbers"))?;
+    Ok(list
+        .iter()
+        .map(num)
+        .collect::<Result<Vec<f64>>>()?
+        .into_iter())
 }
 
 /// `tool_run CurveExtrude`: Curve Extrude on the current selection along
@@ -1841,6 +1881,9 @@ fn curve_extrude_run(e: &mut Editor, params: Option<&Value>) -> Result<()> {
             "create_curve_polygon" => t.curve.create_curve_polygon = boolean(value)?,
             "bank" => t.curve.bank = degrees_of(value)?,
             "twist" => t.curve.twist = degrees_of(value)?,
+            "banks" => t.curve.banks = numbers(value, "banks")?.map(f64::to_degrees).collect(),
+            "weights" => t.curve.weights = numbers(value, "weights")?.collect(),
+            "curve_cage" => t.sweep.cage = boolean(value)?,
             "automatic" => t.steps.automatic = boolean(value)?,
             "smoothing_angle" => t.steps.smoothing_angle = degrees_of(value)?,
             "align_to_path" => t.steps.align_to_path = boolean(value)?,
@@ -1948,6 +1991,23 @@ fn bridge_schema() -> Value {
         "segments": {"type": "integer"}, "mode": {"enum": ["linear", "curve", "smooth"]}, "twist": {"type": "integer"},
         "tension": {"type": "number"}, "remove": {"type": "boolean"}, "flip": {"type": "boolean"}, "reverse": {"type": "boolean"}, "continuous": {"type": "boolean"}, "close_loop": {"type": "boolean"}, "connect": {"type": "boolean"}
     }})
+}
+
+/// `tool_run`'s `tweak` parameter: the one element to drag.
+fn tweak_schema() -> Value {
+    json!({"type": "object", "description": "One of vertex (index), edge ([a, b]) or polygon (index).", "properties": {
+        "vertex": {"type": "integer"},
+        "edge": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
+        "polygon": {"type": "integer"}
+    }})
+}
+
+/// `tool_run`'s `vertex_color` parameter: the Vertex Color tool's settings.
+fn vertex_color_schema() -> Value {
+    json!({"type": "object", "description": "vertMap.setColor: the colour written to the selection (every point with nothing selected) in the picked colour map (command_run select.vertexMap type:rgb first). color [r, g, b], linear, 0 to 1; use_alpha writes alpha (0 to 1, default 1) on an RGBA map, off writes 1; discontinuous (Polygon mode) writes only the selected polygons' own corners.", "properties": {
+                    "color": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}, "alpha": {"type": "number"},
+                    "use_alpha": {"type": "boolean"}, "discontinuous": {"type": "boolean"}
+                }, "required": ["color"], "additionalProperties": false})
 }
 
 /// `tool_run`'s `slide` schema (its own function: one json! macro would
@@ -2171,7 +2231,7 @@ fn edge_slide_options(p: &mut operandi_core::Parameters, o: &Map<String, Value>)
 /// tool runs under that stack instead of the current falloff, and the
 /// falloff from before the call comes back afterwards, so one call never
 /// changes the next one's.
-fn tool_run(e: &mut Editor, args: &Map<String, Value>) -> Result<()> {
+pub(crate) fn tool_run(e: &mut Editor, args: &Map<String, Value>) -> Result<()> {
     crate::commands::check_keys(
         "tool_run",
         args,
@@ -2199,6 +2259,16 @@ fn tool_run(e: &mut Editor, args: &Map<String, Value>) -> Result<()> {
     e.action_context = context_before;
     e.auto_activate_flags = auto_activate;
     out
+}
+
+/// `tool_run`'s refusal of a name it doesn't have: the names it does.
+fn unknown_tool(given: &str) -> String {
+    let mut names: Vec<&str> = TOOLS.iter().map(|(name, _)| *name).collect();
+    names.extend(SESSION_TOOLS);
+    format!(
+        "Unknown tool {given}; tool_run's tools: {}",
+        names.join(", ")
+    )
 }
 
 fn tool_run_with(
@@ -2233,7 +2303,7 @@ fn tool_run_with(
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case(id))
         .map(|&(_, t)| t)
-        .ok_or(format!("Unknown tool {id}"))?;
+        .ok_or_else(|| unknown_tool(id))?;
     e.dispatch(Command::Activate(tool))?;
     // BRQ-01 / PF-12: options not given take the tool's Reset values, not
     // what an earlier use left behind (MN-05's Reset Tool Attributes).
@@ -2378,6 +2448,17 @@ fn apply_tool_param(
                     "angle_weight" => p.smooth_shift.angle_weight = boolean(v)?,
                     "both_sides" => p.smooth_shift.both_sides = boolean(v)?,
                     _ => return Err(format!("Unknown smooth_shift parameter {k}")),
+                }
+            }
+        }
+        "vertex_color" if tool == Tool::VertexColor => {
+            for (k, v) in value.as_object().ok_or("vertex_color is an object")? {
+                match k.as_str() {
+                    "color" => p.vertex_color.color = vec3(v)?,
+                    "alpha" => p.vertex_color.alpha = num(v)?,
+                    "use_alpha" => p.vertex_color.use_alpha = boolean(v)?,
+                    "discontinuous" => p.vertex_color.discontinuous = boolean(v)?,
+                    _ => return Err(format!("Unknown vertex_color parameter {k}")),
                 }
             }
         }

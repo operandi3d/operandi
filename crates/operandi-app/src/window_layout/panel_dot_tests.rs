@@ -356,9 +356,11 @@ fn panel_header_menu_floats_and_docks_at_existing_work_area_edges() {
 fn mode_bar_menu_only_offers_top_and_bottom() {
     let (mut a, ctx) = one_view();
     let row = a.layouts.mode_bar_rect.unwrap();
-    // On the bar's plain stretch, between its last part (or its "»"
-    // button) and the zone toggles: a button's own right-click pop-up
-    // would cover the bar's dock menu.
+    // On the bar's plain stretch, between its last centred part (or its
+    // "»" button) and the timeline clock pinned right with the zone
+    // toggles: a button's own right-click pop-up would cover the bar's
+    // dock menu.
+    use crate::window_layout::mode_bar_overflow::ModeBarPart;
     let last = a
         .layouts
         .mode_bar_overflow_rect
@@ -367,6 +369,7 @@ fn mode_bar_menu_only_offers_top_and_bottom() {
             crate::window_layout::mode_bar_overflow::ModeBarPart::ALL
                 .iter()
                 .filter(|part| !a.layouts.mode_bar_hidden.contains(part))
+                .filter(|part| **part != ModeBarPart::Timeline)
                 .filter_map(|part| {
                     let key = format!("part:{}", part.name());
                     a.layouts.mode_bar_rects.get(&key).copied()
@@ -378,6 +381,11 @@ fn mode_bar_menu_only_offers_top_and_bottom() {
         .iter()
         .map(|z| a.window_pie.toggles[z].left())
         .fold(row.right(), f32::min);
+    let zones = a
+        .layouts
+        .mode_bar_rects
+        .get(&format!("part:{}", ModeBarPart::Timeline.name()))
+        .map_or(zones, |clock| clock.left().min(zones));
     assert!(zones - last > 8., "no plain stretch: {last} .. {zones}");
     let at = pos2((last + zones) / 2., row.center().y);
     let out = right_click_panel(&mut a, &ctx, at);
@@ -394,6 +402,28 @@ fn mode_bar_menu_only_offers_top_and_bottom() {
     assert!(menu_label(&out, "Dock at Bottom").is_some());
     click(&mut a, &ctx, menu_label(&out, label).unwrap());
     assert_ne!(a.layouts.mode_bar_bottom, was_bottom);
+}
+
+#[test]
+fn mode_bar_buttons_keep_their_right_click_to_themselves() {
+    // #1665: a right-click on a bar button opens that button's own
+    // options (or nothing), never the bar's Dock at Top/Bottom menu too.
+    // Parts that fit in the test window (the rest sit in the "»" menu;
+    // since the four selection switches, Snapping is there at 1440 px).
+    let mut checked = 0;
+    for part in ["Snapping", "Mesh Constraint", "Symmetry", "Falloff"] {
+        let (mut a, ctx) = one_view();
+        if a.layouts.mode_bar_hidden.iter().any(|p| p.name() == part) {
+            continue;
+        }
+        checked += 1;
+        let rect = a.layouts.mode_bar_rects[&format!("part:{part}")];
+        let out = right_click_panel(&mut a, &ctx, rect.center());
+        for label in ["Dock at Top", "Dock at Bottom"] {
+            assert!(menu_label(&out, label).is_none(), "{part} opened {label}");
+        }
+    }
+    assert!(checked >= 3, "only {checked} parts fit the test window");
 }
 
 #[test]

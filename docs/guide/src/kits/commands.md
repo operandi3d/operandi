@@ -162,6 +162,55 @@ or run `operandi.scene.snapshot matrices:none`. Each scatter still gives its
 `<instancer>|<source>` ID to `matrices` to retrieve its world matrices.
 The default snapshot includes the matrices for every scatter.
 
+## Read every vertex map from a scene snapshot
+
+A bridge whose renderer reads more than one UV map, or weight and colour
+maps, asks for them with the meshes' geometry. Call
+`operandi.scene_snapshot(geometry="all", maps="all")` in Python, or run
+`operandi.scene.snapshot geometry:all maps:all`. To get only some maps,
+pass their names instead of `"all"`, for example
+`maps=["Texture", "Dirt"]` or `maps:Texture,Dirt`.
+
+Each mesh named in `geometry` then has a `maps` list, in the order the
+Vertex Maps list shows the mesh's maps. Each entry has:
+
+- `name` and `kind`: `uv`, `weight` or `color`.
+- `domain`: `point` gives one value per entry of `points`; `corner` gives
+  one value per polygon corner, in the order of `polygons`.
+- `values`: a UV is `[u, v]`, a weight is a number and a colour is linear
+  `[r, g, b, a]` (an RGB map has alpha 1). `null` means that point or
+  corner has no value, which is not the same as 0.
+- `selected` (UV maps only): `true` for the mesh's current UV map.
+
+The values follow the surface the snapshot sends. On a subdivided mesh
+every map comes per corner of the subdivided polygons. UV maps are
+smoothed as the render smooths them, and weight and colour maps are
+blended across each polygon as renders blend them. A corner that blends
+in a corner without a value is `null`.
+
+Morph, normal and other map kinds aren't sent yet. Each map that is left
+out is listed in the mesh's `notes` with its `name`, `kind` and the
+`reason`. Without `maps`, the answer is the same as before, and `uvs`
+still carries the first UV map as it always has.
+
+Large meshes give large answers, so ask for maps only when a mesh's
+`revision` changed.
+
+## Save into the user's project
+
+Call `operandi.project_paths()` in Python, or run
+`operandi.project.paths`, to find where the active project keeps things.
+It answers `None` (`null`) without a project; otherwise the project's
+`name`, `root` and `folders`, such as `folders["renders"]` and
+`folders["cache"]`, as full paths. Save renders and caches there when a
+project is set, so they land next to the user's other files. It only
+reads: a kit can't change the project.
+
+`operandi.scene_file()` (`operandi.scene.file`) tells where the open scene
+is saved: its `path` and `name`, both `None` before its first save, and
+`modified`, True when it has unsaved changes. Name what the kit writes
+after the scene with it, such as `chair.usdc` for `chair_v003.opscene`.
+
 ## Read the environment from a scene snapshot
 
 Call `operandi.scene_snapshot()` in Python or run `operandi.scene.snapshot`.
@@ -174,3 +223,32 @@ For daylight, `sun_light` is the scene item ID of the assigned sun, or
 the sun. The material also supplies `haze`, `disc_size` (1 means 100%),
 `disc_color`, `disc_in_scatter`, `sky_gamma`, `clamp_sky_brightness`
 and `ground_albedo`. With all environments hidden, `environment` is `null`.
+
+## Read lights from a scene snapshot
+
+Call `operandi.scene_snapshot()` in Python or run `operandi.scene.snapshot`.
+`lights` lists every light that renders. Each light gives its `kind`,
+`world` rows (it shines down its local −Z), `intensity` (already dimmed by
+Dissolve), `color`, `shadows`, `visible_to_camera` and its raw sizes and
+angles (`radius`, `width`, `height`, `length`, `spread_angle`,
+`cone_angle`, `soft_edge` in degrees, `ellipse`).
+
+The full snapshot also gives what a [render snapshot](ors.md#lights)
+says about the light, under the same names and with the same values:
+
+| Key | Meaning |
+|---|---|
+| `intensity_unit` | `W/m2` (directional), `W/sr` (point, spot, photometric) or `W/sr/m2` (area, portal, cylinder, mesh, dome). |
+| `dissolve` | How much Dissolve dims it (0..1). |
+| `size`, `shape` | Area and portal: `[width, height]` in metres with the item's scale applied, and `rectangle` or `ellipse`. |
+| `falloff` | Point, spot, area: `inverse_square`, `linear` or `none`. |
+| `visibility` | `camera`, `diffuse`, `specular`, `reflection`, `refraction`. |
+| `light_group` | The light's own pass name (LPE Label), if it has one. |
+| `links` | Light linking, if it is on: `mode` (`include` or `exclude`) and `items` (item IDs). |
+| `mesh`, `use_mesh_transform` | Mesh light: the item ID of the mesh that glows, or `null` without one, and whether the glow stays where that mesh is (otherwise the light's transform places the mesh's shape). A render draws that mesh as the light, not as itself: send the mesh or the light, not both. |
+| `radiance` | Dome light: the even light it adds from every direction, linear RGB (colour × intensity, with Dissolve and the light material's opacity applied). |
+
+A key a light kind doesn't use is left out. `intensity` keeps its old
+meaning: the light material's opacity is not in it (a render snapshot's
+`intensity` has it). `transforms:true` answers stay as small as before and
+don't carry these keys.

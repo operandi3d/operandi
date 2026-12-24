@@ -4,6 +4,9 @@
 
 #[cfg(test)]
 pub(crate) mod advanced_view_tests;
+pub(crate) mod arc_handles;
+#[cfg(test)]
+pub(crate) mod arc_handles_tests;
 pub(crate) mod backdrop_gpu;
 pub(crate) mod budget_depth;
 pub(crate) mod budget_visibility;
@@ -20,6 +23,8 @@ pub(crate) mod drawing_equivalence_tests;
 pub(crate) mod environment_gpu;
 pub(crate) mod fill_cone;
 pub(crate) mod fill_index;
+#[cfg(test)]
+pub(crate) mod fill_lean_tests;
 pub(crate) mod fill_slim;
 #[cfg(test)]
 pub(crate) mod fill_slim_tests;
@@ -62,6 +67,9 @@ pub(crate) mod material_gpu;
 pub(crate) mod material_gpu_tests;
 pub(crate) mod memory_readout;
 pub(crate) mod outline;
+#[cfg(test)]
+pub(crate) mod particle_draw_tests;
+pub(crate) mod particle_gpu;
 pub(crate) mod process_memory;
 pub(crate) mod session_draw;
 #[cfg(test)]
@@ -83,6 +91,9 @@ pub(crate) mod storm_gpu;
 pub(crate) mod subd_gpu;
 #[cfg(test)]
 pub(crate) mod subd_gpu_tests;
+pub(crate) mod viewport_ies;
+#[cfg(test)]
+pub(crate) mod viewport_ies_tests;
 pub(crate) mod viewport_lighting;
 pub(crate) mod viewport_shadows;
 pub(crate) mod volume_cache;
@@ -90,4 +101,10 @@ pub(crate) mod volume_deform_cache;
 #[cfg(test)]
 pub(crate) mod volume_draw_tests;
 pub(crate) mod volume_gpu;
+pub(crate) mod volume_light;
+pub(crate) mod wire_crowd;
+#[cfg(test)]
+pub(crate) mod wire_fade_tests;
+#[cfg(test)]
+mod wire_marks_tests;
 pub(crate) mod wire_pull;

@@ -13,7 +13,11 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::constraint::{ConstraintDesc, ConstraintId, validate_constraint};
+use crate::clock::{MAX_TIME_SCALE, MIN_TIME_SCALE};
+use crate::constraint::{
+    ConstraintDesc, ConstraintId, ConstraintKind, ConstraintTrack, validate_constraint,
+    validate_constraint_tracks,
+};
 use crate::error::{PhysicsError, Result};
 use crate::forces::{ForceDesc, ForceId, GoalDesc, validate_force, validate_goal};
 use crate::particles::{ParticleSystemDesc, ParticleSystemId, validate_system};
@@ -119,19 +123,28 @@ pub struct SolverSettings {
     /// CPU, like `method`.
     #[serde(default, skip_serializing_if = "Compute::is_default")]
     pub compute: Compute,
+    /// Slow motion: the simulated seconds each frame steps, as a share of
+    /// the frame's own length. Empty is real time; one value holds for
+    /// every frame; more give one per step, the first for the step into
+    /// `frame_start + 1`, the last holding after (clock.rs). Left out
+    /// while empty, so setups and caches made before it keep their hash.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub time_scale: Vec<f32>,
 }
 
 /// Where a simulation computes what it can. The CPU is the reference; the
 /// graphics card gives the same result on the same machine and driver and
-/// stays within a small tolerance of the CPU elsewhere, so a cache records
-/// which made it (`solver::ComputePath`). Without a usable card, or in a
+/// stays within a small tolerance of the CPU elsewhere (cloth: close, not
+/// within a tolerance, since the card solves it in another order), so a
+/// cache records which made it (`solver::ComputePath`). Without a usable card, or in a
 /// build without the `gpu` feature, everything runs on the CPU.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Compute {
     #[default]
     Cpu,
-    /// Particles on the graphics card; bodies and cloth stay on the CPU.
+    /// Particles, smoke, material bodies and VBD cloth on the graphics
+    /// card where they can; bodies stay on the CPU.
     Gpu,
 }
 
@@ -201,6 +214,12 @@ pub struct BodyDesc {
     /// (gravity doesn't move it) until something hits it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub start_asleep: bool,
+    /// The body's shape changes during the run (reshape.rs): its polygons
+    /// in its own frame at the start. It needs exactly one collider, a
+    /// convex hull, which follows the shape the shape hook gives after
+    /// each frame. Rapier only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reshape: Option<crate::reshape::BodyShape>,
 }
 
 /// A collision shape in the collider's own space, centred on its origin.
@@ -336,6 +355,10 @@ pub struct SimSetup {
     /// before constraints existed keep their hash.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub constraints: Vec<ConstraintDesc>,
+    /// The constraints whose settings are animated (constraint_drive.rs).
+    /// Left out while empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub constraint_tracks: Vec<ConstraintTrack>,
     /// FLIP liquid domains (stage 10), stepped after the smoke each frame.
     /// Left out while empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -352,6 +375,10 @@ pub struct SimSetup {
     /// the hook attached before it steps.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hook_key: Option<u64>,
+    /// The key of the shape hook (reshape.rs) a setup with reshaping
+    /// bodies runs with, so a changed hook makes the cache stale.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape_hook_key: Option<u64>,
     /// Particle systems (stage 4), stepped after the bodies each frame.
     /// Left out while empty, like constraints.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -368,6 +395,14 @@ pub struct SimSetup {
     /// frame. Left out while empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub smokes: Vec<crate::smoke::SmokeDesc>,
+    /// Whitewater (spray, foam and bubbles) made from the liquids, stepped
+    /// after them each frame. Left out while empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub whitewaters: Vec<crate::whitewater::WhitewaterDesc>,
+    /// Rules run on the particles and material points after they step,
+    /// once a frame, in order. Left out while empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<crate::rules::RuleDesc>,
 }
 
 impl SimSetup {
@@ -379,6 +414,7 @@ impl SimSetup {
         self.colliders.sort_by_key(|c| c.body);
         self.kinematic_tracks.sort_by_key(|t| t.body);
         self.constraints.sort_by_key(|c| c.id);
+        self.constraint_tracks.sort_by_key(|t| t.constraint);
         self.flips.sort_by_key(|f| f.id);
         self.forces.sort_by_key(|f| f.id);
         self.goals.sort_by_key(|g| g.body);
@@ -389,6 +425,7 @@ impl SimSetup {
         self.cloths.sort_by_key(|c| c.id);
         self.mpms.sort_by_key(|m| m.id);
         self.smokes.sort_by_key(|s| s.id);
+        self.whitewaters.sort_by_key(|w| w.id);
         self
     }
 
@@ -406,7 +443,17 @@ impl SimSetup {
     pub fn static_hash(&self) -> u64 {
         let mut setup = self.clone().normalized();
         setup.kinematic_tracks.clear();
+        setup.constraint_tracks.clear();
         setup.settings.frame_end = setup.settings.frame_start;
+        hash_json(&setup)
+    }
+
+    /// The fingerprint of everything but the whitewater. When only the
+    /// whitewater changes, every frame keeps its bodies, liquid and the
+    /// rest, and only its whitewater is made again.
+    pub fn hash_without_whitewater(&self) -> u64 {
+        let mut setup = self.clone().normalized();
+        setup.whitewaters.clear();
         hash_json(&setup)
     }
 
@@ -456,12 +503,86 @@ impl SimSetup {
         for constraint in &self.constraints {
             validate_constraint(constraint, |b| ids.binary_search(&b).is_ok(), pose_ok)?;
         }
+        validate_constraint_tracks(&self.constraint_tracks, &self.constraints)?;
+        self.validate_reshapes()?;
         self.validate_forces(&ids, &kinds)?;
         self.validate_particles(&ids)?;
         self.validate_cloths(&ids)?;
         self.validate_flips(&ids)?;
         self.validate_mpms(&ids)?;
-        self.validate_smokes(&ids)
+        self.validate_smokes(&ids)?;
+        self.validate_whitewaters(&ids)?;
+        crate::rules::validate(&self.rules, |t| self.has_target(t))?;
+        crate::rule_fields::validate(&self.rules, |f| match f {
+            crate::rule_fields::FieldSource::Smoke(id) => self.smokes.iter().any(|s| s.id == id),
+            crate::rule_fields::FieldSource::Body(id) => ids.binary_search(&id).is_ok(),
+        })
+    }
+
+    /// A reshaping body has one collider, a convex hull, and the solver
+    /// is Rapier.
+    fn validate_reshapes(&self) -> Result<()> {
+        for body in self.bodies.iter().filter(|b| b.reshape.is_some()) {
+            let id = body.id.0;
+            if self.settings.method != SolverMethod::Rapier {
+                return invalid(format!(
+                    "body {id} changes its shape, which only the Rapier solver can do"
+                ));
+            }
+            let mut own = self.colliders.iter().filter(|c| c.body == body.id);
+            let one = own.next();
+            if own.next().is_some()
+                || !one.is_some_and(|c| {
+                    matches!(c.shape, ColliderShape::ConvexHull { .. })
+                        && c.offset == Pose::IDENTITY
+                })
+            {
+                return invalid(format!(
+                    "body {id} changes its shape and needs exactly one convex hull collider"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Every whitewater has an id of its own (no other whitewater's, nor
+    /// that of anything else a frame holds), names a liquid of the setup
+    /// and has values the solver can step with.
+    fn validate_whitewaters(&self, bodies: &[BodyId]) -> Result<()> {
+        let mut ids: Vec<u64> = self.whitewaters.iter().map(|w| w.id.0).collect();
+        ids.sort_unstable();
+        if let Some(pair) = ids.windows(2).find(|w| w[0] == w[1]) {
+            return invalid(format!("whitewater {} appears twice", pair[0]));
+        }
+        let liquids = self.flip_ids();
+        let (systems, cloths, smokes) = (self.particle_ids(), self.cloth_ids(), self.smoke_ids());
+        let mpms = self.mpm_ids();
+        if let Some(id) = ids.iter().copied().find(|&id| {
+            bodies.binary_search(&BodyId(id)).is_ok()
+                || liquids.binary_search(&crate::flip::FlipId(id)).is_ok()
+                || systems.binary_search(&ParticleSystemId(id)).is_ok()
+                || cloths.binary_search(&crate::cloth::ClothId(id)).is_ok()
+                || mpms.binary_search(&crate::mpm::MpmId(id)).is_ok()
+                || smokes.binary_search(&crate::smoke::SmokeId(id)).is_ok()
+        }) {
+            return invalid(format!(
+                "{id} is a whitewater and also a body, particle system, cloth, material body, \
+                 smoke or liquid"
+            ));
+        }
+        for w in &self.whitewaters {
+            let id = w.id.0;
+            if liquids.binary_search(&w.liquid).is_err() {
+                return invalid(format!(
+                    "whitewater {id} names missing liquid {}",
+                    w.liquid.0
+                ));
+            }
+            if let Some(why) = w.problem() {
+                return invalid(format!("whitewater {id}: {why}"));
+            }
+        }
+        Ok(())
     }
 
     fn flip_ids(&self) -> Vec<crate::flip::FlipId> {
@@ -558,8 +679,49 @@ impl SimSetup {
         }
         for smoke in &self.smokes {
             crate::smoke::validate_smoke(smoke, pose_ok)?;
+            for (n, source) in smoke.sources.iter().enumerate() {
+                if let Some(missing) = self.missing_followed(source, bodies) {
+                    return invalid(format!(
+                        "smoke {}, source {n} follows missing {missing}",
+                        smoke.id.0
+                    ));
+                }
+            }
         }
         Ok(())
+    }
+
+    /// What a smoke source follows, when the setup hasn't got it.
+    fn missing_followed(
+        &self,
+        source: &crate::smoke::SmokeSource,
+        bodies: &[BodyId],
+    ) -> Option<String> {
+        use crate::smoke::SmokeFrom;
+        let (kind, id, there) = match source.from.as_ref()? {
+            SmokeFrom::Particles { system, .. } => (
+                "particle system",
+                system.0,
+                self.particle_ids().binary_search(system).is_ok(),
+            ),
+            SmokeFrom::Material { mpm, .. } => (
+                "material body",
+                mpm.0,
+                self.mpm_ids().binary_search(mpm).is_ok(),
+            ),
+            SmokeFrom::Liquid { flip, .. } => (
+                "liquid",
+                flip.0,
+                self.flip_ids().binary_search(flip).is_ok(),
+            ),
+            SmokeFrom::Cloth { cloth, .. } => (
+                "cloth",
+                cloth.0,
+                self.cloth_ids().binary_search(cloth).is_ok(),
+            ),
+            SmokeFrom::Body { body } => ("body", body.0, bodies.binary_search(body).is_ok()),
+        };
+        (!there).then(|| format!("{kind} {id}"))
     }
 
     fn cloth_ids(&self) -> Vec<crate::cloth::ClothId> {
@@ -585,6 +747,7 @@ impl SimSetup {
         }
         for cloth in &self.cloths {
             crate::cloth::validate_cloth(cloth, pose_ok)?;
+            crate::cloth::validate_attachments(cloth, bodies)?;
         }
         Ok(())
     }
@@ -608,8 +771,36 @@ impl SimSetup {
         }
         for system in &self.particles {
             validate_system(system, |s| ids.binary_search(&s).is_ok(), pose_ok)?;
+            for e in &system.emitters {
+                if let crate::particles::EmitterSource::Elements { from, .. } = e.source
+                    && (!self.has_target(from) || from.is_constraint())
+                {
+                    return invalid(format!(
+                        "emitter {} emits from elements this setup doesn't have",
+                        e.id.0
+                    ));
+                }
+            }
         }
         Ok(())
+    }
+
+    /// Whether the elements a rule or an emitter names are in the setup.
+    fn has_target(&self, target: crate::rules::RuleTarget) -> bool {
+        use crate::rules::RuleTarget;
+        match target {
+            RuleTarget::Particles(id) => self.particles.iter().any(|p| p.id == id),
+            RuleTarget::Material(id) => self.mpms.iter().any(|m| m.id == id),
+            RuleTarget::Liquid(id) => self.flips.iter().any(|f| f.id == id),
+            RuleTarget::Cloth(id) => self.cloths.iter().any(|c| c.id == id),
+            RuleTarget::Bodies | RuleTarget::Constraints => true,
+            RuleTarget::Constraint(id) => {
+                (self.constraints.iter()).any(|c| c.id == id && c.kind != ConstraintKind::Bond)
+            }
+            RuleTarget::Body(id) => {
+                (self.bodies.iter()).any(|b| b.id == id && b.kind == BodyKind::Dynamic)
+            }
+        }
     }
 
     fn validate_forces(
@@ -712,6 +903,12 @@ fn validate_settings(s: &SolverSettings) -> Result<()> {
     if !finite(&s.gravity) {
         return invalid("gravity is not a finite vector".into());
     }
+    let scale_ok = |v: &f32| (MIN_TIME_SCALE..=MAX_TIME_SCALE).contains(v);
+    if !s.time_scale.iter().all(scale_ok) {
+        return invalid(format!(
+            "the time scale must be between {MIN_TIME_SCALE} and {MAX_TIME_SCALE}"
+        ));
+    }
     Ok(())
 }
 
@@ -730,6 +927,14 @@ fn validate_body(body: &BodyDesc) -> Result<()> {
     };
     if !(amount.is_finite() && amount > 0.0) {
         return invalid(format!("body {id} needs a positive mass or density"));
+    }
+    if let Some(shape) = &body.reshape {
+        if body.kind == BodyKind::Static {
+            return invalid(format!(
+                "body {id} is a collider and can't change its shape"
+            ));
+        }
+        shape.check(&format!("the shape of body {id}"))?;
     }
     Ok(())
 }

@@ -379,7 +379,8 @@ fn uic18_quick_switcher_lists_by_recent_use_and_switches_on_release() {
 fn uic18_the_layouts_pie_runs_layout_restore() {
     let root = data_root();
     let (mut a, ctx) = app(&root);
-    assert_eq!(a.bindings[crate::pie_menu::LAYOUTS_LINE], "Ctrl+`");
+    // Jason, 2026-12-22: moved from Ctrl+` (now the Dynamic Toolbox).
+    assert_eq!(a.bindings[crate::pie_menu::LAYOUTS_LINE], "Ctrl+Alt+`");
     let pie = a.layouts_pie();
     let commands: Vec<&str> = pie
         .entries
@@ -395,9 +396,10 @@ fn uic18_the_layouts_pie_runs_layout_restore() {
             "layout.restore Animate"
         ]
     );
-    // Ctrl+` opens it (held), the same as the other pies.
+    // Ctrl+Alt+` opens it (held), the same as the other pies.
     let held = Modifiers {
         ctrl: true,
+        alt: true,
         ..Modifiers::NONE
     };
     let backtick = Event::Key {
@@ -669,21 +671,29 @@ fn a_press_on_the_tool_set_menu_over_a_view_keeps_the_active_view() {
     let (mut a, ctx) = app(&root);
     a.split_view();
     frames(&mut a, &ctx, 3);
+    // Every set's picture fits the shipped column (Jason, 2026-12-18), so
+    // narrow the column until the last sets move into the ▾ menu.
+    let now = toolbox_column(&a, &ctx).width();
+    let tree = &mut a.views.main;
+    let bar = crate::toolbar_mode::bar_column(tree).expect("the toolbox column");
+    crate::toolbar_mode::set_bar_width_at(tree, &bar, now, NARROW_TOOLBOX, None).expect("narrowed");
+    frames(&mut a, &ctx, 3);
     let active = a.active_view;
     let more = a
         .layouts
         .tool_set_overflow_rect
-        .expect("the shipped column has a ▾ menu");
+        .expect("the narrow segment has a ▾ menu");
     click_at(&mut a, &ctx, more.center());
     frames(&mut a, &ctx, 1);
-    let (_, workbench) = *a
+    let (_, game) = *a
         .layouts
         .tool_set_rects
         .iter()
-        .find(|(set, _)| *set == ToolSet::Workbench)
-        .expect("Workbench in the ▾ menu");
-    // Just inside the 3D view, on the menu's Workbench row.
-    let at = pos2(toolbox_column(&a, &ctx).right() + 4., workbench.center().y);
+        .rev()
+        .find(|(set, _)| *set == ToolSet::Game)
+        .expect("Game in the ▾ menu");
+    // Just inside the 3D view, on the menu's Game row.
+    let at = pos2(toolbox_column(&a, &ctx).right() + 4., game.center().y);
     assert!(
         ctx.layer_id_at(at)
             .is_some_and(|layer| layer.order == egui::Order::Foreground),
@@ -695,9 +705,10 @@ fn a_press_on_the_tool_set_menu_over_a_view_keeps_the_active_view() {
 }
 
 /// Jason, 2026-12-17 ("centred modes"): no row with a logo and the tool
-/// sets above the views. The tool sets sit at the mode bar's left end, in
-/// a segment as wide as the toolbox column; the selection modes start at
-/// the 3D view's left edge; the zone toggles end the bar on the right.
+/// sets above the views; the tool sets sit in a segment as wide as the
+/// toolbox column. Jason, 2026-12-20: docked at the top, the selection
+/// modes through the zone toggles have their own row, centred in the
+/// window, above the tool sets' row.
 #[test]
 fn tool_sets_sit_over_the_toolbox_and_the_modes_start_at_the_view() {
     use crate::toolbox::ToolSet;
@@ -708,11 +719,10 @@ fn tool_sets_sit_over_the_toolbox_and_the_modes_start_at_the_view() {
     let bar = a.layouts.mode_bar_rect.expect("the mode bar drew");
     let segment = a.layouts.tool_set_segment_rect.expect("the tool sets drew");
     let sets = a.layouts.tool_set_rects.clone();
-    // The shipped toolbox column is narrower than the seven labels: the
-    // first sets show (with tighter padding), the rest are in the "▾" menu.
+    // As pictures (Jason, 2026-12-18), all seven sets fit the shipped
+    // toolbox column, in order, with no "▾" menu.
     let shown: Vec<ToolSet> = sets.iter().map(|(set, _)| *set).collect();
-    assert_eq!(shown, ToolSet::ALL[..shown.len()], "in order");
-    assert!(shown.len() >= 4, "{shown:?}");
+    assert_eq!(shown, ToolSet::ALL, "in order");
     let more = a.layouts.tool_set_overflow_rect;
     assert_eq!(more.is_some(), shown.len() < ToolSet::ALL.len());
     if let Some(more) = more {
@@ -729,25 +739,44 @@ fn tool_sets_sit_over_the_toolbox_and_the_modes_start_at_the_view() {
     // in-window menu row.
     let menu = a.layouts.menu_bar_rect.map_or(0., |r| r.bottom());
     assert!(bar.top() <= menu + 12., "{bar:?} under the menu ({menu})");
-    // The segment ends at the toolbox column's right edge, where the
-    // selection modes start.
+    // The tool sets start at the toolbox column; the selection modes and
+    // the zone toggles share their row (Jason, 2026-12-21: back to one
+    // row).
     let column = toolbox_column(&a, &ctx);
-    let modes = a.layouts.mode_bar_rects["part:Selection Modes"];
-    assert!(
-        (modes.left() - column.right()).abs() <= 2.,
-        "modes {modes:?} start at the column's edge {column:?}"
-    );
     assert!(segment.left() < column.left() + 16.);
-    // The zone toggles end the bar on the right.
+    let modes = a.layouts.mode_bar_rects["part:Selection Modes"];
     let zones: Vec<Rect> = crate::window_layout::zone_toggles::ORDER
         .iter()
         .map(|z| a.window_pie.toggles[z])
         .collect();
-    assert!(SIZE.x - zones[2].right() < 24., "{zones:?}");
+    for (set, rect) in &sets {
+        assert!(
+            (rect.center().y - modes.center().y).abs() < 4.,
+            "{set:?} {rect:?} {modes:?}"
+        );
+    }
     for z in &zones {
-        assert!(bar.y_range().contains(z.center().y), "{z:?} {bar:?}");
+        assert!(
+            (z.center().y - modes.center().y).abs() < 4.,
+            "{z:?} {modes:?}"
+        );
         assert!(z.left() > modes.right());
     }
+    // At this width the row doesn't fit: the modes start right at the
+    // toolbox column's edge (Jason, 2026-12-21), clear of the last set;
+    // the zone toggles keep the right edge and the rest goes into "»"
+    // (UIC-323).
+    assert!(!a.layouts.mode_bar_hidden.is_empty());
+    assert!(
+        (modes.left() - column.right()).abs() <= 2.,
+        "modes {modes:?} start at the column's edge {column:?}"
+    );
+    let last_set = sets.last().unwrap().1;
+    assert!(
+        modes.left() - last_set.right() >= 8.,
+        "{modes:?} {last_set:?}"
+    );
+    assert!(bar.right() - zones[2].right() < 2., "{zones:?} {bar:?}");
     // A click on a set still swaps the toolbox.
     let (set, rect) = sets[1];
     click_at(&mut a, &ctx, rect.center());
@@ -786,6 +815,40 @@ fn tool_sets_sit_over_the_toolbox_and_the_modes_start_at_the_view() {
     );
 }
 
+/// Jason, 2026-12-20/21: in a window wide enough for the whole row, the
+/// selection modes through the zone toggles sit centred in the window
+/// (not in the room after the tool sets), every part shown.
+#[test]
+fn the_mode_row_is_centred_in_a_wide_window() {
+    let root = data_root();
+    let (mut a, ctx) = app(&root);
+    a.dock_mode_bar(false);
+    for _ in 0..4 {
+        crate::tests::draw(&mut a, &ctx, vec2(2200., 900.), vec![]);
+    }
+    assert!(a.layouts.mode_bar_hidden.is_empty());
+    let bar = a.layouts.mode_bar_rect.expect("the mode bar drew");
+    let modes = a.layouts.mode_bar_rects["part:Selection Modes"];
+    // The centred group ends with Render and Preview; the timeline clock
+    // and the zone toggles keep the window's right edge (2026-12-21).
+    let last = a.layouts.mode_bar_rects["part:Render and Preview"];
+    let zone = a.window_pie.toggles[&crate::window_layout::zone_toggles::ORDER[2]];
+    assert!(bar.right() - zone.right() < 2., "{zone:?} {bar:?}");
+    let before = modes.left() - bar.left();
+    // The panel has the same margin on both sides of the window.
+    let after = (2200. - bar.left()) - last.right();
+    assert!(
+        before > 100.,
+        "the row is centred, not at the left: {before}"
+    );
+    let segment = a.layouts.tool_set_segment_rect.expect("the tool sets drew");
+    assert!(modes.left() > segment.right() + 8., "{modes:?} {segment:?}");
+    assert!(
+        (before - after).abs() < 8.,
+        "before {before}, after {after}"
+    );
+}
+
 /// Clicks `set`'s button, in the mode bar or, when the toolbox column has
 /// no room for it, in the tool set "▾" menu.
 fn click_tool_set(a: &mut Operandi, ctx: &Context, set: crate::toolbox::ToolSet) {
@@ -810,6 +873,9 @@ fn click_tool_set(a: &mut Operandi, ctx: &Context, set: crate::toolbox::ToolSet)
 
 /// The docked toolbox column on screen: its column in the dock tree, or
 /// the old side panel.
+/// A toolbox column too narrow for all seven tool set buttons.
+const NARROW_TOOLBOX: f32 = 150.;
+
 fn toolbox_column(a: &Operandi, ctx: &Context) -> Rect {
     let tree = &a.views.main;
     let id = crate::toolbar_mode::bar_column(tree)

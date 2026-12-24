@@ -99,6 +99,29 @@ pub enum Request {
     /// The innermost `undo_group` closed.
     GroupEnd,
     MeshGet(Option<u64>),
+    /// `operandi.mesh_get(data=True)`: the mesh's maps and per-polygon
+    /// data as JSON (`script_mesh::mesh_extra`).
+    MeshExtra(Option<u64>),
+    /// A file's meshes, read without importing (interchange/file_meshes.rs).
+    FileMeshes(String),
+    /// One item's animation (animation/script_anim.rs).
+    AnimGet(u64),
+    /// Writes an item's channels or removes its rig pieces: id and JSON.
+    AnimSet(u64, String),
+    /// Every item a file would import, with its animation, unimported.
+    FileItems(String),
+    /// How files are turned when read: Import's up axis.
+    FileAxes,
+    /// The undo history's labels and marks.
+    History,
+    /// An export of the scene (scene.saveAs's arguments as JSON); its notes.
+    Export(String),
+    /// A file's materials, read without importing (script_mesh/material.rs).
+    FileMaterials(String),
+    /// One material's Shader Tree layers, by tag.
+    MaterialGet(String),
+    /// Writes a material's layers back: tag and JSON data.
+    MaterialSet(String, String),
     MeshSet {
         item: Option<u64>,
         points: Vec<[f64; 3]>,
@@ -108,6 +131,9 @@ pub enum Request {
     },
     /// `operandi.put_items`: many items as one undo step (item_put.rs).
     PutItems(String, operandi_core::item_put::PreparedPuts),
+    /// One of the MCP bridge's own calls (`item_get`, `select`,
+    /// `tool_run` ...) by name, with its arguments as a JSON object.
+    Bridge(String, serde_json::Map<String, serde_json::Value>),
     /// `operandi.kit_draw`: kit `.0`'s item `.1` (kit_drawings.rs); no
     /// undo step.
     KitDraw(String, u64, operandi_core::kits::kit_drawings::DrawUpdate),
@@ -140,6 +166,19 @@ pub trait Host {
     /// Answers a query line; refuses a line that isn't one.
     fn query(&mut self, line: &str) -> Result<String, String> {
         query_editor(self.editor(), line)
+    }
+    /// Runs one of the MCP bridge's calls (`operandi.item_get`,
+    /// `operandi.select`, `operandi.tool_run` ...) and returns its JSON
+    /// answer. Only hosts that carry the bridge's calls answer; the rest
+    /// refuse.
+    fn bridge(
+        &mut self,
+        name: &str,
+        _args: &serde_json::Map<String, serde_json::Value>,
+    ) -> Result<serde_json::Value, String> {
+        Err(format!(
+            "{name} isn't available here: run the script through the MCP bridge (python_run) or the app"
+        ))
     }
 }
 
@@ -515,6 +554,85 @@ impl Script {
                     Err(e) => Reply::Failed(e),
                 }
             }
+            Request::MeshExtra(item) => {
+                match operandi_core::script_mesh::mesh_extra(host.editor(), item) {
+                    Ok(map) => Reply::Text(Some(serde_json::Value::Object(map).to_string())),
+                    Err(e) => Reply::Failed(e),
+                }
+            }
+            Request::FileMaterials(path) => {
+                match operandi_core::script_mesh::material::file_materials(std::path::Path::new(
+                    &path,
+                )) {
+                    Ok(v) => Reply::Text(Some(v.to_string())),
+                    Err(e) => Reply::Failed(e),
+                }
+            }
+            Request::MaterialGet(tag) => {
+                match operandi_core::script_mesh::material::material_data(
+                    &host.editor().scene,
+                    &tag,
+                ) {
+                    Ok(v) => Reply::Text(Some(v.to_string())),
+                    Err(e) => Reply::Failed(e),
+                }
+            }
+            Request::MaterialSet(tag, json) => match serde_json::from_str(&json)
+                .map_err(|e| e.to_string())
+                .and_then(|data| host.editor().set_material_data(&tag, &data))
+            {
+                Ok(()) => Reply::Text(None),
+                Err(e) => Reply::Failed(e),
+            },
+            Request::Export(args) => match serde_json::from_str(&args)
+                .map_err(|e| e.to_string())
+                .and_then(|a| operandi_core::command_exec::export_notes(host.editor(), &a))
+            {
+                Ok(notes) => Reply::Text(Some(serde_json::json!(notes).to_string())),
+                Err(e) => Reply::Failed(e),
+            },
+            Request::AnimGet(id) => {
+                match operandi_core::animation::script_anim::anim_data(&host.editor().scene, id) {
+                    Ok(v) => Reply::Text(Some(v.to_string())),
+                    Err(e) => Reply::Failed(e),
+                }
+            }
+            Request::AnimSet(id, json) => match serde_json::from_str(&json)
+                .map_err(|e| e.to_string())
+                .and_then(|data| host.editor().set_anim_data(id, &data))
+            {
+                Ok(()) => Reply::Text(None),
+                Err(e) => Reply::Failed(e),
+            },
+            Request::FileItems(path) => {
+                match operandi_core::interchange::file_items::file_items(std::path::Path::new(
+                    &path,
+                )) {
+                    Ok(v) => Reply::Text(Some(v.to_string())),
+                    Err(e) => Reply::Failed(e),
+                }
+            }
+            Request::FileAxes => {
+                let m = operandi_core::interchange::io_options().file_to_scene();
+                let cols = [m.x_axis, m.y_axis, m.z_axis].map(|c| [c.x, c.y, c.z]);
+                Reply::Text(Some(serde_json::json!(cols).to_string()))
+            }
+            Request::History => {
+                let e = host.editor();
+                let step = |s: &std::sync::Arc<operandi_core::Checkpoint>| serde_json::json!({"label": s.label, "mark": s.mark});
+                let v = serde_json::json!({
+                    "mark": e.history_mark(),
+                    "undo": e.history.undo.iter().map(step).collect::<Vec<_>>(),
+                    "redo": e.history.redo.iter().rev().map(step).collect::<Vec<_>>(),
+                });
+                Reply::Text(Some(v.to_string()))
+            }
+            Request::FileMeshes(path) => {
+                match operandi_core::script_mesh::file_meshes(std::path::Path::new(&path)) {
+                    Ok(v) => Reply::Text(Some(v.to_string())),
+                    Err(e) => Reply::Failed(e),
+                }
+            }
             Request::MeshSet {
                 item,
                 points,
@@ -525,6 +643,10 @@ impl Script {
                 .set_mesh_data_with(item, points, polygons, &data)
             {
                 Ok(()) => Reply::Text(None),
+                Err(e) => Reply::Failed(e),
+            },
+            Request::Bridge(name, args) => match host.bridge(&name, &args) {
+                Ok(answer) => Reply::Text(Some(answer.to_string())),
                 Err(e) => Reply::Failed(e),
             },
             Request::KitDraw(kit, item, update) => {
@@ -572,6 +694,8 @@ pub fn run_blocking(host: &mut dyn Host, source: Source) -> Outcome {
     }
 }
 
+#[cfg(all(test, feature = "python"))]
+mod meshop_history_tests;
 #[cfg(all(test, feature = "python"))]
 mod meshop_tests;
 #[cfg(all(test, feature = "python"))]

@@ -169,14 +169,17 @@ impl Operandi {
                 _ => {}
             }
         }
-        if response.hovered()
+        // AS-02 (#1844): the vertex a click would snap the centre to.
+        self.update_center_hover(response.hover_pos(), r);
+        let on_strip = self.pointer_on_value_strip(ui.ctx());
+        if (response.hovered() || on_strip.is_some())
             && !self.editor_owned_input
             && !egui::Popup::is_any_open(ui.ctx())
             && !self.fov_wheel(ui)
         {
             let scroll = self.view_scroll(ui).y;
             if scroll != 0. {
-                self.wheel_zoom(response.hover_pos(), scroll, r);
+                self.wheel_zoom(response.hover_pos().or(on_strip), scroll, r);
             }
         }
     }

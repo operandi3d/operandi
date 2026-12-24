@@ -66,15 +66,19 @@ fn one_cube(position: Vec3, frames: i32, constraint: ConstraintDesc) -> SimSetup
         bodies: vec![b],
         colliders: vec![c],
         kinematic_tracks: Vec::new(),
+        constraint_tracks: Vec::new(),
         constraints: vec![constraint],
         flips: Vec::new(),
         forces: Vec::new(),
         goals: Vec::new(),
         hook_key: None,
+        shape_hook_key: None,
         particles: Vec::new(),
         cloths: Vec::new(),
         mpms: Vec::new(),
         smokes: Vec::new(),
+        whitewaters: Vec::new(),
+        rules: Vec::new(),
     }
 }
 
@@ -258,15 +262,19 @@ both_solvers! {
             bodies: vec![a, b],
             colliders: vec![ca, cb],
             kinematic_tracks: Vec::new(),
+            constraint_tracks: Vec::new(),
             constraints: vec![glue],
             flips: Vec::new(),
             forces: Vec::new(),
             goals: Vec::new(),
             hook_key: None,
+            shape_hook_key: None,
             particles: Vec::new(),
             cloths: Vec::new(),
             mpms: Vec::new(),
             smokes: Vec::new(),
+            whitewaters: Vec::new(),
+            rules: Vec::new(),
         };
         let sim = run(setup, 24);
         let (sa, sb) = (state(&sim, 24, HANGING), state(&sim, 24, OTHER));
@@ -344,6 +352,7 @@ both_solvers! {
                 bodies: vec![a, b],
                 colliders: vec![ca, cb],
                 kinematic_tracks: Vec::new(),
+                constraint_tracks: Vec::new(),
                 constraints: vec![ConstraintDesc {
                     body_b: Some(BodyId(OTHER)),
                     collide_connected: collide,
@@ -353,10 +362,13 @@ both_solvers! {
                 forces: Vec::new(),
                 goals: Vec::new(),
                 hook_key: None,
+                shape_hook_key: None,
                 particles: Vec::new(),
                 cloths: Vec::new(),
                 mpms: Vec::new(),
                 smokes: Vec::new(),
+                whitewaters: Vec::new(),
+                rules: Vec::new(),
             };
             setup.settings.gravity = [0.0; 3];
             run(setup, 12)
@@ -382,6 +394,7 @@ both_solvers! {
                 bodies: vec![a, b],
                 colliders: vec![ca, cb],
                 kinematic_tracks: Vec::new(),
+                constraint_tracks: Vec::new(),
                 constraints: vec![
                     joint(ConstraintKind::Ball, Pose::at([0.5, 0.0, 0.0])),
                     ConstraintDesc {
@@ -395,10 +408,13 @@ both_solvers! {
                 forces: Vec::new(),
                 goals: Vec::new(),
                 hook_key: None,
+                shape_hook_key: None,
                 particles: Vec::new(),
                 cloths: Vec::new(),
                 mpms: Vec::new(),
                 smokes: Vec::new(),
+                whitewaters: Vec::new(),
+                rules: Vec::new(),
             };
             setup.settings.checkpoint_interval = 10;
             setup

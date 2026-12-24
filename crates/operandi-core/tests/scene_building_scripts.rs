@@ -120,33 +120,6 @@ fn set_data_with_new_polygons_and_a_material_list_puts_null_on_default() {
 }
 
 #[test]
-fn set_data_shows_new_material_tags_in_the_shader_tree() {
-    let (mut e, _) = one_mesh();
-    assert!(e.scene.shader_tree.material_for_tag("Brick").is_none());
-    let undo = e.history.undo.len();
-    run(
-        &mut e,
-        "operandi.mesh.setData",
-        json!({
-            "points": serde_json::from_str::<Value>(QUAD_POINTS).unwrap(),
-            "polygons": quads(),
-            "materials": ["Brick", null],
-        }),
-    )
-    .unwrap();
-    assert!(
-        e.scene.shader_tree.material_for_tag("Brick").is_some(),
-        "a group with its material"
-    );
-    assert_eq!(e.history.undo.len(), undo + 1, "still one undo step");
-    e.dispatch(Command::Undo).unwrap();
-    assert!(
-        e.scene.shader_tree.material_for_tag("Brick").is_none(),
-        "undone with the mesh"
-    );
-}
-
-#[test]
 fn set_data_refuses_lists_of_the_wrong_length_and_unknown_data() {
     let (mut e, id) = one_mesh();
     let points: Value = serde_json::from_str(QUAD_POINTS).unwrap();
@@ -308,4 +281,31 @@ fn scene_import_adds_a_file_as_one_step() {
     .unwrap_err();
     assert!(err.starts_with("No file at"), "{err}");
     std::fs::remove_dir_all(&dir).ok();
+}
+
+/// #1960: material tags written with the mesh get their Material Group
+/// and Material in the same undo step, as put_items and Set Material do.
+#[test]
+fn mesh_data_materials_get_their_shader_tree_materials() {
+    let (mut e, id) = one_mesh();
+    let undo = e.history.undo.len();
+    e.set_mesh_data_with(
+        Some(id),
+        vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.]],
+        Some(vec![vec![0, 1, 2], vec![0, 2, 3]]),
+        json!({"materials": ["Exposed Concrete", null]})
+            .as_object()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(e.history.undo.len(), undo + 1, "one step");
+    let tree = e.scene.render_shader_tree();
+    assert!(tree.material_for_tag("Exposed Concrete").is_some());
+    e.dispatch(Command::Undo).unwrap();
+    assert!(
+        e.scene
+            .render_shader_tree()
+            .material_for_tag("Exposed Concrete")
+            .is_none()
+    );
 }

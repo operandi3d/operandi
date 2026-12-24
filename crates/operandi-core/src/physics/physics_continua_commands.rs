@@ -9,11 +9,11 @@ use serde_json::{Map, Value, json};
 
 use crate::physics_commands::{PhysicsCommand, boolean, id_arg, number, text, vector};
 use crate::physics_continua::{
-    CONTINUUM_PRESETS, ContinuumEdit, ContinuumKind, ContinuumPreset, ContinuumSettings,
-    continuum_preset,
+    CONTINUUM_PRESETS, ContinuumEdit, ContinuumKind, ContinuumMethod, ContinuumPreset,
+    ContinuumSettings, continuum_preset,
 };
 use crate::physics_items::PhysicsData;
-use crate::{Command, Editor, Result};
+use crate::{Command, Editor, Result, physics_start_size};
 
 type Args = Map<String, Value>;
 
@@ -66,15 +66,31 @@ impl Editor {
                     self.scene.add_dynamics_solver()?;
                 }
                 for id in items {
+                    // As fine as the mesh is big (physics_start_size.rs).
+                    let start = (self.scene.item(id))
+                        .and_then(|i| self.scene.mesh_world_size(i))
+                        .and_then(|size| physics_start_size::material(kind, size));
                     if let Some(item) = self.scene.item_mut(id) {
                         // Changing kind keeps the body's other settings.
                         let settings = match item.continuum() {
                             Some(c) => ContinuumSettings {
                                 kind,
                                 friction_angle: kind.default_friction_angle(),
+                                // Turned into snow it starts as new snow.
+                                hardening: match c.kind == kind {
+                                    true => c.hardening,
+                                    false => c.hardening.or(ContinuumSettings::of(kind).hardening),
+                                },
                                 ..c.clone()
                             },
-                            None => ContinuumSettings::of(kind),
+                            None => {
+                                let mut new = ContinuumSettings::of(kind);
+                                if let Some((resolution, margin)) = start {
+                                    new.resolution = resolution;
+                                    new.domain_margin = margin;
+                                }
+                                new
+                            }
                         };
                         item.common.physics = Some(Box::new(PhysicsData::Continuum(settings)));
                     }
@@ -186,9 +202,11 @@ fn continuum_edit(a: &Args) -> Result<ContinuumEdit> {
         "resolution" => ContinuumEdit::Resolution(number(a)?),
         "domainMargin" => ContinuumEdit::DomainMargin(number(a)?),
         "domain" => ContinuumEdit::Domain(domain(a)?),
+        "grow" => ContinuumEdit::Grow(boolean(a)?),
         "velocity" => ContinuumEdit::Velocity(vector(a)?),
         "gravityScale" => ContinuumEdit::GravityScale(number(a)?),
         "collide" => ContinuumEdit::Collide(boolean(a)?),
+        "pushBodies" => ContinuumEdit::PushBodies(boolean(a)?),
         "friction" => ContinuumEdit::Friction(number(a)?),
         "frictionAngle" => ContinuumEdit::FrictionAngle(number(a)?),
         "cohesion" => ContinuumEdit::Cohesion(number(a)?),
@@ -201,7 +219,17 @@ fn continuum_edit(a: &Args) -> Result<ContinuumEdit> {
         "apic" => ContinuumEdit::Apic(boolean(a)?),
         "reseed" => ContinuumEdit::Reseed(boolean(a)?),
         "surfaceTension" => ContinuumEdit::SurfaceTension(number(a)?),
+        "liquidViscosity" => ContinuumEdit::LiquidViscosity(number(a)?),
+        "liquidDensity" => ContinuumEdit::LiquidDensity(number(a)?),
         "narrowBand" => ContinuumEdit::NarrowBand(whole(number(a)?)?),
+        "cfl" => ContinuumEdit::Cfl(number(a)?),
+        "maxSubsteps" => ContinuumEdit::MaxSubsteps(whole(number(a)?)?),
+        "method" => ContinuumEdit::Method(method_of(&text(a)?)?),
+        "iterations" => ContinuumEdit::Iterations(whole(number(a)?)?),
+        "value" => {
+            let (name, v) = crate::physics_values::args(a)?;
+            ContinuumEdit::Value(name, v)
+        }
         "poissonRatio" => ContinuumEdit::PoissonRatio(own_or_number(a)?),
         "criticalCompression" => ContinuumEdit::CriticalCompression(own_or_number(a)?),
         "criticalStretch" => ContinuumEdit::CriticalStretch(own_or_number(a)?),
@@ -217,7 +245,7 @@ fn whole(v: f64) -> Result<u32> {
     if v.is_finite() && v >= 0.0 && v.fract() == 0.0 && v <= f64::from(u32::MAX) {
         Ok(v as u32)
     } else {
-        Err(format!("{v} is not a whole number of voxels"))
+        Err(format!("{v} is not a whole number"))
     }
 }
 
@@ -234,6 +262,11 @@ fn preset_of(word: &str) -> Result<&'static ContinuumPreset> {
         let words: Vec<&str> = CONTINUUM_PRESETS.iter().map(|p| p.word).collect();
         format!("Unknown material preset {word}: {}", words.join(", "))
     })
+}
+
+fn method_of(word: &str) -> Result<ContinuumMethod> {
+    ContinuumMethod::from_word(word)
+        .ok_or_else(|| format!("Unknown method {word}: mls or positionBased"))
 }
 
 fn kind_of(word: &str) -> Result<ContinuumKind> {
@@ -279,10 +312,12 @@ pub fn query(e: &Editor) -> Vec<Value> {
                 "type": c.kind.word(),
                 "resolution": c.resolution,
                 "domainMargin": c.domain_margin,
+                "grow": c.grow,
                 "domain": c.domain_min.zip(c.domain_max).map(|(lo, hi)| [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z]),
                 "velocity": c.velocity.to_array(),
                 "gravityScale": c.gravity_scale,
                 "collide": c.collide,
+                "pushBodies": c.push_bodies,
                 "friction": c.friction,
                 "frictionAngle": c.friction_angle,
                 "cohesion": c.cohesion,
@@ -295,7 +330,14 @@ pub fn query(e: &Editor) -> Vec<Value> {
                 "apic": c.apic,
                 "reseed": c.reseed,
                 "surfaceTension": c.surface_tension,
+                "liquidViscosity": c.liquid_viscosity,
+                "liquidDensity": c.liquid_density,
                 "narrowBand": c.narrow_band,
+                "cfl": c.cfl,
+                "maxSubsteps": c.max_substeps,
+                "method": c.method.word(),
+                "iterations": c.iterations,
+                "values": c.values,
                 "material": {
                     "youngsModulus": v.youngs_modulus,
                     "poissonRatio": v.poisson_ratio,

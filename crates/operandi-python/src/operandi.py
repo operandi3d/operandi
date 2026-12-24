@@ -33,6 +33,17 @@ def _line(command, args):
             value = "true" if value else "false"
         elif isinstance(value, (list, dict)):
             value = _json.dumps(value, separators=(",", ":"))
+            # A typed line reads {...} as grouping and drops the braces,
+            # so JSON holding an object needs one more pair around it.
+            if "{" in value:
+                value = "{" + value + "}"
+        elif isinstance(value, str) and (value[:1] == "{" or '"' in value):
+            # Text that itself starts with a brace or holds a double quote
+            # (JSON written by the caller) is wrapped, or the command line
+            # would strip its braces or read its quotes. One pair also
+            # covers any spaces in it.
+            parts.append(f"{key}:{{{value}}}")
+            continue
         value = str(value)
         if any(c.isspace() for c in value) or value == "":
             value = "{" + value + "}"
@@ -82,16 +93,83 @@ def undo_group(name="Script"):
         _operandi.call("group_end", "")
 
 
-def mesh_get(item=None, flat=False):
+def mesh_get(item=None, flat=False, data=False):
     """A mesh item's points and polygons (item space, metres) as
     {"item", "points", "polygons"}. points is a list of (x, y, z), or with
-    flat=True one memoryview of doubles x0, y0, z0, x1, ..."""
+    flat=True one memoryview of doubles x0, y0, z0, x1, ...
+
+    data=True adds the rest of the mesh in the shapes mesh_set takes:
+    materials (a tag per polygon), parts, kinds, uvs ({map name: per
+    polygon a list of (u, v) per corner, or None}), weights / colors /
+    morphs ({map name: {point index: value}}) and creases. So a script can
+    read a mesh, change part of it and write it back."""
     ok, found, points, polygons = _operandi.mesh_get(item, flat)
     if not ok:
         raise CommandError(found)
     if flat:
         points = memoryview(points).cast("d")
-    return {"item": found, "points": points, "polygons": polygons}
+    out = {"item": found, "points": points, "polygons": polygons}
+    if data:
+        ok, text = _operandi.mesh_extra(found)
+        if not ok:
+            raise CommandError(text)
+        extra = _json.loads(text)
+        for key in ("weights", "colors", "morphs"):
+            # JSON object keys are text; give point indices back as numbers.
+            extra[key] = {m: {int(p): v for p, v in d.items()}
+                          for m, d in extra.get(key, {}).items()}
+        out.update(extra)
+    return out
+
+
+def file_meshes(path):
+    """Reads the meshes of an interchange file without importing it: the
+    scene, its materials and the undo history stay as they are. Returns
+    {"meshes": [...], "notes": [...]}: per mesh, in the order File > Import
+    would add them, its name, position (the item's world position; an LWO
+    layer's pivot), points, polygons and the data mesh_get(data=True)
+    gives. notes are what an import would report."""
+    ok, text = _operandi.file_meshes(str(path))
+    if not ok:
+        raise CommandError(text)
+    out = _json.loads(text)
+    for mesh in out["meshes"]:
+        for key in ("weights", "colors", "morphs"):
+            mesh[key] = {m: {int(p): v for p, v in d.items()}
+                         for m, d in mesh.get(key, {}).items()}
+    return out
+
+
+def material_group(tag):
+    """The material tag's Material Group and every layer in it, as the
+    scene file saves them: {"group", "layers", "images", "locators"}.
+    images gives the path of each image its texture layers use (by image
+    id); locators each Texture Locator's settings and transform (by item
+    id). Change values and give them back to set_material_group."""
+    ok, text = _operandi.material_get(str(tag))
+    if not ok:
+        raise CommandError(text)
+    return _json.loads(text)
+
+
+def set_material_group(tag, data):
+    """Writes layers back into the material tag's group as one undo step:
+    data holds "group" and/or "layers" in the shape material_group gives.
+    Each layer must already be in that material and keeps its place, kind,
+    image and locator; only its settings change."""
+    ok, text = _operandi.material_set(str(tag), _json.dumps(data))
+    if not ok:
+        raise CommandError(text)
+
+
+def file_materials(path):
+    """Reads the materials of an interchange file without importing it:
+    {"materials": {tag: as material_group gives it}, "notes": [...]}. The
+    scene stays as it is."""
+    ok, text = _operandi.file_materials(str(path))
+    if not ok:
+        raise CommandError(text)
+    return _json.loads(text)
 
 
 def mesh_set(points, polygons=None, item=None, materials=None, parts=None, kinds=None, uvs=None, weights=None, colors=None, morphs=None, creases=None):
@@ -104,8 +182,8 @@ def mesh_set(points, polygons=None, item=None, materials=None, parts=None, kinds
     Mesh Op's Mesh: materials and parts (one name or None per polygon;
     a None material is Default, or the polygon's own when only points are
     given; a None part is no part; each new material tag shows in the
-    Shader Tree), kinds ("face", "subdiv", "curve" ... per polygon), uvs ({map name: per polygon a list of (u, v)
-    per corner, or None}), weights / colors / morphs ({map name: {point
+    Shader Tree), kinds ("face", "subdiv", "curve" ... per polygon), uvs
+    ({map name: per polygon a list of (u, v) per corner, or None}), weights / colors / morphs ({map name: {point
     index: value}}) and creases ([(a, b, weight), ...]). Each one given
     replaces what the mesh had of that kind."""
     data = {k: v for k, v in (
@@ -183,16 +261,29 @@ def import_file(path):
     return sorted(_item_ids() - before)
 
 
-def export_file(path, format=None):
+def export_file(path, format=None, items=None, local=False, selected=False):
     """Writes the scene to an interchange file as File > Export does (the
     format from format, e.g. "obj", "glb", "fbx", "usd", or from the
     file's extension). The document keeps its own file name and saved
-    state."""
+    state. With items (a list of item ids) only those items are written,
+    in that order; local=True writes each in its own coordinates (no
+    parent, no placement). selected=True instead writes only the selected
+    items, what is under them and the items above them. Returns the
+    export's notes: a list of what it left out or approximated (empty
+    when nothing was)."""
     args = {"filename": str(path)}
     if format is not None:
         args["format"] = format
-    run("scene.saveAs", **args)
-
+    if items is not None:
+        args["items"] = ",".join(str(int(i)) for i in items)
+    if local:
+        args["local"] = True
+    if selected:
+        args["selected"] = True
+    ok, text = _operandi.export(_json.dumps(args))
+    if not ok:
+        raise CommandError(text)
+    return _json.loads(text)
 
 def select_items(ids, mode="set"):
     """Selects items by id for Merge Meshes, Parent to Group Locator or
@@ -207,6 +298,175 @@ def select_items(ids, mode="set"):
         # Added last-to-first, so the first id ends up primary.
         for item in (reversed(ids) if mode == "add" else ids):
             run("select.item", item=item, mode=mode)
+
+
+def _bridge(name, args):
+    """Runs one of the MCP bridge's calls by name and returns its JSON
+    answer as a Python value (None when it answers nothing)."""
+    args = {k: v for k, v in args.items() if v is not None}
+    ok, text = _operandi.call("bridge", name + " " + _json.dumps(args))
+    if not ok:
+        raise CommandError(text)
+    return _json.loads(text) if text else None
+
+
+def item_get(item, copies=False):
+    """One item as a dict: id, name, kind, parent, visible and its local
+    transform (translation m, rotation radians XYZ, scale, shear), plus a
+    mesh's counts and Mesh Operations, as the MCP bridge's item_get
+    answers. An Instancer also answers picked_copies and, with
+    copies=True, its copies (see instancer_copies). Changes nothing."""
+    args = {"item": int(item)}
+    if copies:
+        args["copies"] = True
+    return _bridge("item_get", args)
+
+
+def instancer_copies(item):
+    """An Instancer's copies as the view shows them: a list of dicts with
+    the instance id, source (item copied), world position (m), rotation
+    (radians XYZ), scale and override (None without one); hidden copies
+    come last with hidden True. Changes nothing."""
+    return item_get(item, copies=True)["copies"]["list"]
+
+
+def pick_copies(item, ids, add=False):
+    """Picks an Instancer's copies by instance id, as a double-click in the
+    view does: tool_run("TransformMove", ...) then moves them and not the
+    Instancer. add=True toggles the ids in the current pick. One undo
+    step."""
+    run("operandi.replicator.pickCopies", item=int(item), ids=[int(i) for i in ids], add=bool(add))
+
+
+def copy_set(item, id, offset=None, rotation=None, scale=None, hidden=None, variant=None):
+    """Changes one copy's override (offset m and rotation degrees in its
+    point's frame, scale factors, hidden, variant item id); what isn't
+    given keeps its value. One undo step."""
+    values = {"offset": offset, "rotation": rotation, "scale": scale, "hidden": hidden, "variant": variant}
+    values = {k: v for k, v in values.items() if v is not None}
+    settings = {"overrides": {str(int(id)): values}}
+    run("operandi.replicator.set", item=int(item), merge=True, settings=settings)
+
+
+def mesh_check(items=None, gap=None, all=None):
+    """Checks meshes for mistakes, as the MCP bridge's mesh_check does,
+    and changes nothing: for each shown mesh (or `items` and their
+    children) whether it is closed, its open and non-manifold edges,
+    pieces, holes, volume and where it leaks, plus near_misses: pairs of
+    meshes closer than `gap` metres (default 2% of the smaller one's size)
+    without touching. Run it after each step."""
+    return _bridge("mesh_check", {"items": None if items is None else [int(i) for i in items],
+                                  "gap": gap, "all": all})
+
+
+def select(mode, item=None, vertices=None, edges=None, faces=None, add=False):
+    """Sets the selection mode ("vertex", "edge", "polygon" or "item") and
+    selects components of `item` (default the active item) by index:
+    vertices [i, ...], edges [[a, b], ...], faces [i, ...]. Replaces the
+    selection unless add is True. One undo step. The item becomes the
+    active one, so tool_run() works on it."""
+    return _bridge("select", {"mode": mode, "item": item, "vertices": vertices,
+                              "edges": edges, "faces": faces, "add": add or None})
+
+
+def selection_op(op, **args):
+    """Grows, shrinks, loops ... the current component selection, as the
+    MCP bridge's selection_op does (op "grow", "shrink", "loop", ...)."""
+    return _bridge("selection_op", dict(args, op=op))
+
+
+def tool_run(tool, params=None, falloffs=None, action_center=None):
+    """Runs an interactive tool once on the current selection and drops it
+    (one undo step): activate, set params, apply. Parameters not given take
+    the tool's Reset values. Same tools and params as the MCP bridge's
+    tool_run, e.g. tool_run("edge.chamfer", {"chamfer": {"offset": 0.01}})
+    or tool_run("Bevel", {"inset": 0.02, "shift": 0.01})."""
+    return _bridge("tool_run", {"tool": tool, "params": params,
+                                "falloffs": falloffs, "action_center": action_center})
+
+
+def meshop_set(op, values):
+    """Sets options of one Mesh Operation (op is "op:<item>:<op>", as
+    item_get lists them) as its Properties do, one undo step."""
+    return _bridge("meshop_set", {"op": op, "values": values})
+
+
+def keys_set(item, keys, slope=None):
+    """Writes many keys on one item as one undo step and returns how many
+    keys there were: keys maps a channel name to (frame, value) pairs,
+    e.g. keys_set(chair, {"pos.Y": [(0, 0), (12, 0.4), (18, 0.32)],
+    "rot.Z": [(0, 0), (24, 0.1)]}). slope (auto, smoothFlat, autoFlat,
+    flat, linear, stepped, manual) sets both sides of each key. A key at
+    a frame that has one replaces its value."""
+    data = {str(name): [[float(f), float(v)] for f, v in pairs]
+            for name, pairs in keys.items()}
+    args = {"item": int(item), "keys": data}
+    if slope is not None:
+        args["slope"] = slope
+    run("operandi.key.addMany", **args)
+    return sum(len(p) for p in data.values())
+
+
+def material_get(material=None, layer=None):
+    """One Material's channels and their units, as the MCP bridge's
+    material_get answers: by material tag or Material layer name
+    (default "Default"), or by layer id. Changes nothing."""
+    return _bridge("material_get", {"material": material, "layer": layer})
+
+
+def material_set(material=None, layer=None, **channels):
+    """Sets a Material's channels by material_get's names (one undo step),
+    e.g. material_set("Concrete", diffuse_color=[0.5, 0.5, 0.5],
+    roughness=0.8). A material tag with no Material yet gets one first, in
+    the same step, so polygons tagged with it (mesh_set materials=...)
+    show it."""
+    return _bridge("material_set", dict(channels, material=material, layer=layer))
+
+
+def shader_tree_get(layer=None):
+    """The Shader Tree, top row first, or one layer in full."""
+    return _bridge("shader_tree_get", {"layer": layer})
+
+
+def shader_layer_add(type, **settings):
+    """Adds a Shader Tree layer of `type` with its settings (one undo
+    step), as the bridge's shader_layer_add does; the answer's "layer" is
+    its id."""
+    return _bridge("shader_layer_add", dict(settings, type=type))
+
+
+def shader_layer_set(layer, **settings):
+    """Sets any Shader Tree layer's settings by id (one undo step)."""
+    return _bridge("shader_layer_set", dict(settings, layer=layer))
+
+
+def light_set(item=None, **values):
+    """Sets light properties as the bridge's light_set does (one undo
+    step); item_get(light) lists them with their units."""
+    return _bridge("light_set", dict(values, item=item))
+
+
+def camera_set(item=None, **values):
+    """Sets camera properties as the bridge's camera_set does (one undo
+    step), e.g. camera_set(cam, angle_of_view=1.0)."""
+    return _bridge("camera_set", dict(values, item=item))
+
+
+def backdrop_set(item=None, **values):
+    """Sets Backdrop properties as the bridge's backdrop_set does."""
+    return _bridge("backdrop_set", dict(values, item=item))
+
+
+def environment_set(**values):
+    """Sets the environment as the bridge's environment_set does; the
+    answer's "environment" holds its id and values."""
+    return _bridge("environment_set", values)
+
+
+def subdivision_set(item=None, **values):
+    """Subdivision levels and polygon kinds, as the bridge's
+    subdivision_set does (one undo step)."""
+    return _bridge("subdivision_set", dict(values, item=item))
 
 
 def create_item(type, name=None, parent=None, position=None, rotation=None, scale=None):
@@ -238,6 +498,78 @@ def create_item(type, name=None, parent=None, position=None, rotation=None, scal
         if transform:
             run("item.transform", item=item, **transform)
     return item
+
+
+def anim_get(item):
+    """An item's animation, as the scene file saves it:
+    {"item", "joint", "transform", "pivot", "channels", "rig", "time"}.
+    channels maps a channel name (pos.X ... scl.Z, or another animated
+    channel) to {"curve": {"keys": [...]}, "rest"}; each key has a "time"
+    in whole ticks and a "value" (angles in radians), plus its slopes when
+    they aren't the default. rig lists the constraint pieces that drive
+    the item. time gives the scene's "rate" ([num, den] frames per
+    second), "start", "end", "current" and "ticks_per_second"."""
+    ok, text = _operandi.anim_get(int(item))
+    if not ok:
+        raise CommandError(text)
+    return _json.loads(text)
+
+
+def anim_set(item, channels=None, remove_rig=None, transform=None, pivot=None):
+    """Replaces whole channels of an item as one undo step and poses the
+    scene at the current time: channels maps a channel name to
+    {"curve", "rest"} in the shape anim_get gives, or None to remove that
+    channel's keys. remove_rig lists ids of rig pieces (from anim_get's
+    "rig") that drive this item, to remove with their settings. Keys must be in time order,
+    one per time. transform and pivot replace the item's own values, in
+    the shapes anim_get gives; animated channels still pose it."""
+    data = {}
+    if transform is not None:
+        data["transform"] = transform
+    if pivot is not None:
+        data["pivot"] = pivot
+    if channels is not None:
+        data["channels"] = channels
+    if remove_rig is not None:
+        data["remove_rig"] = [int(i) for i in remove_rig]
+    ok, text = _operandi.anim_set(int(item), _json.dumps(data))
+    if not ok:
+        raise CommandError(text)
+
+
+def file_axes():
+    """How Import turns a Y-up file into the scene (File Import's up axis
+    preference): the three columns of the turn, each [x, y, z]."""
+    ok, text = _operandi.file_axes()
+    if not ok:
+        raise CommandError(text)
+    return _json.loads(text)
+
+
+def file_items(path):
+    """Every item a file would import, read without importing anything:
+    {"items": [...], "notes": [...]}. Each item has the id, name, kind,
+    parent and tags items() gives and the fields anim_get gives. The ids
+    are the file's own and name no item in the scene."""
+    ok, text = _operandi.file_items(str(path))
+    if not ok:
+        raise CommandError(text)
+    return _json.loads(text)
+
+
+def history():
+    """The undo history: {"mark", "undo", "redo"}. undo lists the steps
+    Edit > Undo would take back, oldest first, and redo the steps Edit >
+    Redo would bring back, next first; each is {"label", "mark"}. mark
+    goes up by one every time a step is recorded (undo and redo leave it
+    alone), and a step's mark is the history's mark when it was recorded,
+    so comparing marks tells whether anything was recorded since.
+    A script's or kit command's steps become one when it ends; that step
+    keeps the mark of the first of them."""
+    ok, text = _operandi.history()
+    if not ok:
+        raise CommandError(text)
+    return _json.loads(text)
 
 
 def undo(steps=1):
@@ -286,9 +618,13 @@ def items(tag=None, value=None):
 
 
 def tag(item, kind):
-    """The item's tag of type kind ("" when it has none)."""
-    answer = query("item.channel", item=item, name="tag:" + kind, value="?")
-    return "" if answer is None else str(answer)
+    """The item's tag of type kind ("" when it has none), as the text
+    stored: a JSON value comes back as its text, not decoded."""
+    ok, text = _operandi.call(
+        "query", _line("item.channel", {"item": item, "name": "tag:" + kind, "value": "?"}))
+    if not ok:
+        raise CommandError(text)
+    return "" if text in (None, "null") else str(text)
 
 
 def tags(item):
@@ -308,12 +644,19 @@ def set_tag(item, kind, value):
     run("item.channel", item=item, name="tag:" + kind, value=value)
 
 
-def scene_snapshot(geometry=None, time=None, lxo=False, transforms=False, matrices=None):
+def scene_snapshot(geometry=None, time=None, lxo=False, transforms=False, matrices=None, maps=None):
     """The evaluated scene for a bridge to an outside renderer, as a dict:
     time, render size, render camera, every mesh (id, name, parent, visible,
     world, revision), materials by tag, lights, Replicators as scatters and
-    the environment. geometry: mesh ids (or "all") whose points, polygons,
-    tags, UVs and normals come too. time: seconds, the scene at that moment
+    the environment. Each light also carries what the render snapshot says
+    about it: intensity_unit, dissolve, size, shape, falloff, visibility,
+    light_group, links, a mesh light's mesh and use_mesh_transform, a dome
+    light's radiance (keys a kind doesn't use are left out). geometry: mesh ids (or "all") whose points, polygons,
+    tags, UVs and normals come too. maps: "all" or map names; each
+    geometry mesh then also has "maps", its vertex maps in the mesh's order:
+    name, kind ("uv", "weight", "color"), domain ("point" or "corner", in
+    polygons order), values (None where a map has no value) and, for UV
+    maps, selected. Maps it can't send are listed in "notes". time: seconds, the scene at that moment
     (the document doesn't move). lxo: True adds "lxo", the records an LXO
     import kept for kits (plug-in materials, node graphs and settings).
     matrices: which scatters carry their copies' world rows: None or "all"
@@ -329,6 +672,10 @@ def scene_snapshot(geometry=None, time=None, lxo=False, transforms=False, matric
         if not isinstance(geometry, str):
             geometry = ",".join(str(int(g)) for g in geometry)
         args["geometry"] = geometry
+    if maps is not None:
+        if not isinstance(maps, str):
+            maps = ",".join(str(m) for m in maps)
+        args["maps"] = maps
     if time is not None:
         args["time"] = float(time)
     if lxo:
@@ -346,6 +693,22 @@ def view_camera():
     with the view's aspect, size and name: for a bridge whose renderer
     follows the viewport. Only the app answers it."""
     return query("operandi.view.camera")
+
+
+def project_paths():
+    """The active project, read-only, as a dict: name, root and folders
+    (renders, cache, sourceimages, exports, ...) as full paths; None
+    without a project. For a kit that saves renders or caches where the
+    project keeps them. Only the app answers it."""
+    return query("operandi.project.paths")
+
+
+def scene_file():
+    """Where the open scene is saved, read-only, as a dict: path and name
+    (None before its first save) and modified (it has unsaved changes).
+    For a kit that names what it writes after the scene. Only the app
+    answers it."""
+    return query("operandi.scene.file")
 
 # -- kits (kit API 2, docs/KITS.md) ------------------------------------------
 

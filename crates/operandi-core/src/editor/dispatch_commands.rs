@@ -36,12 +36,11 @@ impl Editor {
             }
             Command::ToggleSubdivision(_)
             | Command::SetSubdivision(_)
+            | Command::StepSubdivisionLevel(..)
             | Command::Freeze(_)
             | Command::SetSmoothing { .. }
             | Command::SetRenderSettings(_)
-            | Command::SetSceneTime(_) => {
-                unreachable!("Subdivision and smoothing are handled before session routing")
-            }
+            | Command::SetSceneTime(_) => unreachable!("handled before session routing"),
             Command::Pen(_)
             | Command::PenStart
             | Command::PenCapture(_)
@@ -133,6 +132,7 @@ impl Editor {
             Command::ConfigureShape(p) => self.configure_shape(p)?,
             Command::ResetShape => self.reset_shape()?,
             Command::ArmCone => self.arm_cone()?,
+            Command::PrimitiveInNewItem(shape) => self.primitive_in_new_item(shape)?,
             Command::ConfigureCone(p) => self.configure_cone(p)?,
             Command::InsertUnit { tool, destination } => self.insert_unit(tool, destination)?,
             Command::ActionContext(context) => self.handle_action_context(context)?,
@@ -540,30 +540,9 @@ impl Editor {
                 hit,
                 replace,
                 remove,
-            } => {
-                self.require_idle()?;
-                let before = self.selection_start.is_none().then(|| self.scene.clone());
-                let copies = self.scene.selection.take_uv_copies();
-                self.scene.select_component(item, hit, replace, remove)?;
-                // SYM-B2-10: with Symmetry on, a pick also selects the mirror
-                // counterpart (measured for polygons; points and edges, and
-                // removing, follow the same rule provisionally).
-                if let Some(mirror) =
-                    self.scene
-                        .symmetric_counterpart(item, hit, self.active_symmetry())
-                    && mirror != hit
-                {
-                    self.scene.select_component(item, mirror, false, remove)?;
-                    if self.selection_start.is_some() && !remove {
-                        self.session.gesture_partners.push((item, mirror));
-                    }
-                }
-                self.scene.selection.carry_uv_copies(copies, hit);
-                if let Some(before) = before
-                    && self.scene != before
-                {
-                    self.record_selection("Selection".into(), before);
-                }
+            } => self.select_with_symmetry(item, hit, replace, remove)?,
+            Command::SelectUvEdgeLoop { map, edge, face } => {
+                self.select_uv_edge_loop(map, edge, face)?;
             }
             Command::SelectPolygonSet(name) => self.handle_select_polygon_set(name)?,
             Command::AssignSelectionSet(name) => self.assign_selection_set(name)?,
@@ -597,6 +576,7 @@ impl Editor {
             | Command::AddEdgePointWith { .. }
             | Command::AddEdgeLoopWith { .. }
             | Command::EdgeCommand(_)
+            | Command::SplitEdges(_)
             | Command::SubdivideEdges { .. }
             | Command::SubdividePolygons { .. }
             | Command::UnsubdividePolygons(_)
@@ -621,6 +601,9 @@ impl Editor {
             | Command::MeshOpSelOp { .. }
             | Command::MeshOpFreeze { .. }
             | Command::MeshOpFreezeAll
+            | Command::MeshOpStash { .. }
+            | Command::MeshStackPlace { .. }
+            | Command::MeshStackUnplug { .. }
             | Command::MeshOpEditBase { .. }
             | Command::SolidDrill(_)
             | Command::AxisDrill(_)
@@ -663,6 +646,41 @@ impl Editor {
             cmd => return self.run_selection_command(cmd),
         }
         self.revision = self.revision.wrapping_add(1);
+        Ok(())
+    }
+
+    /// One component pick (`Command::Select`), with its mirror when
+    /// Symmetry is on. Records an undo step unless a gesture is open.
+    fn select_with_symmetry(
+        &mut self,
+        item: u64,
+        hit: crate::Component,
+        replace: bool,
+        remove: bool,
+    ) -> Result<()> {
+        self.require_idle()?;
+        let before = self.selection_start.is_none().then(|| self.scene.clone());
+        let copies = self.scene.selection.take_uv_copies();
+        self.scene.select_component(item, hit, replace, remove)?;
+        // SYM-B2-10: with Symmetry on, a pick also selects the mirror
+        // counterpart (measured for polygons; points and edges, and
+        // removing, follow the same rule provisionally).
+        if let Some(mirror) = self
+            .scene
+            .symmetric_counterpart(item, hit, self.active_symmetry())
+            && mirror != hit
+        {
+            self.scene.select_component(item, mirror, false, remove)?;
+            if self.selection_start.is_some() && !remove {
+                self.session.gesture_partners.push((item, mirror));
+            }
+        }
+        self.scene.selection.carry_uv_copies(copies, hit);
+        if let Some(before) = before
+            && self.scene != before
+        {
+            self.record_selection("Selection".into(), before);
+        }
         Ok(())
     }
 
@@ -771,14 +789,7 @@ impl Editor {
             Command::SelectPolygonIslands { seeds, uv_map } => {
                 self.select_polygon_islands(&seeds, uv_map)?;
             }
-            Command::ClearSelection => {
-                self.require_idle()?;
-                let before = self.scene.clone();
-                self.scene.clear_components();
-                if self.selection_start.is_none() && self.scene != before {
-                    self.record_selection("Clear Selection".into(), before);
-                }
-            }
+            Command::ClearSelection => self.clear_selection()?,
             Command::Workplane(plane) => {
                 self.require_idle()?;
                 if !plane.is_valid() {
@@ -792,6 +803,7 @@ impl Editor {
                     self.record("Work Plane".into(), before);
                 }
             }
+            Command::DropItems { rows } => self.drop_items(rows)?,
             Command::SelectItem(id) => self.handle_select_item(id)?,
             Command::SelectGroup(group) => {
                 self.require_idle()?;

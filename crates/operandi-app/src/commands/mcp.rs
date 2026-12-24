@@ -25,8 +25,14 @@ type Respond = Box<dyn FnOnce(Option<Value>) + Send>;
 /// How long a viewport capture waits for its frame before giving up (the
 /// window may be hidden, so no frame is drawn).
 const CAPTURE_TIMEOUT: Duration = Duration::from_secs(10);
+/// The longest a `command_run` of `operandi.physics.simulate` waits for
+/// the run before it answers "still simulating".
+const SIMULATE_WAIT: Duration = Duration::from_secs(3600);
 /// A render call's wait when it names none, seconds.
 const RENDER_WAIT: f64 = 120.;
+/// How many of the newest command records scene_info lists: enough for one
+/// key press that runs several commands, plus the setup calls before it.
+const RECENT_COMMANDS: usize = 12;
 
 #[derive(Default)]
 pub(crate) struct McpState {
@@ -73,6 +79,12 @@ pub(crate) enum Wait {
     },
     /// Answered once a `pointer_stroke`'s last frame has been handled.
     Stroke,
+    /// `operandi.physics.simulate` through `command_run`: answered when
+    /// the Simulate it started on the worker ends (physics_ui.rs
+    /// `SimulateAsk`), or at `deadline` with "still simulating".
+    Simulate {
+        deadline: Instant,
+    },
 }
 
 /// A viewport capture in flight.
@@ -81,6 +93,9 @@ pub(crate) struct Capture {
     /// The view's camera before the capture changed it, put back once the
     /// frame is drawn.
     restore: Option<Camera>,
+    /// Display settings the capture changed (full_copies), put back with
+    /// the camera.
+    restore_display: super::mcp_capture_frame::CaptureRestore,
     /// The frame showing the requested view has been drawn.
     drawn: bool,
     /// The view's area in points, as drawn.
@@ -279,6 +294,7 @@ impl Operandi {
             self.camera = camera.clone();
             self.cameras.insert(self.active_view, camera);
         }
+        self.mcp_capture_restore(&mut c.restore_display);
         let answer = capture_answer(&w.message, c, image, ppp);
         if let Ok(path) = &answer.1 {
             self.status = format!("Viewport captured (MCP) · {}", path.display());
@@ -308,6 +324,19 @@ impl Operandi {
                     "note": "still rendering; render_status reports it when done",
                 }))),
                 Wait::Stroke if !self.mcp_stroke_running() => Some(Ok(self.mcp_stroke_answer())),
+                Wait::Simulate { .. }
+                    if self.physics_ask.waiting.is_none() && !self.physics_ask.running =>
+                {
+                    Some(match self.physics_ask.ended.take() {
+                        Some(Ok(status)) => Ok(json!({ "status": status })),
+                        Some(Err(e)) => Err(e),
+                        None => Ok(json!({ "status": "Simulation ended" })),
+                    })
+                }
+                Wait::Simulate { deadline } if now >= *deadline => Some(Ok(json!({
+                    "status": "simulating",
+                    "note": "still simulating; operandi.physics.query reports the cache",
+                }))),
                 Wait::Capture(c) if now.duration_since(c.started) > CAPTURE_TIMEOUT => {
                     Some(Err("No frame was drawn for the capture; is the Operandi window hidden or minimised?".to_string()))
                 }
@@ -316,11 +345,12 @@ impl Operandi {
             match answer {
                 Some(result) => {
                     let w = self.mcp.waiting.remove(i);
-                    if let Wait::Capture(c) = w.kind
-                        && let Some(camera) = c.restore
-                    {
-                        self.camera = camera.clone();
-                        self.cameras.insert(self.active_view, camera);
+                    if let Wait::Capture(mut c) = w.kind {
+                        if let Some(camera) = c.restore.take() {
+                            self.camera = camera.clone();
+                            self.cameras.insert(self.active_view, camera);
+                        }
+                        self.mcp_capture_restore(&mut c.restore_display);
                     }
                     (w.respond)(Some(protocol::answer(&w.message, result)));
                 }
@@ -488,6 +518,15 @@ impl Operandi {
                 Err(e) => Now(Some(protocol::refusal(&message, &e))),
             },
             "render_status" => Now(Some(self.mcp_render_status(&message, args))),
+            "command_run" if self.simulate_in_background => match simulate_call(args)? {
+                Ok(to) => {
+                    self.physics_ask.waiting = Some(to);
+                    self.status = "Simulating… (MCP)".into();
+                    let deadline = Instant::now() + SIMULATE_WAIT;
+                    McpAnswer::Later(message, Wait::Simulate { deadline })
+                }
+                Err(e) => Now(Some(protocol::refusal(&message, &e))),
+            },
             _ => return None,
         })
     }
@@ -616,6 +655,7 @@ impl Operandi {
                     r["result"]["structuredContent"]["document"] = doc;
                     // An open dialog blocks edits; say which one.
                     r["result"]["structuredContent"]["dialog"] = json!(self.open_dialog());
+                    r["result"]["structuredContent"]["recent_commands"] = self.recent_commands();
                     let text = r["result"]["structuredContent"].to_string();
                     r["result"]["content"][0]["text"] = json!(text);
                 }
@@ -633,6 +673,29 @@ impl Operandi {
             }
         }
         response
+    }
+
+    /// The newest command records, oldest first, with where each came from
+    /// (`key`, `menu`, `bridge` ...). scripts/real-keys.py reads them to
+    /// see what a real key press ran: the app's own key rules, or the Mac
+    /// menu bar (#1990).
+    fn recent_commands(&self) -> Value {
+        let records = &self.history.log.records;
+        let skip = records.len().saturating_sub(RECENT_COMMANDS);
+        Value::Array(
+            records
+                .iter()
+                .skip(skip)
+                .map(|r| {
+                    json!({
+                        "line": r.line,
+                        "source": r.source.label(),
+                        "ok": r.ok,
+                        "time": r.time,
+                    })
+                })
+                .collect(),
+        )
     }
 
     /// Why an editing call can't run now, if it can't. The person at the
@@ -915,7 +978,15 @@ impl Operandi {
         check_keys(
             "viewport_capture",
             args,
-            &["view", "camera", "path", "include_image", "max_size"],
+            &[
+                "view",
+                "camera",
+                "path",
+                "include_image",
+                "max_size",
+                "frame_item",
+                "full_copies",
+            ],
         )?;
         if !self.corner.areas.contains_key(&self.active_view) && !self.corner.areas.is_empty() {
             return Err("The active view is in a floating window; captures work on views in the main window".into());
@@ -924,13 +995,16 @@ impl Operandi {
             .get("view")
             .and_then(Value::as_str)
             .is_some_and(|v| v != "current")
-            || args.get("camera").is_some_and(|v| !v.is_null());
+            || args.get("camera").is_some_and(|v| !v.is_null())
+            || super::mcp_capture_frame::frame_items(args)?.is_some();
         if changes_view && (self.navigation.is_some() || self.pointer_held) {
             return Err("Operandi is in the middle of a mouse drag; try again".into());
         }
         let path = match args.get("path").and_then(Value::as_str) {
             Some(p) => PathBuf::from(p),
-            None => crate::render_ui::numbered_path(None, "Viewport", "png")?,
+            None => {
+                crate::render_ui::numbered_path(Some(&self.renders_folder()?), "Viewport", "png")?
+            }
         };
         if !path
             .extension()
@@ -942,12 +1016,25 @@ impl Operandi {
         let (include_image, max_size) = (image.is_some(), image.unwrap_or(DEFAULT_IMAGE_SIZE));
         let before = self.camera.clone();
         let view = self.mcp_point_view(args)?;
+        if changes_view {
+            // Borrowing the view for a picture moves no locked view.
+            self.camera.lock = None;
+        }
+        let restore_display = match self.mcp_capture_setup(args) {
+            Ok(r) => r,
+            Err(err) => {
+                self.camera = before;
+                self.cameras.insert(self.active_view, self.camera.clone());
+                return Err(err);
+            }
+        };
         self.mcp.next_tag += 1;
         let tag = self.mcp.next_tag;
         self.mcp.screenshot = Some(tag);
         Ok(Capture {
             tag,
             restore: changes_view.then_some(before),
+            restore_display,
             drawn: false,
             rect: self.viewport_rect,
             path,
@@ -994,7 +1081,11 @@ impl Operandi {
             (None, None) => None,
             _ => return Err("Give both width and height, or neither".into()),
         };
-        let path = args.get("path").and_then(Value::as_str).map(PathBuf::from);
+        let path = args
+            .get("path")
+            .and_then(Value::as_str)
+            .map(|p| operandi_mcp::render::absolute_path(std::path::Path::new(p)))
+            .transpose()?;
         if let Some(p) = &path
             && !p.extension().is_some_and(|e| {
                 ["png", "jpg", "jpeg"]
@@ -1053,6 +1144,23 @@ impl Operandi {
 }
 
 #[cfg(any(unix, windows))]
+/// A `command_run` of `operandi.physics.simulate`: the frame to simulate
+/// to (`None`: every solver's last frame), or why it is refused. `None`
+/// for any other command, which goes through the bridge.
+fn simulate_call(args: &Value) -> Option<std::result::Result<Option<i64>, String>> {
+    let entry = operandi_core::command_registry::find(args.get("command")?.as_str()?)?;
+    if entry.name != "operandi.physics.simulate" {
+        return None;
+    }
+    Some(match args.get("args").and_then(|a| a.get("frame")) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => v
+            .as_i64()
+            .map(Some)
+            .ok_or_else(|| "frame is a whole number".to_string()),
+    })
+}
+
 fn request_line(request: &operandi_mcp::server::Request) -> String {
     request.line.clone()
 }
@@ -1077,7 +1185,9 @@ fn shading_name(style: view_display::Style) -> &'static str {
         Style::Shaded => "shaded",
         Style::Texture => "texture",
         Style::Default => "default",
-        Style::Advanced => "advanced",
+        Style::Advanced => "lux",
+        Style::Random => "random",
+        Style::HiddenLine => "hidden line",
         Style::Gooch => "gooch",
         Style::Cel => "cel",
         Style::Reflection => "matcap",
@@ -1127,13 +1237,16 @@ fn panel_name(kind: panel_registry::PanelKind) -> &'static str {
         PanelKind::VertexNormalTools => "vertex_normal_tools",
         PanelKind::Statistics => "statistics",
         PanelKind::RenderPasses => "render_passes",
-        PanelKind::NodeView => "node_view",
+        PanelKind::BakeItems => "bake_items",
+        PanelKind::Shots => "shots",
         PanelKind::ImportStructure => "import_structure",
         PanelKind::ToolProperties => "tool_properties",
         PanelKind::Schematic => "schematic",
         PanelKind::Preview => "preview",
         PanelKind::Render => "render",
         PanelKind::Timeline => "timeline",
+        PanelKind::ToolPresets => "tool_presets",
+        PanelKind::Images => "images",
         // A layout's tab of a kind this build lacks (LAY-49).
         PanelKind::Missing(_) => "missing",
     }
@@ -1151,6 +1264,10 @@ fn panel_kind(name: &str) -> std::result::Result<panel_registry::PanelKind, Stri
     // "mesh_ops", the panel's bridge name before 2026-11-23.
     if wanted == "meshops" {
         return Ok(panel_registry::PanelKind::MeshStack);
+    }
+    // "node_view": the Schematic panel since One Schematic step 6 (#1953).
+    if wanted == "nodeview" {
+        return Ok(panel_registry::PanelKind::Schematic);
     }
     panel_registry::REGISTRY
         .iter()
@@ -1414,6 +1531,17 @@ mod tests {
         let info = call(&mut a, "scene_info", json!({})).unwrap();
         assert_eq!(info["undo"].as_array().map(Vec::len), Some(0));
         assert!(a.editor.scene.active().unwrap().mesh.faces.is_empty());
+    }
+
+    #[test]
+    fn scene_info_lists_recent_commands_with_their_source() {
+        let mut a = app();
+        a.execute_from(operandi_core::Source::Key, "app.undo");
+        let info = call(&mut a, "scene_info", json!({})).unwrap();
+        let recent = info["recent_commands"].as_array().unwrap();
+        let last = recent.last().unwrap();
+        assert_eq!(last["line"], "app.undo");
+        assert_eq!(last["source"], "key");
     }
 
     #[test]
@@ -1691,6 +1819,61 @@ mod tests {
             json!({"path": dir.join("x.jpg")}),
         );
         assert_eq!(result(&bad).unwrap()["isError"], true);
+    }
+
+    /// #1966: frame_item fits the view to an item for the picture and
+    /// full_copies shades Instancer copies; both go back afterwards.
+    #[test]
+    fn viewport_capture_frames_an_item_and_shows_copies_in_full() {
+        use crate::view_display::ReplicatorDisplay;
+        let mut a = crate::tests::box_app();
+        a.camera.view = View::Perspective;
+        let ctx = egui::Context::default();
+        crate::tests::draw(&mut a, &ctx, vec2(1000., 700.), vec![]);
+        let cube = a.editor.scene.active().unwrap().id;
+        a.editor.scene.item_mut(cube).unwrap().transform.translation =
+            glam::DVec3::new(30., 0., 0.);
+        let before = (a.camera.target, a.camera.distance);
+        let copies = a.display.settings.drawing.replicators;
+        let dir = temp("capture-frame");
+        let cell = queue(
+            &mut a,
+            "viewport_capture",
+            json!({"frame_item": cube, "full_copies": true, "path": dir.join("cube.png"), "max_size": 32}),
+        );
+        assert!(result(&cell).is_none(), "answered after the frame");
+        let tag = a.mcp.screenshot.take().expect("a screenshot was asked for");
+        assert!(
+            (a.camera.target.x - 30.).abs() < 1.,
+            "{:?}",
+            a.camera.target
+        );
+        assert_eq!(
+            a.display.settings.drawing.replicators,
+            ReplicatorDisplay::All
+        );
+        crate::tests::draw(&mut a, &ctx, vec2(1000., 700.), vec![]);
+        a.mcp_after_compose();
+        let image = egui::ColorImage::filled([1000, 700], Color32::BLUE);
+        a.mcp_screenshot(tag, &image, 1.0);
+        assert_eq!(result(&cell).expect("answered")["isError"], false);
+        assert_eq!(
+            (a.camera.target, a.camera.distance),
+            before,
+            "the view is put back"
+        );
+        assert_eq!(a.display.settings.drawing.replicators, copies);
+        // A missing item or a bad value is refused, the view untouched.
+        for bad in [
+            json!({"frame_item": 999_999}),
+            json!({"frame_item": "cube"}),
+            json!({"full_copies": "yes"}),
+        ] {
+            let cell = queue(&mut a, "viewport_capture", bad.clone());
+            assert_eq!(result(&cell).unwrap()["isError"], true, "{bad}");
+            assert_eq!((a.camera.target, a.camera.distance), before, "{bad}");
+            assert_eq!(a.display.settings.drawing.replicators, copies, "{bad}");
+        }
     }
 
     fn fake_render(

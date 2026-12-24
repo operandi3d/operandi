@@ -1,3 +1,4 @@
+pub(crate) mod lit;
 pub(crate) mod presets;
 
 use eframe::egui::*;
@@ -126,8 +127,8 @@ pub fn install(ctx: &Context) {
 /// Re-applies the window colours after a Preferences change. Cheap when
 /// nothing changed, so the app calls it every frame.
 pub fn refresh(ctx: &Context) {
-    let applied = POPUP_APPLIED.with(std::cell::Cell::get);
-    let wanted = POPUP_TRANSPARENCY.with(std::cell::Cell::get);
+    let applied = TRANSPARENCY_APPLIED.with(std::cell::Cell::get);
+    let wanted = transparencies();
     // Our colour scheme, whatever the OS appearance: egui otherwise follows
     // the system's light or dark setting and draws an unthemed light style
     // in Light appearance (contributor report, 2026-11-19).
@@ -143,7 +144,15 @@ pub fn refresh(ctx: &Context) {
 thread_local! {
     /// Popup Transparency (Preferences > Defaults > UI), percent.
     static POPUP_TRANSPARENCY: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
-    static POPUP_APPLIED: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+    /// The [`transparencies`] the window colours were last built with.
+    static TRANSPARENCY_APPLIED: std::cell::Cell<[u8; 2]> = const { std::cell::Cell::new([0; 2]) };
+}
+/// Popup Transparency and Lit Button Transparency.
+fn transparencies() -> [u8; 2] {
+    [
+        POPUP_TRANSPARENCY.with(std::cell::Cell::get),
+        lit::transparency(),
+    ]
 }
 pub fn set_popup_transparency(percent: u8) {
     POPUP_TRANSPARENCY.with(|c| c.set(percent.min(90)));
@@ -176,10 +185,11 @@ fn apply_visuals(visuals: &mut Visuals) {
     visuals.panel_fill = panel();
     // Menus and popups fill with window_fill; dialogs set their own.
     visuals.window_fill = popup_fill();
-    POPUP_APPLIED.with(|c| c.set(POPUP_TRANSPARENCY.with(std::cell::Cell::get)));
+    TRANSPARENCY_APPLIED.with(|c| c.set(transparencies()));
     visuals.extreme_bg_color = field();
-    visuals.selection.bg_fill = orange();
-    visuals.selection.stroke = Stroke::new(1.0f32, on_orange());
+    // UIC-23: egui draws every lit button and chosen row with these.
+    visuals.selection.bg_fill = lit::fill();
+    visuals.selection.stroke = Stroke::new(1.0f32, lit::ink());
     for widget in [&mut visuals.widgets.inactive, &mut visuals.widgets.open] {
         widget.bg_fill = control();
         widget.weak_bg_fill = control();
@@ -252,9 +262,6 @@ pub mod chrome {
             active(),
         );
     }
-    pub fn active_text() -> Color32 {
-        color(ColorId::ToolboxActiveText)
-    }
     pub fn background() -> Color32 {
         color(ColorId::ToolboxBackground)
     }
@@ -293,18 +300,40 @@ pub mod chrome {
         visuals.widgets.hovered.bg_fill = hover();
         visuals.widgets.hovered.weak_bg_fill = hover();
         visuals.widgets.active.bg_fill = pressed();
-        visuals.selection.bg_fill = active();
-        visuals.selection.stroke = Stroke::new(1.0f32, active_text());
+        visuals.selection.bg_fill = lit::toolbox_fill();
+        visuals.selection.stroke = Stroke::new(1.0f32, lit::toolbox_ink());
     }
     pub fn button_fill(response: &Response, active: bool) -> Color32 {
         if response.is_pointer_button_down_on() {
             pressed()
         } else if active {
-            self::active()
+            lit::toolbox_fill()
         } else if response.hovered() {
             hover()
         } else {
             control()
+        }
+    }
+    /// Text on [`button_fill`].
+    pub fn button_ink(response: &Response, active: bool) -> Color32 {
+        if active && !response.is_pointer_button_down_on() {
+            lit::toolbox_ink()
+        } else {
+            text()
+        }
+    }
+    /// The solid accent rim of a lit button (UIC-23); none while it is
+    /// pressed, when it takes the pressed fill.
+    pub fn button_rim(
+        ui: &Ui,
+        rect: Rect,
+        corners: impl Into<CornerRadius>,
+        response: &Response,
+        active: bool,
+    ) {
+        if active && !response.is_pointer_button_down_on() {
+            ui.painter()
+                .rect_stroke(rect, corners, lit::toolbox_rim(), StrokeKind::Inside);
         }
     }
     /// egui marks focused Space/Enter as clicks without consuming the key.
@@ -328,8 +357,19 @@ pub mod chrome {
         }
     }
     pub fn disclosure(ui: &mut Ui, id: &str, label: &str, open: bool) -> Response {
+        disclosure_sized(ui, id, label, open, 20.)
+    }
+    /// A [`disclosure`] `height` points tall (a toolbox section header is
+    /// 16, TBH-07).
+    pub fn disclosure_sized(
+        ui: &mut Ui,
+        id: &str,
+        label: &str,
+        open: bool,
+        height: f32,
+    ) -> Response {
         let (rect, response) =
-            ui.allocate_exact_size(vec2(ui.available_width(), 20.), Sense::click());
+            ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
         response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
         own_activation(ui, &response);
         ui.painter().rect_filled(rect, 3., header());
@@ -432,6 +472,8 @@ pub mod viewport {
     /// Tool handle parts not under the pointer, such as a curve tool's
     /// points other than the current one (colours spec row 21).
     pub const HANDLE: Color32 = swatch([0.40, 1.00, 1.00]);
+    /// Lines a tool draws to measure by, such as Dimensions' (DMN-02).
+    pub const GUIDE: Color32 = swatch([0.8, 0.6, 1.]);
     pub const HANDLES: [Color32; 3] = [
         swatch([0.96, 0.49, 0.49]),
         swatch([0.49, 0.91, 0.49]),
@@ -473,6 +515,9 @@ pub mod viewport {
     /// SN2-43: the pre-highlight marker before it snaps (provisional
     /// colour).
     pub const SNAP_UNSNAPPED: Color32 = swatch([0.55, 0.8, 1.0]);
+    /// SN2-24 Show Grid: the fixed snap grid. A light magenta, as the
+    /// spec describes, so it reads apart from the view's own grey grid.
+    pub const FIXED_GRID: Color32 = swatch([0.95, 0.55, 0.9]);
     /// Slice tools (Operandi's own colours): Loop Slice's slider bar and
     /// Polygon Slice's line, the cut points and handles, and Edge Slice's
     /// first point when the pointer is on it (the loop would close).
@@ -493,6 +538,12 @@ pub mod viewport {
     pub const LIGHT_HANDLE_GRAB: Color32 = swatch([0.3, 0.9, 1.]);
     /// Camera and light glyphs: light grey when unselected (CL-13).
     pub const LOCATOR: Color32 = swatch([0.78, 0.78, 0.78]);
+    /// The render camera's glyph, Items-list name and marker when the
+    /// scene has two or more cameras (Operandi addition, Jason
+    /// 2026-12-22). A light yellow-green, apart from the selection orange,
+    /// the green Y axis and handle, the bright Selection Operations green
+    /// and the teal-green geometry boundary.
+    pub const RENDER_CAMERA: Color32 = Color32::from_rgb(0xB4, 0xE6, 0x5A);
     /// Tweak's range sphere (TWK-14; the reference draws it yellow).
     pub const TWEAK_RANGE: Color32 = swatch([0.95, 0.82, 0.18]);
     /// Gooch tones (display_shading.rs): cool facing across the light,
@@ -623,6 +674,11 @@ pub mod viewport {
     pub fn solid() -> Color32 {
         color(ColorId::Solid)
     }
+    /// The render camera's highlight (viewport glyph, its marker and its
+    /// Items-list name).
+    pub fn render_camera() -> Color32 {
+        color(ColorId::RenderCamera)
+    }
     pub fn selection() -> Color32 {
         color(ColorId::Selection)
     }
@@ -691,6 +747,12 @@ pub mod viewport {
     pub fn selection_fill_strength() -> f32 {
         f32::from(SELECTION_FILL.with(|c| c.get())) / 100.
     }
+    /// UV selection is a translucent overlay so the checker and tool handles
+    /// remain visible. It also follows the Selection Fill Opacity setting.
+    pub fn uv_selection_fill() -> Color32 {
+        const UV_FILL_OPACITY: f32 = 0.4;
+        selection_fill().gamma_multiply(UV_FILL_OPACITY * selection_fill_strength())
+    }
     /// A selected polygon's fill colour `fill` over its own colour
     /// `under`, at the selection fill's strength.
     pub fn selection_fill_over(fill: Color32, under: Color32) -> Color32 {
@@ -708,6 +770,10 @@ pub mod viewport {
     /// A tool handle part that is not under the pointer.
     pub fn handle() -> Color32 {
         color(ColorId::Handle)
+    }
+    /// A line a tool draws to measure by.
+    pub fn guide() -> Color32 {
+        color(ColorId::Guide)
     }
     /// A tool handle under the pointer or being dragged.
     pub fn handle_active() -> Color32 {
@@ -739,6 +805,9 @@ pub mod viewport {
     }
     pub fn snap_unsnapped() -> Color32 {
         color(ColorId::SnapUnsnapped)
+    }
+    pub fn fixed_grid() -> Color32 {
+        color(ColorId::FixedGrid)
     }
     pub fn slice_bar() -> Color32 {
         color(ColorId::SliceBar)
@@ -822,6 +891,13 @@ pub mod workspace {
     }
     pub fn selected_text() -> Color32 {
         color(ColorId::ItemsSelectedText)
+    }
+    /// The render camera's name on an unselected row (2+ cameras). A
+    /// selected row's fill is dark in every scheme, so it uses the
+    /// viewport's Render Camera colour instead; this one lets light lists
+    /// (Hazy Gray, Pewter) take a darker green.
+    pub fn render_camera_text() -> Color32 {
+        color(ColorId::ItemsRenderCamera)
     }
     /// The editable-mesh icon of the active mesh (N18).
     pub fn active_mesh() -> Color32 {
@@ -957,6 +1033,8 @@ colors! {
         ItemsText "text.items" "Items Text" = workspace::FIELD_TEXT;
         ItemsHeaderText "text.items_header" "Items Header Text" = workspace::HEADER_TEXT;
         ItemsSelectedText "text.items_selected" "Items Selected Text" = ORANGE;
+        // Operandi addition (Jason 2026-12-22): unselected rows only.
+        ItemsRenderCamera "text.items_render_camera" "Items Render Camera Text" = viewport::RENDER_CAMERA;
         TabText "text.tab" "Tab Text" = TAB_TEXT;
         ItemsInactive "text.items_hidden" "Items Hidden Text" = workspace::INACTIVE;
     }
@@ -1005,6 +1083,8 @@ colors! {
         ColoredWire "viewport.colored_wire" "Dark Lines Overlay" = viewport::COLORED_WIRE;
         VertexMapNone "viewport.vertex_map_none" "No Vertex Map" = viewport::VERTEX_MAP_NONE;
         Locator "viewport.locator" "Cameras and Lights" = viewport::LOCATOR;
+        // Operandi addition (Jason 2026-12-22): shown with 2+ cameras.
+        RenderCamera "viewport.render_camera" "Render Camera" = viewport::RENDER_CAMERA;
         DenseMeshBox "viewport.dense_mesh_box" "Dense Mesh Box" = viewport::DENSE_MESH_BOX;
         // Topology Mode (missing-tools-g3 MT7-02): the spec's RGB defaults.
         TopoFace "viewport.topo_face" "Topo Face" = Color32::from_rgb(51, 51, 51);
@@ -1029,6 +1109,7 @@ colors! {
         HandleX "viewport.handle_x" "Axis X" = viewport::HANDLES[0];
         HandleY "viewport.handle_y" "Y" = viewport::HANDLES[1];
         HandleZ "viewport.handle_z" "Z" = viewport::HANDLES[2];
+        Guide "viewport.guide" "Guide" = viewport::GUIDE;
         LightHandleCircle "viewport.light_handle_circle" "Light Handle Circles" = viewport::LIGHT_HANDLE_CIRCLE;
         LightHandleGrab "viewport.light_handle_grab" "Light Handle Grabs" = viewport::LIGHT_HANDLE_GRAB;
     }
@@ -1052,6 +1133,7 @@ colors! {
         GhostMesh "viewport.ghost_mesh" "Ghosted Mesh" = viewport::GHOST_MESH;
         SelectionOps "viewport.selection_ops" "Selection Operations" = viewport::SELECTION_OPS;
         SnapUnsnapped "viewport.snap_unsnapped" "Unsnapped" = viewport::SNAP_UNSNAPPED;
+        FixedGrid "viewport.fixed_grid" "Fixed Snap Grid" = viewport::FIXED_GRID;
         SliceBar "viewport.slice_bar" "Slice Bar and Line" = viewport::SLICE_BAR;
         SlicePoint "viewport.slice_point" "Slice Points" = viewport::SLICE_POINT;
         SliceClose "viewport.slice_close" "Slice Closing Point" = viewport::SLICE_CLOSE;
