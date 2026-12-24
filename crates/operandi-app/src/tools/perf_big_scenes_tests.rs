@@ -345,10 +345,10 @@ fn wire_cost(b: &Bench, a: &mut Operandi, name: &str) {
             (draw_calls::total() - calls) / n,
         );
         let kept_now = draw_calls::wire_kept_so_far();
-        let why = [0, 1, 2, 3].map(|k| (kept_now[k] - kept[k]) / n);
+        let why = [0, 1, 2, 3, 4].map(|k| (kept_now[k] - kept[k]) / n);
         println!(
-            "PERF {name}/wire_{what}_kept_whole reaches_eye={} middle_shows={} middle_shows_cautiously={} only_longest_show={}",
-            why[0], why[1], why[2], why[3]
+            "PERF {name}/wire_{what}_kept_whole reaches_eye={} middle_shows={} middle_shows_cautiously={} only_longest_show={} joins_two={}",
+            why[0], why[1], why[2], why[3], why[4]
         );
     };
     turn(a, "as_shown");

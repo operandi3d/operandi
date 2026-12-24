@@ -667,13 +667,40 @@ const LONG_ALONE_SHARE: usize = 16;
 /// (`LONG_ALONE_TIMES`), from their `lengths` (none for a stroke that
 /// never fades).
 fn long_alone(lengths: &[Option<f32>]) -> f32 {
+    let share = wire_trial("OPERANDI_PERF_LONG_SHARE", LONG_ALONE_SHARE as f32) as usize;
     let mut fading: Vec<f32> = lengths.iter().flatten().copied().collect();
-    if fading.len() < LONG_ALONE_SHARE {
+    if fading.len() < share {
         return f32::INFINITY;
     }
-    let rest = fading.len() - fading.len() / LONG_ALONE_SHARE - 1;
+    let rest = fading.len() - fading.len() / share - 1;
     let (_, typical, _) = fading.select_nth_unstable_by(rest, f32::total_cmp);
-    *typical * LONG_ALONE_TIMES
+    *typical * wire_trial("OPERANDI_PERF_LONG_TIMES", LONG_ALONE_TIMES)
+}
+
+/// A wire-culling number: `usual`, or in the timing tests the value of
+/// environment variable `name`, to try others on a real scene without a
+/// build for each (tools/perf_big_scenes_tests.rs).
+#[inline]
+fn wire_trial(name: &str, usual: f32) -> f32 {
+    #[cfg(test)]
+    {
+        static SET: std::sync::Mutex<Vec<(String, f32)>> = std::sync::Mutex::new(Vec::new());
+        let mut set = SET.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, value)) = set.iter().find(|(n, _)| n == name) {
+            return *value;
+        }
+        let value = std::env::var(name)
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(usual);
+        set.push((name.to_string(), value));
+        value
+    }
+    #[cfg(not(test))]
+    {
+        let _ = name;
+        usual
+    }
 }
 
 /// Clusters whose strokes the fade removes, between two that keep theirs,
@@ -930,6 +957,7 @@ impl WireCull {
         // The last run of whole strokes: how many runs there were with it,
         // and the cluster after it (`WIRE_JOIN`).
         let mut whole: Option<(usize, usize)> = None;
+        let join = wire_trial("OPERANDI_PERF_WIRE_JOIN", WIRE_JOIN as f32) as usize;
         for (c, cluster) in self.clusters.iter().enumerate() {
             let features = features_from..cluster.features_end;
             features_from = cluster.features_end;
@@ -972,8 +1000,9 @@ impl WireCull {
             // clusters between go whole too, in the same draw call (the
             // card fades their strokes and keeps their features itself).
             if let (WireRun::Strokes(next), Some((count, after))) = (&run, whole)
-                && c - after <= WIRE_JOIN
+                && c - after <= join
             {
+                crate::graphics::draw_calls::wire_kept(4, ((c - after) * WIRE_CLUSTER) as u64);
                 runs.truncate(count);
                 if let Some(WireRun::Strokes(last)) = runs.last_mut() {
                     last.end = next.end;

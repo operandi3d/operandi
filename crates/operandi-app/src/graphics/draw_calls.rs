@@ -73,9 +73,11 @@ pub(crate) fn wire_sent() -> [u64; 3] {
 /// `WireCull::runs`), by why: 0 the cluster reaches the eye; 1 its middle
 /// stroke shows, measured at the cluster's centre; 2 its middle stroke
 /// shows only by the cautious measure (the cluster's nearest point, the
-/// view's slant); 3 only its longest strokes show.
+/// view's slant); 3 only its longest strokes show; 4 nothing of it shows,
+/// but it lies between two that do and joins them into one draw call.
 #[cfg(test)]
-static KEPT: [AtomicU64; 4] = [
+static KEPT: [AtomicU64; 5] = [
+    AtomicU64::new(0),
     AtomicU64::new(0),
     AtomicU64::new(0),
     AtomicU64::new(0),
@@ -94,8 +96,8 @@ pub(crate) fn wire_kept(why: usize, strokes: u64) {
 
 /// The strokes of clusters kept whole so far, by reason (`KEPT`).
 #[cfg(test)]
-pub(crate) fn wire_kept_so_far() -> [u64; 4] {
-    [0, 1, 2, 3].map(|k| KEPT[k].load(Ordering::Relaxed))
+pub(crate) fn wire_kept_so_far() -> [u64; 5] {
+    [0, 1, 2, 3, 4].map(|k| KEPT[k].load(Ordering::Relaxed))
 }
 
 #[cfg(test)]
