@@ -2,6 +2,7 @@
 //! from the crate root with `#[path]`; the root re-exports them, so
 //! `crate::<module>` paths still work.
 
+pub mod command_query;
 pub mod kit_commands;
 pub mod kit_contract;
 pub mod kit_draw_check;
@@ -22,6 +23,7 @@ pub mod kit_panel;
 pub mod kit_progress;
 pub mod kit_reference;
 pub mod kit_render;
+pub mod kit_settings;
 pub mod kit_structure;
 pub mod kit_worker_package;
 pub mod live_delta;

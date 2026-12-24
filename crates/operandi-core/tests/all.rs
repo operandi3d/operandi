@@ -172,6 +172,8 @@ mod bevel_zero_weight_corners;
 mod big_mesh_probe;
 #[path = "big_scene_save.rs"]
 mod big_scene_save;
+#[path = "boolean_smoothed_cuts.rs"]
+mod boolean_smoothed_cuts;
 #[path = "booleans.rs"]
 mod booleans;
 #[path = "box_haul.rs"]
@@ -475,6 +477,8 @@ mod gaussian_splats;
 mod generator_ops;
 #[path = "gradient.rs"]
 mod gradient;
+#[path = "gradient_fine_detail.rs"]
+mod gradient_fine_detail;
 #[path = "graph_edit.rs"]
 mod graph_edit;
 #[path = "graph_groups.rs"]
@@ -544,6 +548,8 @@ mod inset_clean_spec;
 mod inset_shift_tools;
 #[path = "instance_lod.rs"]
 mod instance_lod;
+#[path = "instance_mesh_stack.rs"]
+mod instance_mesh_stack;
 #[path = "instance_override.rs"]
 mod instance_override;
 #[path = "instance_select.rs"]
@@ -583,6 +589,8 @@ mod kit_api_contract;
 mod kit_commands;
 #[path = "kit_compatibility.rs"]
 mod kit_compatibility;
+#[path = "kit_guide.rs"]
+mod kit_guide;
 #[path = "kit_hydra.rs"]
 mod kit_hydra;
 #[path = "kit_item_kinds.rs"]
@@ -934,6 +942,8 @@ mod new_primitives_oracles;
 mod new_primitives_session;
 #[path = "new_scene_clean_spec.rs"]
 mod new_scene_clean_spec;
+#[path = "new_texture_size.rs"]
+mod new_texture_size;
 #[path = "nits_batch_3.rs"]
 mod nits_batch_3;
 #[path = "nits_batch_4.rs"]
@@ -1028,6 +1038,8 @@ mod physics_cloth;
 mod physics_cloth_attach;
 #[path = "physics_constraint_axes.rs"]
 mod physics_constraint_axes;
+#[path = "physics_constraint_follow.rs"]
+mod physics_constraint_follow;
 #[path = "physics_constraints.rs"]
 mod physics_constraints;
 #[path = "physics_continua.rs"]
@@ -1048,6 +1060,8 @@ mod physics_fire_air;
 mod physics_fire_burn;
 #[path = "physics_fire_expansion.rs"]
 mod physics_fire_expansion;
+#[path = "physics_flame_life.rs"]
+mod physics_flame_life;
 #[path = "physics_forces.rs"]
 mod physics_forces;
 #[path = "physics_gpu.rs"]
@@ -1070,6 +1084,8 @@ mod physics_particle_push;
 mod physics_particles;
 #[path = "physics_point_values.rs"]
 mod physics_point_values;
+#[path = "physics_replica_links.rs"]
+mod physics_replica_links;
 #[path = "physics_replicas.rs"]
 mod physics_replicas;
 #[path = "physics_rope.rs"]
@@ -1332,6 +1348,8 @@ mod selection_measured;
 mod selection_mixed_topology;
 #[path = "selection_next_loop.rs"]
 mod selection_next_loop;
+#[path = "selection_query.rs"]
+mod selection_query;
 #[path = "selection_sets.rs"]
 mod selection_sets;
 #[path = "set_material_existing.rs"]
@@ -1412,6 +1430,8 @@ mod stack_level;
 mod stack_steps;
 #[path = "stack_unfold.rs"]
 mod stack_unfold;
+#[path = "state_query.rs"]
+mod state_query;
 #[path = "static_mesh.rs"]
 mod static_mesh;
 #[path = "statistics.rs"]
@@ -1541,12 +1561,16 @@ mod uv_editing;
 mod uv_errors;
 #[path = "uv_map_paste.rs"]
 mod uv_map_paste;
+#[path = "uv_measured_rules.rs"]
+mod uv_measured_rules;
 #[path = "uv_ops.rs"]
 mod uv_ops;
 #[path = "uv_project_relax.rs"]
 mod uv_project_relax;
 #[path = "uv_seams_symmetry.rs"]
 mod uv_seams_symmetry;
+#[path = "uv_several_meshes.rs"]
+mod uv_several_meshes;
 #[path = "uv_straighten.rs"]
 mod uv_straighten;
 #[path = "uv_tools_spec.rs"]

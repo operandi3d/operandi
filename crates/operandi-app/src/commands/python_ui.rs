@@ -43,7 +43,9 @@ pub(crate) struct PythonConsole {
     running: Option<(Script, String)>,
     /// The running script is a kit's job (kit API 2): no console notes,
     /// the status line only on failure.
-    kit_job: Option<String>,
+    pub(crate) kit_job: Option<String>,
+    /// What the running script asks the person (script_ask.rs).
+    pub(crate) ask: crate::script_ask::ScriptAsk,
     /// The last finished script, for tests and the bridge.
     pub(crate) last: Option<Outcome>,
 }
@@ -84,6 +86,9 @@ impl Host for AppHost<'_> {
         if let Some(answer) = self.0.app_query(line) {
             return Ok(Some(answer));
         }
+        if let Some(answer) = self.0.window_query(line) {
+            return answer.map(|v| Some(v.to_string()));
+        }
         if let Some(answer) = operandi_python::answer_editor(&self.0.editor, line) {
             return answer.map(Some);
         }
@@ -100,9 +105,21 @@ impl Host for AppHost<'_> {
     fn editor(&mut self) -> &mut operandi_core::Editor {
         &mut self.0.editor
     }
+    fn kit_call(
+        &mut self,
+        line: &str,
+    ) -> Option<std::result::Result<operandi_python::KitCall, String>> {
+        self.0.kit_call(line)
+    }
+    fn kit_script(&mut self, line: &str) -> Option<std::result::Result<Script, String>> {
+        self.0.kit_script(line)
+    }
     fn query(&mut self, line: &str) -> std::result::Result<String, String> {
-        match self.0.app_query(line) {
-            Some(answer) => Ok(answer),
+        if let Some(answer) = self.0.app_query(line) {
+            return Ok(answer);
+        }
+        match self.0.window_query(line) {
+            Some(answer) => answer.map(|v| v.to_string()),
             None => operandi_python::query_editor(&self.0.editor, line),
         }
     }
@@ -114,6 +131,18 @@ impl Host for AppHost<'_> {
         args: &serde_json::Map<String, serde_json::Value>,
     ) -> std::result::Result<serde_json::Value, String> {
         operandi_mcp::script_host::call(&mut self.0.editor, name, args)
+    }
+    fn ask(
+        &mut self,
+        what: &serde_json::Value,
+    ) -> std::result::Result<operandi_python::Asked, String> {
+        self.0.script_asks(what)
+    }
+    fn kit_settings_folder(&mut self) -> Option<PathBuf> {
+        Some(self.0.environment.paths().kit_settings())
+    }
+    fn asked(&mut self) -> Option<std::result::Result<serde_json::Value, String>> {
+        self.0.python.ask.take_answer()
     }
 }
 
@@ -129,7 +158,7 @@ const OPEN_ARGS: &[table::Arg] = &[table::opt(
 )];
 
 /// `key:value` words of a host command's arguments.
-fn words(rest: &str) -> std::result::Result<Vec<(String, String)>, String> {
+pub(crate) fn words(rest: &str) -> std::result::Result<Vec<(String, String)>, String> {
     let words = operandi_core::command_line::tokens(rest).map_err(str::to_owned)?;
     words
         .into_iter()
@@ -144,6 +173,7 @@ fn words(rest: &str) -> std::result::Result<Vec<(String, String)>, String> {
 pub(crate) fn register(r: &mut Commands) {
     crate::project_query::register(r);
     crate::view_camera::register(r);
+    crate::window_query::register(r);
     r.add_host_command(
         table::script(
             "operandi.python.console",
@@ -221,6 +251,18 @@ pub(crate) fn register(r: &mut Commands) {
     .unwrap_or_else(|e| panic!("{e}"));
 }
 
+/// The name a script's dialogs carry when they have no title: its file's
+/// name, or Script for the console and typed code.
+fn asker(source: &Source) -> String {
+    let name = std::path::Path::new(&source.name).file_name();
+    match name {
+        Some(name) if !source.console && !source.name.starts_with('<') => {
+            name.to_string_lossy().into_owned()
+        }
+        _ => "Script".into(),
+    }
+}
+
 fn source_of(words: &[(String, String)]) -> std::result::Result<Source, String> {
     let get = |k: &str| {
         words
@@ -246,7 +288,7 @@ fn source_of(words: &[(String, String)]) -> std::result::Result<Source, String> 
 
 impl Operandi {
     /// A refusal: the status line and the line's record both say it.
-    fn refuse(&mut self, message: &str) {
+    pub(crate) fn refuse(&mut self, message: &str) {
         self.status = message.into();
         self.last_failure = Some(message.into());
     }
@@ -275,8 +317,10 @@ impl Operandi {
         } else {
             source.name.clone()
         };
+        let asker = asker(&source);
         match Script::start(source) {
             Ok(script) => {
+                self.python.ask.asker = asker;
                 if !label.contains('\n')
                     && self.python.log.last() != Some(&Line::Input(label.clone()))
                 {
@@ -297,10 +341,20 @@ impl Operandi {
         match &self.python.running {
             Some((script, _)) => {
                 script.stop();
+                // A script that waits for an answer can't stop until it
+                // has one.
+                self.python.ask.give_up();
                 self.python.push(Line::Note("Stopping…".into()));
                 true
             }
             None => false,
+        }
+    }
+
+    /// Stops a script that didn't end after Cancel, and undoes what it did.
+    pub(crate) fn python_cancel(&mut self) {
+        if let Some((script, _)) = &mut self.python.running {
+            script.cancel();
         }
     }
 
@@ -318,14 +372,22 @@ impl Operandi {
             self.python_next_kit_job();
         }
         if let Some((mut script, label)) = self.python.running.take() {
+            self.python.ask.running = true;
             let outcome = script.pump(&mut AppHost(self), FRAME_BUDGET);
+            let dialog = self.has_modal();
+            self.python.ask.ran(dialog);
             let printed = script.take_output();
             self.python.printed(printed);
             match outcome {
                 Some(outcome) => self.python_finished(outcome, &label),
                 None => {
+                    // While the person decides, the window draws only when
+                    // something happens, as with any open dialog.
+                    let busy = !script.waiting() || self.python.ask.needs_frame();
                     self.python.running = Some((script, label));
-                    ctx.request_repaint();
+                    if busy {
+                        ctx.request_repaint();
+                    }
                 }
             }
         }
@@ -335,12 +397,12 @@ impl Operandi {
     /// Starts the next waiting kit job (kit_jobs.rs) as a script of its
     /// own: its undo step carries the kit's label.
     fn python_next_kit_job(&mut self) {
-        let Some(job) = operandi_python::kit_jobs::next() else {
+        let Some((job, started)) = self.kit_pythons.workers.start_next_job() else {
             return;
         };
-        let source = Source::kit(job.code, &job.kit, job.label.clone());
-        match Script::start(source) {
+        match started {
             Ok(script) => {
+                self.python.ask.asker = job.label.clone();
                 self.python.running = Some((script, job.label));
                 self.python.kit_job = Some(job.kit);
             }
@@ -353,6 +415,13 @@ impl Operandi {
     }
 
     fn python_finished(&mut self, outcome: Outcome, label: &str) {
+        self.python.ask = Default::default();
+        if let Some(canceled) = outcome.canceled {
+            self.python_canceled(label, canceled);
+            self.python.kit_job = None;
+            self.python.last = Some(outcome);
+            return;
+        }
         if let Some(kit) = self.python.kit_job.take() {
             if outcome.ok && label.starts_with("Start ") {
                 self.kit_started(&kit);
@@ -365,6 +434,10 @@ impl Operandi {
                 }
                 let last = tb.trim_end().lines().last().unwrap_or("failed");
                 self.status = format!("Kit {kit}: {last}");
+            } else if let Some(answer) = &outcome.answer {
+                // A typed kit command that answers shows its answer where a
+                // query does.
+                self.status = format!("{label}: {answer}");
             }
             self.python.last = Some(outcome);
             return;
@@ -385,6 +458,22 @@ impl Operandi {
             }
         }
         self.python.last = Some(outcome);
+    }
+
+    /// A script or kit job ended by Cancel: no traceback, it did as asked.
+    fn python_canceled(&mut self, label: &str, canceled: operandi_python::Canceled) {
+        let what = if label.starts_with('<') || label.contains('\n') {
+            "Script"
+        } else {
+            label
+        };
+        self.status = match canceled {
+            operandi_python::Canceled::Undone => format!("{what} canceled; nothing changed"),
+            operandi_python::Canceled::SomeRemain => {
+                format!("{what} canceled; it did more than Undo keeps, so some changes remain")
+            }
+        };
+        self.python.push(Line::Note(self.status.clone()));
     }
 
     /// Runs a console input line (Enter).

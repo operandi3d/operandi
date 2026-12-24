@@ -11,9 +11,10 @@
 //! `kit_commands`) for the MCP bridge and headless scripts: per app, so
 //! two apps in one process (tests) never see each other's kits.
 use crate::*;
-use operandi_core::command_runtime::{Call, Origin};
+use operandi_core::command_runtime::{Call, CommandState, Origin};
 use operandi_core::kit_commands::{self, KitCommand};
 use operandi_core::kit_folder::{FoundKit, KitState};
+use operandi_python::{Script, kit_jobs};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -56,7 +57,15 @@ impl Operandi {
                 registry.unregister_kit(id);
             }
             for kit in load.commands {
-                match registry.register_kit(&kit.kit_id, kit.entry, Some(run_registered_kit)) {
+                let name = kit.entry.name;
+                let calls_back = kit.decl.callback.is_some();
+                let added = registry
+                    .register_kit(&kit.kit_id, kit.entry, Some(run_registered_kit))
+                    .and_then(|()| match calls_back {
+                        true => registry.answer(name, callback_state),
+                        false => Ok(()),
+                    });
+                match added {
                     Ok(()) => kept.push(kit),
                     Err(e) => problems.push((kit.kit_id.clone(), e)),
                 }
@@ -116,6 +125,9 @@ impl Operandi {
     fn run_kit_command(&mut self, kit: &KitCommand, rest: &str) -> Result<()> {
         let words = command::tokens(rest)?;
         let given = kit.bind_words(&words)?;
+        if kit.decl.callback.is_some() {
+            return self.queue_kit_callback(kit, &given);
+        }
         let lines = kit.lines(&given)?;
         if self.kits.depth >= MAX_DEPTH {
             return Err(format!("{}: kit commands nested too deep", kit.decl.name));
@@ -124,6 +136,23 @@ impl Operandi {
         let ran = self.run_kit_lines(kit, &given, &lines);
         self.kits.depth -= 1;
         ran
+    }
+
+    /// A command a function in the kit's own process runs: it waits for its
+    /// turn like the kit's other work, so the window stays live.
+    fn queue_kit_callback(&mut self, kit: &KitCommand, given: &[Option<String>]) -> Result<()> {
+        self.kit_pythons.workers.jobs(&kit.kit_id)?;
+        kit_jobs::push(operandi_kit_host::callback_job(kit, given)?);
+        self.status = format!("{}…", kit.decl.label());
+        Ok(())
+    }
+
+    /// The same for a script, which waits for the command to end and gets
+    /// what its function returned. `None` when `line` names no such command.
+    pub(crate) fn kit_script(&mut self, line: &str) -> Option<Result<Script>> {
+        self.share_kit_commands();
+        let calls = self.kit_pythons.workers.calls();
+        calls.line(&self.editor, line)
     }
 
     fn run_kit_lines(
@@ -177,6 +206,16 @@ impl Operandi {
             Some(kit) => format!("{} (kit {})", entry.name, kit.kit_name),
             None => entry.name.to_owned(),
         }
+    }
+}
+
+/// A callback command greys, and says why, while its kit's program isn't
+/// running (UIC-223).
+fn callback_state(app: &Operandi, call: &Call<'_>) -> CommandState {
+    let kit = app.kit_command_named(call.entry.name);
+    CommandState {
+        unavailable: kit.and_then(|kit| app.kit_pythons.workers.jobs(&kit.kit_id).err()),
+        ..Default::default()
     }
 }
 

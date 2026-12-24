@@ -71,7 +71,7 @@ use commands::qa;
 #[allow(unused_imports)]
 use commands::{
     command, command_handlers, command_history, command_history_ui, i2_route, identity_audit, mcp,
-    mcp_pointer, project_query, python_ui, view_camera,
+    mcp_pointer, project_query, python_ui, script_ask, view_camera, window_query,
 };
 #[cfg(test)]
 #[allow(unused_imports)]
@@ -3147,6 +3147,8 @@ impl Operandi {
             (self.file_error.is_some(), "file error"),
             (self.unify.is_some(), "Unify dialog"),
             (self.flip_it.is_some(), "Flip It dialog"),
+            (self.python.ask.on_screen(), "script's question"),
+            (self.python.ask.progress_on_screen(), "script's progress"),
             (self.report_bug.is_modal(), "Report Bug or Idea dialog"),
             (self.unify_count.is_some(), "Unify result"),
             (self.preset_dialog.is_some(), "preset dialog"),
@@ -3867,6 +3869,7 @@ impl Operandi {
         self.floating_windows(ctx);
         self.side_copy_windows(ctx);
         self.palettes_frame(ctx);
+        self.kit_panels_frame(ctx);
         self.finish_kit_widget_frame();
         self.dot_requests();
         self.close_panel_requests();
@@ -3937,6 +3940,8 @@ impl Operandi {
         self.obj_import_dialog(ctx);
         self.export_selected_dialog(ctx);
         self.flip_it_dialog(ctx);
+        self.script_ask_dialog(ctx);
+        self.script_progress_window(ctx);
         self.report_bug_frame(ctx);
         self.update_check_dialogs(ctx);
         self.subdivide_dialogs(ctx);
@@ -4047,6 +4052,7 @@ impl eframe::App for Operandi {
         // TLM-08: the tools' last values, even with a tool still open.
         self.sync_tool_memory();
         self.save_tool_memory();
+        self.save_kit_panels();
         self.sync_tool_presets();
         self.autosave_quit();
         // A simulation cache still being written beside its scene is
@@ -4357,7 +4363,7 @@ static GLOBAL: files::out_of_memory::Watched<std::alloc::System> =
 fn main() -> eframe::Result {
     let args = command_line_words(std::env::args_os().skip(1));
     files::windows_console::prepare(&args);
-    crate::kits::kit_worker::run_child_if_requested(&args);
+    operandi_kit_host::run_child_if_requested(&args);
     // Alembic files are read by the app started again as a helper: a
     // damaged one can crash the C++ library, and then only the helper ends.
     operandi_core::interchange::serve_alembic_if_asked();

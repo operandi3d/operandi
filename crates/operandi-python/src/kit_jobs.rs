@@ -77,7 +77,8 @@ pub fn set_waker(waker: impl Fn() + Send + Sync + 'static) {
     let _ = WAKER.set(Box::new(waker));
 }
 
-fn wake() {
+/// Tells the app that something waits for its turn.
+pub fn wake() {
     if let Some(w) = WAKER.get() {
         w();
     }
@@ -106,7 +107,11 @@ pub fn next() -> Option<KitJob> {
 
 /// Whether a job waits.
 pub fn waiting() -> bool {
-    with_jobs(|jobs| !jobs.is_empty())
+    waiting_count() > 0
+}
+
+pub fn waiting_count() -> usize {
+    with_jobs(|jobs| jobs.len())
 }
 
 /// Drops the waiting jobs of `kit` (it was turned off).
@@ -158,6 +163,18 @@ pub fn start_job(kit: &str, name: &str, kit_dir: &str, python_dir: &str) -> KitJ
     }
 }
 
+/// [`start_job`] for a kit in its own process, whose entry file is loaded.
+pub fn start_own_job(kit: &str, name: &str) -> KitJob {
+    KitJob {
+        kit: kit.into(),
+        label: format!("Start {name}"),
+        code: format!(
+            "import operandi\noperandi._kit_start_own({})\n",
+            py_str(kit)
+        ),
+    }
+}
+
 /// The job that turns it off: the module's `stop()`, its timers end.
 pub fn stop_job(kit: &str, name: &str) -> KitJob {
     KitJob {
@@ -184,6 +201,24 @@ pub fn command_job(
             py_str(&serde_json::Value::Object(args.clone()).to_string())
         ),
     }
+}
+
+/// [`command_job`] for a command that answers: what the function returns
+/// is the job's answer ([`crate::Outcome::answer`]).
+pub fn answering_job(
+    kit: &str,
+    command: &str,
+    label: &str,
+    args: &serde_json::Map<String, serde_json::Value>,
+) -> KitJob {
+    let mut job = command_job(kit, command, label, args);
+    job.code = answering(&job.code);
+    job
+}
+
+/// A [`command_job`]'s code, answering.
+pub fn answering(code: &str) -> String {
+    code.replacen("._kit_command(", "._kit_command_answer(", 1)
 }
 
 /// Ordinary posts use the kit's queue. Timer retries own their exact tick.
