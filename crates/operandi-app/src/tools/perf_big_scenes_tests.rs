@@ -457,6 +457,7 @@ fn perf_big_scene() {
     // OPERANDI_PERF_FULL_FILL: fills hand their pixels everything, as
     // before the lean outputs (gpu.rs `fill_entry`), for a before.
     crate::gpu::FULL_FILL_TRIAL.set(std::env::var_os("OPERANDI_PERF_FULL_FILL").is_some());
+    crate::gpu::CORNER_PROBE.set(std::env::var_os("OPERANDI_PERF_CORNER_PROBE").is_some());
     // OPERANDI_PERF_FULL_CORNERS: plain meshes keep full corners, as a
     // mesh with UVs has them, to time the full fill on any scene.
     crate::graphics::fill_slim::set_full_only(

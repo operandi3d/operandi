@@ -5633,6 +5633,15 @@ struct LeanOut {
   out.local = f.local; out.program = f.program; out.rel = f.rel;
   return out;
 }
+// THROWAWAY (diag/fill-corner-probe): full corners read, lean outputs
+// handed on (UVs, vertex map, program and tints ignored), to tell the cost
+// of the 52-byte corner from the cost of the outputs.
+@vertex fn vs_fill_probe(@builtin(instance_index) diffuse: u32, @location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(2) c: vec4<f32>, @location(3) m: vec4<f32>, @location(4) uv: vec2<f32>, @location(5) program: u32, @location(6) tw: vec4<f32>, @location(7) td: vec4<f32>) -> LeanOut {
+  let f = diffuse_vertex(diffuse, p, n, c, look.plain_map, vec2<f32>({no_uv}), 0u);
+  var out: LeanOut; out.position = f.position; out.color = f.color; out.normal = f.normal; out.map = f.map;
+  out.local = f.local; out.program = f.program; out.rel = f.rel;
+  return out;
+}
 // `vs_fill_slim`'s outputs again from `vs_fill_lean`'s.
 fn lean_fill(in: LeanOut) -> FillOut {
   var f: FillOut; f.position = in.position; f.color = in.color; f.world = in.rel + cam.eye.xyz; f.normal = in.normal;
@@ -6303,7 +6312,16 @@ fn fill_entry(lean: &'static str, full: &'static str) -> &'static str {
         return full;
     }
     let _ = full;
+    #[cfg(test)]
+    if lean == "vs_fill_trim" && CORNER_PROBE.get() {
+        return "vs_fill_probe";
+    }
     lean
+}
+#[cfg(test)]
+thread_local! {
+    /// THROWAWAY: full fills through `vs_fill_probe`.
+    pub(crate) static CORNER_PROBE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 /// A slim fill's opaque pass.
 fn slim_fill_entry() -> &'static str {
@@ -6312,7 +6330,7 @@ fn slim_fill_entry() -> &'static str {
 /// The fragment entry that reads what vertex entry `entry` hands on.
 fn fill_pixel_entry(entry: &str) -> &'static str {
     match entry {
-        "vs_fill_lean" => "fs_fill_lean",
+        "vs_fill_lean" | "vs_fill_probe" => "fs_fill_lean",
         "vs_fill_trim" => "fs_fill_trim",
         "vs_fill_copy_inst" => "fs_fill_copy",
         _ => "fs_fill",
