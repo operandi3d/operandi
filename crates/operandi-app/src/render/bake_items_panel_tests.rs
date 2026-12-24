@@ -10,13 +10,11 @@ use operandi_core::bake_items::BakeRequest;
 const SIZE: egui::Vec2 = vec2(420., 1100.);
 
 fn draw(a: &mut Operandi, ctx: &Context, events: Vec<Event>) -> Vec<(String, Pos2)> {
-    let mut input = egui::RawInput {
+    let input = egui::RawInput {
         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SIZE)),
         events,
         ..Default::default()
     };
-    // The app's own step for drop-downs: a click leaves the list open.
-    crate::controls::dropdown::take_input(ctx, &mut input);
     let out = ctx.run(input, |ctx| {
         egui::CentralPanel::default().show(ctx, |ui| {
             let area = ui.max_rect();
