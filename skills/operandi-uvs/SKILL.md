@@ -29,12 +29,11 @@ If the check complains:
 | It says | Do |
 |---|---|
 | stretched or mirrored | set `bend` to 90 (more, flatter pieces) |
-| overlapping | try `bend` 45, then 90, and keep the one with the fewest: which is better depends on the shape. A handful under 0.1 % of the area that you can't get rid of: look at the places it names, and tell the user |
-| far more islands than expected | a script step isn't approved, or the mesh has loose or doubled polygons |
+| overlapping | rare: the helper cuts pieces that would lie on themselves. Try `bend` 90, then 45, and look at the places it names |
+| torn into many islands | a script step isn't approved, or the mesh has loose or doubled polygons |
 | seams in plain sight | `hide=(x, y, z)`: the direction seams should face. Default is back and below |
 | a hard edge you want kept whole | `sharp=100` (degrees; sharper edges are always cut) |
 | closer than N pixels | `gap=0.01` (share of the square) |
-| still a few overlapping | known weak spot on rings (a plain torus): tell the user which part |
 | under 40 % of the square used | one part is much longer or more branched than the rest: look at the picture for torn pieces, try `bend=90` |
 
 Change a setting on the steps you have, without undoing them: `pymeshop_channels {op, set: [{name, value}]}`; `set` must be a list, and `bend` and `sharp` are plain degrees, type `float`. Don't stack a second set of steps on top.

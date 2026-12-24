@@ -72,10 +72,12 @@ def _islands(polys, uvs):
         if not q:
             continue
         for i in range(len(loop)):
-            a = (loop[i - 1], round(q[i - 1][0], 5), round(q[i - 1][1], 5))
-            b = (loop[i], round(q[i][0], 5), round(q[i][1], 5))
-            other = seen.setdefault((min(a, b), max(a, b)), f)
-            parent[find(f)] = find(other)
+            ends = sorted([(loop[i - 1], q[i - 1]), (loop[i], q[i])])
+            known = seen.setdefault((ends[0][0], ends[1][0]), [])
+            for g, spots in known:
+                if all(math.dist(p, e[1]) < 2e-5 for p, e in zip(spots, ends)):
+                    parent[find(f)] = find(g)
+            known.append((f, [e[1] for e in ends]))
     return [find(i) for i in range(len(polys))]
 
 
@@ -179,6 +181,8 @@ def check():
         used = len([c for c in owner if 0 <= c[0] < GRID and 0 <= c[1] < GRID]) / GRID ** 2
         n = len(set(i for i, q in zip(isl, uvs) if q))
         gap = _gap(owner, 8) * SIZE / GRID
+        if n > 60 and n > len(polys) / 4:
+            bad.append("torn into %d islands: a script step isn't approved or failed, or the mesh has loose or doubled polygons" % n)
         if n > 1 and gap < 4 * SIZE / 1024 and not SHARED:
             bad.append("islands closer than %d pixels" % (4 * SIZE / 1024))
         print("%s %s: %d polygons, %d islands, %d %% of the square used, %d pixels per metre%s" % (

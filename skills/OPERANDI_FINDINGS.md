@@ -233,5 +233,7 @@ whose Base Mesh is empty, which is every part built only from steps.
 **New to know:** `shader_tree_get` leaves `effect` out for Material and Material Group layers. Scripts that read
 `layer["effect"]` stop with a KeyError.
 
-**Still open:** the UV helper leaves 17 to 23 overlapping polygons (under 0.1 % of the area) on the two new mixer bodies.
-In the skill, not in Operandi. The checker now says where they are.
+**UV skill, fixed later the same day:** the overlaps came from pieces that curled round and lay on themselves after
+unwrapping. The helper now cuts them there. Two more faults turned up and are fixed: it failed on parts with creased
+edges, which left thousands of loose islands that the checker called `ok`, and borders on rounded forms were ragged.
+Both mixer bodies, an iron, a drill and nine simpler shapes now pass the checker.

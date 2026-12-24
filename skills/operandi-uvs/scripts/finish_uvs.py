@@ -1,6 +1,7 @@
 # Tidies and packs UV pieces: bent strips and fans of quads become straight
 # rectangles where that stretches nothing by more than the limit, pieces with
-# arms (an unfolded rounded box) are cut into their sides, up on the
+# arms (an unfolded rounded box) are cut into their sides, pieces that lie
+# on top of themselves are cut where they do, up on the
 # model is up in the texture, every piece gets the same resolution, and all
 # are packed into the 0-1 square. The last step of the stack.
 # channels:
@@ -246,6 +247,120 @@ def pack(P, F, new, pieces, gap):
             new[f] = [(((p[0] - u) * k + x + pad / 2) / size, ((p[1] - v) * k + y + pad / 2) / size) for p in new[f]]
 
 
+def lapping(F, q, group, beside):
+    """Pairs of polygons in one piece that lie on top of each other in the map."""
+    size = math.sqrt(sum(flat_area(q[f]) for f in group)) or 1.0
+    slack, cell = 1e-5 * size, size / max(8.0, math.sqrt(len(group)))
+
+    def shared(chosen, apart):
+        """Pairs from the same cell of a grid that pass the test."""
+        cells, tried, out = {}, set(), []
+        for n, (_, pts) in enumerate(chosen):
+            us, vs = zip(*pts)
+            for x in range(int(min(us) // cell), int(max(us) // cell) + 1):
+                for y in range(int(min(vs) // cell), int(max(vs) // cell) + 1):
+                    for m in cells.setdefault((x, y), []):
+                        if (m, n) not in tried:
+                            tried.add((m, n))
+                            if not apart(chosen[m][1], pts):
+                                out.append((chosen[m][0], chosen[n][0]))
+                    cells[(x, y)].append(n)
+        return out
+
+    def side(a, b, p):
+        return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+
+    def miss(s, t):
+        return side(*s, t[0]) * side(*s, t[1]) >= 0 or side(*t, s[0]) * side(*t, s[1]) >= 0
+
+    def clear(s, t):   # triangles: some side of one has the whole other one beyond it
+        for a, b in ((s, t), (t, s)):
+            way = 1 if side(*a) > 0 else -1
+            for i in range(3):
+                long = math.dist(a[i - 1], a[i])
+                if long < 1e-15 or max(way * side(a[i - 1], a[i], p) for p in b) < slack * long:
+                    return True
+        return False
+
+    # Quick test first: a piece without folds overlaps itself only if its outline crosses itself.
+    inside = set(group)
+    rim = [(f, (q[f][i - 1], q[f][i])) for f in group for i in range(len(F[f]))
+           if beside.get((f, i), (None, 0))[0] not in inside]
+    signs = {sum(q[f][i - 1][0] * q[f][i][1] - q[f][i][0] * q[f][i - 1][1] for i in range(len(q[f]))) > 0 for f in group}
+    if len(signs) == 1 and not shared(rim, miss):
+        return []
+    return sorted({(min(a, b), max(a, b)) for a, b in shared(
+        [(f, (q[f][0], q[f][i], q[f][i + 1])) for f in group for i in range(1, len(q[f]) - 1)], clear) if a != b})
+
+
+def cross(a, b):
+    return [a[n - 2] * b[n - 1] - a[n - 1] * b[n - 2] for n in range(3)]
+
+
+def facing(P, loop):
+    """The direction a polygon faces, as long as its area is big."""
+    a, total = P[loop[0]], [0.0, 0.0, 0.0]
+    for i in range(1, len(loop) - 1):
+        x, y = [[t - s for s, t in zip(a, P[loop[i + k]])] for k in (0, 1)]
+        total = [s + t for s, t in zip(total, cross(x, y))]
+    return total
+
+
+def flatten(P, F, q, group, joined):
+    """Crumpled pieces, such as the inside of a narrow slot: one flat view for each of six sides."""
+    views = {}
+    for f in group:
+        n = facing(P, F[f])
+        k = max(range(3), key=lambda i: abs(n[i]))
+        views.setdefault((k, n[k] > 0), []).append(f)
+    out = []
+    for _, faces in sorted(views.items()):
+        for part in joined(faces):
+            n = [sum(c) for c in zip(*(facing(P, F[f]) for f in part))]
+            long = math.sqrt(sum(c * c for c in n))
+            if long < 1e-18:
+                n, long = [0.0, 1.0, 0.0], 1.0
+            n = [c / long for c in n]
+            k = min(range(3), key=lambda i: abs(n[i]))
+            u = cross([float(i == k) for i in range(3)], n)
+            long = math.sqrt(sum(c * c for c in u))
+            u = [c / long for c in u]
+            v = cross(n, u)
+            for f in part:
+                q[f] = [tuple(sum(a * b for a, b in zip(P[p], way)) for way in (u, v)) for p in F[f]]
+            out.append(part)
+    return out
+
+
+def flap(F, q, group, beside, pairs):
+    """The smaller of two parts that lie on each other, with a rim, to become a piece of its own."""
+    inside, foes = set(group), {}
+    for a, b in pairs:
+        foes.setdefault(a, set()).add(b)
+        foes.setdefault(b, set()).add(a)
+
+    def near(f):
+        return [g for g in (beside.get((f, i), (f, 0))[0] for i in range(len(F[f]))) if g in inside and g != f]
+
+    def grow(seed):
+        part, todo, banned = {seed}, [seed], set(foes[seed])
+        for f in todo:   # grows while it runs
+            for g in near(f):
+                if g in foes and g not in part and g not in banned:
+                    part.add(g)
+                    todo.append(g)
+                    banned |= foes[g]
+        for _ in range(2):   # a rim makes the seam shorter and smoother
+            for g in sorted({g for f in part for g in near(f)} - part):
+                if g not in banned:
+                    part.add(g)
+                    banned |= foes.get(g, set())
+        return part
+
+    a = max(foes, key=lambda f: (len(foes[f]), -f))
+    return min((grow(f) for f in (a, min(foes[a]))), key=lambda part: (sum(flat_area(q[f]) for f in part), min(part)))
+
+
 def run(mesh, channels):
     uvs = mesh.uvs.get(channels["map"])
     if not uvs:
@@ -283,6 +398,11 @@ def run(mesh, channels):
 
     groups = [(piece, True) for piece in joined([f for f, q in enumerate(uvs) if q])]
 
+    flattened = set()   # each piece at most once
+
+    def turned_over(q):
+        return sum(q[i - 1][0] * q[i][1] - q[i][0] * q[i - 1][1] for i in range(len(q))) < 0
+
     new, pieces, count = [list(q) if q else q for q in uvs], [], 0
 
     model = sum(solid_area(P, loop) for loop in F if len(loop) > 2)
@@ -299,9 +419,28 @@ def run(mesh, channels):
             parts = [[f] for f in caps] + joined([f for f in group if len(F[f]) == 4])   # a hose with its ends on
         if len(parts) > 1:
             groups.extend((piece, False) for part in parts for piece in joined(part))
-        else:
-            turn(P, F, new, group, False)
-            pieces.append(group)
+            return
+        pairs = lapping(F, uvs, group, beside)
+        clash = {f for pair in pairs for f in pair}
+        folded = [f for f in group if turned_over(uvs[f])]
+        if (len(clash) > 0.2 * len(group) or folded) and not flattened & set(group):
+            parts = flatten(P, F, uvs, group, joined)
+            flattened.update(group)
+            for f in group:
+                new[f] = list(uvs[f])
+            groups.extend((piece, False) for piece in parts)
+            return
+        if pairs:   # lies on itself: cut off the smaller part
+            part = flap(F, uvs, group, beside, pairs)
+            left = joined([f for f in group if f not in part])
+            for crumb in left[:]:   # scraps left over go with the part, unless they are what it lay on
+                if len(left) > 1 and len(crumb) < 0.1 * len(group) and not clash & set(crumb):
+                    part |= set(crumb)
+                    left.remove(crumb)
+            groups.extend((piece, False) for piece in joined(sorted(part)) + left)
+            return
+        turn(P, F, new, group, False)
+        pieces.append(group)
 
     for group, whole in groups:   # grows while it runs
         # Give each polygon a column, a row and which of its sides is the bottom.
