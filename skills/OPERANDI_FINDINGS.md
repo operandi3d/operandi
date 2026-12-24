@@ -139,3 +139,42 @@ the issue list. "Test AIs" are the ones that dressed those props through the bri
 12. A new camera's Near Clip is 4 m. Clipping is off, so nothing happens, but switching it on hides any small prop.
 13. `scene_load` has no `discard` option when there are unsaved changes; `scene_new {discard: true}` has to come first. The error says so.
 14. `smoothing.set`'s help says one rule covers every mesh, yet each material has its own `smoothing_angle`. Which wins isn't said.
+
+## Found while writing the export skill (24 December 2026, build 109315a0f)
+
+A test scene and two props of our own (a mantel clock and a toy truck) were written in 20 formats.
+The files were opened again in Operandi and, for obj, glb, fbx, usdz, usda, abc, stl and ply, in
+Blender 5.3.1. Not checked against the issue list.
+
+What was right: positions, sizes, mirrored, turned and stretched parts, polygons with inward
+corners, UVs, materials and pictures in GLB and USD, 3MF in millimetres and upright, and clear
+errors for a bad folder, format or item number.
+
+### Bugs
+
+1. **Smoothed parts are exported as their rough cage** in OBJ, FBX, Alembic, GLB/glTF, STL and PLY, without a note. A bell made from a smoothed cube arrives as a box. STEP and IGES write the smooth shape and say so; USD writes a proper subdivision surface. Every small test AI without the skill delivered boxes and none noticed. Way round: a `freeze.meshop.item` step on top.
+2. **OBJ, FBX and 3MF write every Shader Tree colour as the same grey** (.mtl Kd 0.48, FBX 0.6, 3MF #CBCBCB) and drop the pictures, without a note.
+3. **`scene.saveAs` through `command_run` throws the export notes away.** Only Python's `export_file` returns them, so an AI using the plain command never hears what was lost.
+4. **An instance of a part with a Mesh Stack** shows the finished shape in GLB, but only the Base Mesh in every other format and in the render. Spec question: which is meant?
+5. **`items` with a group's number** answers "Nothing to export", or, next to other items, silently leaves out everything in the group.
+6. **Vertex colours set with `mesh_set(colors=...)` don't reach GLB**, though the guide says they do. USD carries them.
+7. **One material becomes several in GLB and USD** when it has a procedural texture ("Brass", "Brass 2", "Brass 3").
+8. **A second UV map is dropped from OBJ** without a note.
+9. **USD names lose letters that aren't plain English ones.**
+
+### Easy to get wrong, without a warning
+
+1. **STL and PLY are in metres with Y up.** A slicer reads a 28 cm clock as 0.28 mm, lying down. The unit is only in Preferences, and there is no choice of up axis.
+2. **A relative file name** answers "ok" and saves in the app's own working folder, without saying where.
+3. **A plain export takes the photo backdrop along**, and an empty Mesh. The clock file was 13 m wide.
+4. **OBJ and Alembic carry no normals or hard edges**, so plain boxes look rounded in other programs.
+5. **A picture on a part with no UVs** is exported as one flat colour.
+6. The bake command answers before the bake is done and doesn't mention `render_status`.
+7. A picture used as a cut-out is reported as "procedural or layered".
+
+### Missing or hard to find
+
+1. **No export options on the bridge**: unit, up axis, smooth or cage, apply pictures, only the model.
+2. **No "bake what this file can't carry"** for procedural textures. It takes about eight commands to do by hand. The large test AI managed it, the small ones only mentioned it or left it out.
+3. No command to choose which UV map a picture uses.
+4. Bump isn't written to GLB, not even as a baked normal map. The export notes do say so.
