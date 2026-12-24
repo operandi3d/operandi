@@ -215,3 +215,23 @@ Fixed after the run, and tried on the mixer, a steam iron and the clock. The ver
 7. The hard surface skill says to use `camera`, the lighting skill `studio`; nothing said when to switch.
 
 **Still open:** on a flowing body with slots, the UV helper leaves 3 or 4 overlapping polygons at its best settings.
+
+## Retest on build 94f552910 (24 December 2026)
+
+Tried by hand after the fix PRs (#2366, #2368, #2372, #2375 and others) landed. Only what is listed here was retried.
+
+**Fixed:** cutting a smoothed part no longer tears it; `scene_snapshot` has the UVs of smoothed parts; an instance
+of a stack part shows the finished shape, in the render, GLB and FBX too; Radial Sweep's `axis` works alone;
+Curve Sweep makes UVs; `mesh_set(points, polygons)` keeps smoothing; `put_items` with `item` and `material` works;
+OBJ has real colours; STL is smooth; GLB and OBJ say when a shape goes out rough, and `export_file(smooth=True)` writes
+GLB and FBX smooth; exporting a parent item takes what is inside it; `texture_size` sets a texture's size; a script
+that ran too long no longer slows later calls.
+
+**As before, by design or documented:** Radial Sweep drops the outline's material; a new texture is 1 metre big on a part
+whose Base Mesh is empty, which is every part built only from steps.
+
+**New to know:** `shader_tree_get` leaves `effect` out for Material and Material Group layers. Scripts that read
+`layer["effect"]` stop with a KeyError.
+
+**Still open:** the UV helper leaves 17 to 23 overlapping polygons (under 0.1 % of the area) on the two new mixer bodies.
+In the skill, not in Operandi. The checker now says where they are.

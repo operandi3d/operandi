@@ -77,7 +77,7 @@ shift((0, 25, 0), find("BodyForm"), find("Chuck"), find("Trigger"))   # carry al
 fit(find("Form"), 7); report(); camera()
 ```
 
-The shell, core, pads and cuts follow. Parts and cutters that sat on a fattened side also need moving out with it, and a `skin` region may need a new size. `reshape` gives a loft whole new sections. Don't move points with `mesh_set(points, polygons)`: passing the polygons turns the smooth loft into flat facets without a warning. Render before and after from the same side and compare.
+The shell, core, pads and cuts follow. Parts and cutters that sat on a fattened side also need moving out with it, and a `skin` region may need a new size. `reshape` gives a loft whole new sections. Render before and after from the same side and compare.
 
 ## Example: the shell of a steam iron, nose toward +z
 

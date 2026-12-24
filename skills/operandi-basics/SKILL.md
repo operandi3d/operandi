@@ -7,9 +7,11 @@ description: Traps and checks for modeling in Operandi through its MCP bridge. U
 
 You drive Operandi with MCP tools: metres, radians, fractions 0-1, Y up. This skill lists what the bridge doesn't tell you, or tells you wrongly. If a name's meaning isn't clear, look it up with `command_help {command}`, or try it and `undo`. Never guess.
 
+Written for test builds from 94f552910 (24 December 2026) on. Older builds have more traps than this list.
+
 ## Working rules
 
-- `scene_info` first. If you were asked to change this scene, keep its steps and change only what was asked. If it holds work nobody mentioned, stop and ask. Otherwise start with `scene_new`.
+- `scene_info` first. If you were asked to change this scene, keep its steps and change only what was asked. If it holds work nobody mentioned, stop and ask. Otherwise start with `scene_new {empty_mesh: false}`, which leaves out the empty starting mesh.
 - Write a part list with real sizes first. One named mesh item per real part. Parts that join overlap by a few millimetres.
 - Build with Mesh Stack steps (`meshop.create`, then `meshop_set`), so the model stays editable. Steps run bottom to top. Use `operandi.mesh.setData` for outlines, paths and shapes no step can make, not for finished geometry.
 - To resize a turned part later, send new outline points with `setData {item, points}`. The steps stay.
@@ -19,11 +21,11 @@ You drive Operandi with MCP tools: metres, radians, fractions 0-1, Y up. This sk
 - Status `ok` means a step ran, not that the result is good.
 - `command_help {command: "<step type>"}` lists a step's values, units and defaults. `command_help meshop.create` lists the types.
 - **Sizes:** `prim.cube.item` `sizeX/Y/Z` are full lengths, `prim.cylinder.item`'s are **half**. `curve.sweep` `size` is the diameter.
-- **`radial.sweep.item`** drops the outline's material, so add the colour step after it. It turns round Y; for another axis set `vecX/vecY/vecZ`, because `axis` alone does nothing. A ring that never touches the axis needs `kinds: ["closed_line"]`; a `line` that repeats its first point leaves open edges.
+- **`radial.sweep.item`** drops the outline's material, so add the colour step after it. It turns round Y; set `axis` for another direction. A ring that never touches the axis needs `kinds: ["closed_line"]`; a `line` that repeats its first point leaves open edges.
 - **`curve.sweep`**: `capMode: 3` closes the ends; use more than the default 12 `steps` for a long curve. For a spout or horn, `scale` takes keys along the curve: `[{at: 0, out: 1}, {at: 1, out: 0.5}]`.
 - **`edge.bevel.item`** wider than half the thinnest side turns the mesh through itself and still says `ok`.
 - **`boolean.meshop.item`:** `driver` is the cutter's id; `mode` 0 union, 1 intersect, 2 subtract. If the part passes through itself, nothing is cut and only `item_get` says so. Cut faces keep the cutter's colour, so put `pmodel.materialTag.item` on top. Hide the cutter with `item.visibility`.
-- **Copies:** instances show only the source's Base Mesh. Use `pmodel.meshmerge {sources: [id]}` in a new item. `radial.array.item` `sides` counts the original too.
+- **Copies:** `put_items` with `instance_of` for an exact repeat, `pmodel.meshmerge {sources: [id]}` in a new item for a copy that gets steps of its own. `radial.array.item` `sides` counts the original too.
 
 **Limit a step to part of the mesh:** right after making it, `selop.create {type}`, then `selop.edit {index: 0, values}`. `command_help selop.create` lists them all; their angles are in **degrees**:
 

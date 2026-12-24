@@ -6,7 +6,7 @@
 # live Mesh Stack steps, so any value can be changed later.
 import math, json, operandi as o
 
-def _ids(): return {i["id"] for i in o.items()}
+def _every(): return {i["id"] for i in o.items()}
 def _op(item, type, **v):
     """Put a step on top of item's stack; returns its address."""
     o.run("select.item", item=item)
@@ -104,8 +104,8 @@ def _creases(item, limit=100):
     return sum(1 for q in E.values() if len(q) == 2 and sum(a*b for a, b in zip(*q)) < math.cos(math.radians(limit)))
 def blend(name, parts, width=6):
     """One moulded body from overlapping parts, with a soft fillet of width mm where they meet. Live: move a part and it follows."""
-    o.run("select.item", item=parts[0]); was = _ids(); o.run("meshblend.new")
-    i = (_ids()-was).pop(); o.run("select.item", item=i); o.run("item.name", name=name)
+    o.run("select.item", item=parts[0]); was = _every(); o.run("meshblend.new")
+    i = (_every()-was).pop(); o.run("select.item", item=i); o.run("item.name", name=name)
     for p in parts[1:]: o.run("meshblend.addSource", item=i, source=p, role="primary")
     hide(*parts); fit(i, width); return i
 def fit(item, width=6):

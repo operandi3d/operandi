@@ -5,7 +5,7 @@ description: Get models out of Operandi so they look right in other programs - g
 
 # Exporting from Operandi
 
-A plain export says it worked while smooth parts come out as boxes, wood turns into one flat brown and `.fbx` and `.obj` are all grey. None of that shows inside Operandi. The helper works around it, and leaves the scene as it found it.
+A plain export says it worked while smooth parts come out as boxes and wood turns into one flat brown. None of that shows inside Operandi. The helper works around it, and leaves the scene as it found it.
 
 ```python
 exec(open("/full/path/to/operandi-export/scripts/ship.py").read())   # first line of every python_run: nothing is remembered between calls
@@ -43,12 +43,10 @@ Tell the person when it applies:
 - Lights, cameras and the backdrop stay behind. The other program lights the model its own way, so it won't match the render exactly.
 - Parts come out side by side, not inside their group. Each keeps its own centre, so wheels still turn round their axles.
 - For printing: glass prints as a solid lid (leave it out with `leave`) and pictures don't print at all; loose parts that don't touch print as separate pieces, and walls thinner than about 1 mm may not print. Look at the sizes `parts()` gives.
-- An instance of a part with Mesh Stack steps shows only that part's Base Mesh. `parts()` says so.
 
 ## If you export by hand
 
-- `operandi.export_file(path, items=[ids])` answers with notes; `scene.saveAs` drops them. No note is given for smooth parts written as boxes or for lost colours.
-- `items` with a group's id writes nothing of what is inside it. List the parts.
-- Smooth parts need a `freeze.meshop.item` step on top to reach the file as you see them.
+- `operandi.export_file(path, items=[ids])` answers with notes; `scene.saveAs` drops them. Read them: they say when smooth parts went out in their rough shape. `smooth=True` fixes that for `.glb` and `.fbx`.
+- For the other formats, smooth parts need a `freeze.meshop.item` step on top.
 - Give full paths. A relative one is saved somewhere in the app's own folder, without a word.
 - Reading a file back into Operandi proves the shape, not the units: it takes the numbers in an `.stl` as metres.

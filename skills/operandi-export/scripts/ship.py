@@ -84,12 +84,10 @@ def parts(only=None, leave=()):
     for m in go:
         w = [_world(m, p) for p in m["points"]]; pts += w; lo, hi = _box(w); info = operandi.item_get(m["id"])
         notes = []
-        if len(m["polygons"]) != info["mesh"].get("evaluated", info["mesh"])["faces"] and info.get("subdivision"): notes.append("smoothed: a plain export writes its rough cage")
-        src = m.get("instance_of")
-        if src and operandi.item_get(src).get("mesh_stack"): notes.append("instance of a part with steps: shows only that part's Base Mesh")
+        if not m.get("instance_of") and len(m["polygons"]) != info["mesh"].get("evaluated", info["mesh"])["faces"] and info.get("subdivision"): notes.append("smoothed: a plain export writes its rough cage")
         for t in sorted({t for _, t, _ in _faces(m)}):
             for l in mats.get(t, []):
-                if l["type"] != "Image Map": notes.append("%s has a %s pattern on %s: %s" % (t, l["type"], l["effect"], "bake it" if l["effect"] in BAKED else "will be lost" if "Bump" in l["effect"] or "Normal" in l["effect"] else "goes out as one even value"))
+                if l["type"] != "Image Map": notes.append("%s has a %s pattern on %s: %s" % (t, l["type"], l.get("effect"), "bake it" if l.get("effect") in BAKED else "will be lost" if "Bump" in l.get("effect") or "Normal" in l.get("effect") else "goes out as one even value"))
                 elif not m.get("uvs"): notes.append("%s has a picture but the part has no UVs" % t)
         print("%s (id %d): %d polygons, %s mm%s" % (m["name"], m["id"], len(_faces(m)), _mm([b - a for a, b in zip(lo, hi)]), "".join("\n    " + n for n in notes)))
     if pts: lo, hi = _box(pts); print("WHOLE: %s mm, lowest point y = %.1f mm" % (_mm([b - a for a, b in zip(lo, hi)]), lo[1] * 1000))
@@ -125,7 +123,7 @@ def pack(folder, only=None, leave=(), size=2048, smooth=None):
     mats = _materials()
     todo = {}
     for tag in {t for m in go for _, t, _ in _faces(m)}:
-        effects = sorted({l["effect"] for l in mats.get(tag, []) if l["type"] != "Image Map" and l["effect"] in BAKED})
+        effects = sorted({l.get("effect") for l in mats.get(tag, []) if l["type"] != "Image Map" and l.get("effect") in BAKED})
         if effects: todo[tag] = effects
     if todo:
         quick = os.path.join(tempfile.gettempdir(), "operandi-ship-%d.glb" % os.getpid())   # Operandi's own average of each pattern, for .fbx
@@ -134,7 +132,7 @@ def pack(folder, only=None, leave=(), size=2048, smooth=None):
         _lay_out(users, todo)
         for p in state["parts"]: p["uvs"] = p["uvs"] or p["id"] in [i for i, _ in users]
         own = [m["name"] for _, m in users if m.get("uvs")]
-        if own: print("Baked parts get new UVs in the file. These had their own:", ", ".join(own))
+        if own: print("Baked parts get new UVs in the file, for the baked picture. The UVs these parts already had are not in it:", ", ".join(own))
         outs = []
         for e in sorted({e for v in todo.values() for e in v}):
             before = {l["layer"] for l in operandi.shader_tree_get()["layers"]}
@@ -234,7 +232,7 @@ def _paint(path, ext, state):
     for tag in {t for p in state["parts"] for t in operandi.mesh_get(p["id"], data=True)["materials"]}:
         c = operandi.material_get(material=tag)["channels"]
         pic = next((operandi.material_group(tag)["images"][str(operandi.shader_tree_get(l["layer"])["image"])] for l in tree.get(tag, [])
-                    if l["type"] == "Image Map" and l["effect"] == "Diffuse Color"), None)
+                    if l["type"] == "Image Map" and l.get("effect") == "Diffuse Color"), None)
         look[tag] = (c, pic)
     if ext == ".fbx":
         b = bytearray(open(path, "rb").read()); done = 0

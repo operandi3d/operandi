@@ -134,7 +134,7 @@ def check():
         if not SHARED:
             owner = {}
         flipped = zero = outside = 0
-        clash, cells, dens, stretch, area_all = set(), 0, {}, 0, 0
+        clash, twice, cells, dens, stretch, area_all = set(), 0, 0, {}, 0, 0
         for f, (loop, q) in enumerate(zip(polys, uvs)):
             if not q:
                 continue
@@ -156,6 +156,7 @@ def check():
                 cells += 1
                 if c in owner:
                     clash.add(f)
+                    twice += 1
                     everyone.add(c)
                 owner[c] = who
         scale = sorted(math.sqrt(a / b) for a, b in dens.values() if b)
@@ -168,7 +169,9 @@ def check():
         if zero:
             bad.append("%d polygons with no UV area" % zero)
         if clash:
-            bad.append("%d polygons overlap others" % len(clash))
+            mids = [[1000 * sum(pts[i][k] for i in polys[f]) / len(polys[f]) for k in range(3)] for f in sorted(clash)]
+            bad.append("%d polygons overlap others (%.2f %% of the used area), near x y z mm: %s" % (
+                len(clash), 100 * twice / max(cells, 1), "; ".join("%.0f %.0f %.0f" % tuple(c) for c in mids[::max(1, math.ceil(len(mids) / 5))])))
         if stretch > .1 * area_all:
             bad.append("%d %% of the surface is stretched more than 1.5 to 1" % round(100 * stretch / area_all))
         if scale and scale[-1] > 1.3 * scale[0]:

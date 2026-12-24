@@ -48,10 +48,10 @@ Then call the `render` tool with a full path, open the picture, and send `judge(
 
 ## If you work by hand
 
-- **`put_items` with `item` and `material` changes nothing** on an existing part, and says it worked. On a plain part, select the item, then `poly.setMaterial`. On a part with a Mesh Stack, add a `pmodel.materialTag.item` step at the top.
+- On a plain part, `put_items` with `item` and `material`. On a part with a Mesh Stack, add a `pmodel.materialTag.item` step at the top.
 - **`primitive_add` adds to the active part.** For a floor, make a new item first.
 - **Glass is invisible until `refractive_index` is set** (glass 1.5). It starts at 1.
-- **New textures are 1 metre big**, so on a prop you see one flat colour. The size is the scale of the texture's locator, an item: read `locator` with `shader_tree_get {layer}`, then `transform.channel {item, name: "scl.X", value}` and the same for Y and Z.
+- **New textures are 1 metre big on parts built from steps**, so on a prop you see one flat colour. Always give `texture_size` (metres) with `shader_layer_add`. To turn a texture, turn the item its `locator` names.
 - Wood grows along the texture's X axis. Weave shows as woven only on faces that look along X; turn its locator for others.
 - `bump_amplitude` is in metres and starts at 5 mm: wrinkled leather on a cup. 0.05-0.3 mm suits most props.
 - A glowing part needs a black `diffuse_color`, and `luminous_intensity` 1-2. At 5 it is a white hole.

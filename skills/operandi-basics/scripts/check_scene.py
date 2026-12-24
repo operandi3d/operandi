@@ -27,7 +27,7 @@ for m in snap["meshes"]:
         notes = op["status"].get("notes") if isinstance(op["status"], dict) else None   # plain remarks aren't problems
         if op["enabled"] and op["status"] != "ok" and not (notes and not any(n.get("problem") for n in notes)):
             problems.append(f"{name}: step {op['op']} {op['label']} says {op['status']}")
-    if not m["visible"] or not m.get("points"):
+    if not m["visible"] or not m.get("points") or name.startswith("Studio"):  # the photo backdrop isn't part of the model
         continue
     pts = [apply(m["world"], p) for p in m["points"]]
     same = list(range(len(pts)))

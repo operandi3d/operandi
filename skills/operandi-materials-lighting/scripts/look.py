@@ -76,7 +76,7 @@ def _clear(tag, effect):
     tree = operandi.shader_tree_get()["layers"]
     groups = [l["layer"] for l in tree if l.get("tag") == tag]
     for l in tree:
-        if l["parent"] in groups and l["effect"] == effect and l["type"] != "Material": operandi.run("texture.delete", item=l["layer"])
+        if l["parent"] in groups and l.get("effect") == effect and l["type"] != "Material": operandi.run("texture.delete", item=l["layer"])
 
 def _texture(tag, type, effect, size, turn=(0, 0, 0), **more):
     _clear(tag, effect)
@@ -149,7 +149,7 @@ def studio(style="light", turn=25, tilt=12, lens=85, fill=.9, size=(1200, 900), 
     turn 0 looks at the front (+z), 90 from +x. fill is how much of the picture the model takes."""
     color, sky, k, f, r = STYLES[style]
     for i in _all():
-        if i["name"].startswith(STUDIO): operandi.run("item.delete", item=i["id"])
+        if i["name"].startswith(STUDIO) or i["name"] in ("Check Camera", "Check Key", "Check Fill"): operandi.run("item.delete", item=i["id"])
     for i in _all():
         if i["kind"] == "light": operandi.light_set(i["id"], render="No")
     ids = [i["id"] for i in _all() if i["kind"] == "mesh" and i.get("visible", True)]
@@ -186,9 +186,9 @@ def studio(style="light", turn=25, tilt=12, lens=85, fill=.9, size=(1200, 900), 
 # ---- checking --------------------------------------------------------------------------------
 
 def check():
-    bad = []
+    bad, copies = [], {m["id"] for m in operandi.scene_snapshot()["meshes"] if m.get("instance_of")}   # an instance wears its source's material
     for i in _all():
-        if i["kind"] != "mesh" or not i.get("visible", True): continue
+        if i["kind"] != "mesh" or not i.get("visible", True) or i["id"] in copies: continue
         stack = operandi.item_get(i["id"]).get("mesh_stack") or []
         if any(s["type"] == "pmodel.materialTag.item" for s in stack): continue
         tags = operandi.mesh_get(i["id"], data=True).get("materials") or []
