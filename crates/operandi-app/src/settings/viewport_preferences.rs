@@ -143,6 +143,28 @@ fn topology_opacity() -> u8 {
 fn shown() -> bool {
     true
 }
+/// The Display page's two rows for the wire fade.
+fn wire_fade_rows(ui: &mut eframe::egui::Ui, v: &mut ViewportPreferences, d: &ViewportPreferences) {
+    use crate::form::rows;
+    rows::check_d(
+        ui,
+        "Fade Wireframe on Small Polygons",
+        &mut v.fade_small_wire,
+        d.fade_small_wire,
+        "Where polygons are only a few points across, their wire fades out, \
+         so dense meshes stay readable and draw faster",
+    );
+    rows::check_d(
+        ui,
+        "Fade More Wireframe While Navigating",
+        &mut v.fade_wire_more_moving,
+        d.fade_wire_more_moving,
+        "While you orbit, pan or zoom a view, the wire fades on larger polygons too, \
+         so heavy scenes turn faster. It is back when you let go. \
+         Needs Fade Wireframe on Small Polygons",
+    );
+}
+
 impl Default for ViewportPreferences {
     fn default() -> Self {
         Self {
@@ -335,23 +357,7 @@ impl crate::Operandi {
                 operandi_core::scene::ITEM_DRAW_SIZE_RANGE,
                 "How large cameras and lights draw in this scene",
             );
-            rows::check_d(
-                ui,
-                "Fade Wireframe on Small Polygons",
-                &mut v.fade_small_wire,
-                d.fade_small_wire,
-                "Where polygons are only a few points across, their wire fades out, \
-                 so dense meshes stay readable and draw faster",
-            );
-            rows::check_d(
-                ui,
-                "Fade More Wireframe While Navigating",
-                &mut v.fade_wire_more_moving,
-                d.fade_wire_more_moving,
-                "While you orbit, pan or zoom a view, the wire fades on larger polygons too, \
-                 so heavy scenes turn faster. It is back when you let go. \
-                 Needs Fade Wireframe on Small Polygons",
-            );
+            wire_fade_rows(ui, v, &d);
             rows::check_d(
                 ui,
                 "Show Asymmetries",
