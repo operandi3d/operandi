@@ -57,3 +57,41 @@ Not checked against the issue list yet.
 6. `scene_load` has no `discard`, though `scene_new` has.
 7. `mesh_set` answers "Degenerate face 19" without the points or the reason.
 8. `viewport_capture` draws the active part's edit cage, which makes smooth parts look faceted.
+
+## Found while writing the UV skill (24 December 2026, build 109315a0f)
+
+A search of the issue list found none of these filed, except where noted. Tried on plain
+primitives and on a small watering can of 7 stack parts and 1,300 polygons.
+
+**Fixed since the first list:** bugs 1 and 2 (bounds of stack parts, inside-out sweeps), and missing 1 and 2
+(sweep taper, step and rule types in `command_help`).
+
+### Bugs
+
+1. **UV Unwrap with no seams tears closed shapes into one island per polygon** and says `ok` (a sphere gives 288 islands).
+2. **The exact Pack UVs step is slow and blocks the app.** About 6 seconds for 128 islands on the can, run again after each change below it. In one session it held the app for minutes, and stopping the caller didn't stop it. With Bounding Box on it takes no time and filled the square as well on the shapes tried.
+3. **`uv.pack` with several items selected packs only the active one**, without a word.
+4. **UV Relax, Spring, 50 iterations, wrecks a clean cylinder layout**: islands shrink to almost nothing.
+5. **`uv.unwrap` with `seam: "seamMap"` and no `seamName`, or a wrong one, cuts nothing** and says nothing. Selected edges are also ignored, silently, in item or polygon mode.
+6. **`uv.delete` with nothing selected clears the UVs of the whole mesh.** May be intended; easy to lose work.
+7. **Radial Sweep's V option maps every polygon mirrored.**
+8. **Edge Bevel and Boolean leave overlapping, mirrored UVs** on a part that had good ones (bevelled cube: 42 of 54 polygons overlap, 20 mirrored). Spec question: what should they do?
+9. **Create UV Map, planar, cylindrical or spherical, flattens end caps to nothing** and says `ok`. May be intended.
+10. **UV Transform with no target does nothing and says `ok`.** Two of four test AIs took it for a way to scale islands.
+11. **`mesh_check` reads only the Base Mesh of a stack part**, though its description says otherwise, and skips parts whose Base Mesh is empty.
+12. **`render` with `samples: 64` does 48**, without saying why.
+13. **`pymeshop_channels` ignores `set` when it isn't a list**, silently.
+14. **`operandi.uv.export` writes the file but answers "Unknown command"** (already filed, #2221).
+
+### Missing or hard to find
+
+1. **No live way to pack several items into one square**, and no way found to pack several items into one tile at all. All four test AIs wanted this.
+2. **The UV Unwrap step has no seam input.** The Set Seam step doesn't reach it. Edge Split before and Vertex Merge after works, but nothing says so.
+3. **Curve Sweep makes no UVs.** Handles, cables and spouts start with nothing.
+4. **Transform UV Map has no scale.**
+5. `operandi.uv.project` is in the guide but unknown on the bridge.
+6. No report of overlap, stretch or resolution over the bridge. We wrote our own checker.
+7. `mesh_get`'s help doesn't explain its `uvs` answer; two test AIs concluded UVs can't be read back.
+8. `command_help` with no command answers 376 KB, too much for an AI to read.
+9. One-shot UV options stay set between calls, even after `scene_new`.
+10. A Python Mesh Op runs before its channels can be given values, and a script must be approved again on every computer.

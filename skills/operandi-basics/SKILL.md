@@ -17,15 +17,15 @@ You drive Operandi with MCP tools: metres, radians, fractions 0-1, Y up. This sk
 ## Mesh Stack traps
 
 - Status `ok` means a step ran, not that the result is good.
-- `command_help` doesn't know step types. Add the step and read its values with `item_get`.
+- `command_help {command: "<step type>"}` lists a step's values, units and defaults. `command_help meshop.create` lists the types.
 - **Sizes:** `prim.cube.item` `sizeX/Y/Z` are full lengths, `prim.cylinder.item`'s are **half**. `curve.sweep` `size` is the diameter.
 - **`radial.sweep.item`** drops the outline's material, so add the colour step after it. It turns round Y; for another axis set `vecX/vecY/vecZ`, because `axis` alone does nothing. A ring that never touches the axis needs `kinds: ["closed_line"]`; a `line` that repeats its first point leaves open edges.
-- **`curve.sweep`** comes out inside out without `flip: true`. Use `capMode: 3` to close the ends and more than the default 12 `steps` for a long curve. It can't taper: build a spout or horn as rings of points.
+- **`curve.sweep`**: `capMode: 3` closes the ends; use more than the default 12 `steps` for a long curve. For a spout or horn, `scale` takes keys along the curve: `[{at: 0, out: 1}, {at: 1, out: 0.5}]`.
 - **`edge.bevel.item`** wider than half the thinnest side turns the mesh through itself and still says `ok`.
 - **`boolean.meshop.item`:** `driver` is the cutter's id; `mode` 0 union, 1 intersect, 2 subtract. If the part passes through itself, nothing is cut and only `item_get` says so. Cut faces keep the cutter's colour, so put `pmodel.materialTag.item` on top. Hide the cutter with `item.visibility`.
 - **Copies:** instances show only the source's Base Mesh. Use `pmodel.meshmerge {sources: [id]}` in a new item. `radial.array.item` `sides` counts the original too.
 
-**Limit a step to part of the mesh:** right after making it, `selop.create {type}`, then `selop.edit {index: 0, values}`. These useful types aren't listed anywhere on the bridge, and they use **degrees**:
+**Limit a step to part of the mesh:** right after making it, `selop.create {type}`, then `selop.edit {index: 0, values}`. `command_help selop.create` lists them all; their angles are in **degrees**:
 
 | Type | Picks | Values |
 |---|---|---|
@@ -50,6 +50,6 @@ Numbers first, then pictures, after every part.
 2. Look with `render`, not only `viewport_capture`, whose wireframe makes dense metal parts look black. Give absolute paths; a relative one is saved in the app's own folder. Aim the camera, target T, distance d, turn y, tilt p: position `T + d*(sin y*cos p, sin p, cos y*cos p)`, rotation `[-p, y, 0]`.
 3. Fix the worst thing you see and look again, two rounds at least. Then `scene_save`.
 
-Don't trust `scene_info` for stack parts: its polygon counts and `bounds` can be the Base Mesh's, and `viewport_capture` `frame_item` uses the same bounds. Use the checker or `mesh_get {evaluated: true}`.
+`mesh_check` reads only the Base Mesh of a stack part, so its verdict there means nothing. `scene_info` `evaluated` and `bounds` do count the steps, but `faces` and `vertices` don't. Use the checker or `mesh_get {evaluated: true}`.
 
 Craft advice adapted in part from two MIT-licensed skill sets; see [../THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
