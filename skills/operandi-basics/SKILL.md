@@ -9,7 +9,7 @@ Operandi is a polygon modeler with editable Mesh Stacks. You drive it with MCP t
 
 ## Before you build
 
-1. `scene_info`. If the scene holds someone's work, stop and ask. Otherwise start with `scene_new`.
+1. `scene_info`. If you were asked to change this scene, keep its steps and change only what was asked. If it holds work nobody mentioned, stop and ask. Otherwise start with `scene_new`.
 2. Write a part list with real sizes in millimetres: overall height, width and depth, then each part's size, position and what it touches. Get the big ratios right before any detail.
 3. One mesh item per real part, named (`mesh.new {name}`; rename with `item.name`). Parts that join must overlap by a few millimetres, never just meet.
 
@@ -37,8 +37,8 @@ A rule that picks nothing leaves the mesh unchanged and still says `ok`, so conf
 
 - **Box with soft edges:** `prim.cube.item`, `radius` rounds it in one step. `sizeX/Y/Z` are full lengths.
 - **Disc or post:** `prim.cylinder.item`. Its `sizeX/Y/Z` are **half** sizes. Use 48 or more `sides` for anything large in the picture.
-- **Turned part** (bowl, bottle, knob, lid): draw half the outline as one line with `operandi.mesh.setData {item, points, polygons: [[0,1,2...]], kinds: ["line"]}`, x = radius, y = height, then `radial.sweep.item`. For a hollow part run the outline down the outside, over the rim and back up the inside, so the wall has thickness. Put 3 or more points round each corner that should look soft. A ring that never touches the axis needs `kinds: ["closed_line"]`; repeating the first point in a `line` leaves open edges.
-- **Handle, pipe, wire:** `primitive_add tube {points, radius, sides, segments}` gives a smooth capped tube through the points. To keep it editable: a `kinds: ["curve"]` line, then `curve.sweep` with `size` (the diameter), `capMode: 3` and `flip: true`. Without `flip` the tube comes out inside out. It keeps one thickness and takes no falloff, so a tapering tube (spout, horn) has to be built as rings of points with `setData`, or as a turned part if it is straight.
+- **Turned part** (bowl, bottle, knob, lid): draw half the outline as one line with `operandi.mesh.setData {item, points, polygons: [[0,1,2...]], kinds: ["line"]}`, x = radius, y = height, then `radial.sweep.item`. For a hollow part run the outline down the outside, over the rim and back up the inside, so the wall has thickness. Put 3 or more points round each corner that should look soft. A ring that never touches the axis needs `kinds: ["closed_line"]`; repeating the first point in a `line` leaves open edges. The sweep turns round Y; `axis` alone changes nothing, set `vecX/vecY/vecZ` too. It drops the line's material, so add the colour step after it. To resize a turned part later, send new outline points with `setData {item, points}`: the steps stay.
+- **Handle, pipe, wire:** `primitive_add tube {points, radius, sides, segments}` gives a smooth capped tube through the points. To keep it editable: a `kinds: ["curve"]` line, then `curve.sweep` with `size` (the diameter), `capMode: 3`, `flip: true` and more `steps` for a long curve (12 looks angular). Without `flip` the tube comes out inside out. It keeps one thickness and takes no falloff, so a tapering tube (spout, horn) has to be built as rings of points with `setData`, or as a turned part if it is straight.
 - **Taper:** see Falloffs.
 - **Hole or cut:** make the cutter as its own item, add `boolean.meshop.item` to the part with `driver: <cutter id>`, `mode: 2` (0 union, 1 intersect, 2 subtract), then hide the cutter with `item.visibility`. If the part passes through itself the cut does nothing; only `item_get` or the checker says so.
 - **Copies round a centre:** build one part and place it with `item.transform`. Make a new item with `pmodel.meshmerge {sources: [id]}` and `radial.array.item {sides: count}`, then hide the source. The count includes the original.
@@ -77,6 +77,7 @@ Numbers first, then pictures. Do both after every part, not only at the end.
 - `scene_info` `bounds` and `viewport_capture` `frame_item` are missing or wrong for stack parts that aren't the active mesh in polygon mode. Use the checker and `viewport.fit`.
 - Give `render` and `viewport_capture` absolute paths. A relative one is saved in the app's own folder.
 - `command_help` doesn't know Mesh Stack step types. Add the step and read its values with `item_get`.
+- Instances ignore the source's Mesh Stack and show only its Base Mesh. Use `pmodel.meshmerge` for copies.
 - Status `ok` means a step ran, not that the result is good.
 
 Craft advice adapted in part from two MIT-licensed skill sets; see [../THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
