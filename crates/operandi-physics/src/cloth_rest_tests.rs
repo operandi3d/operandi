@@ -92,3 +92,34 @@ fn a_leaning_sheet_falls_flat_and_stays_down() {
         );
     }
 }
+
+fn fastest(c: &ClothFrame) -> f32 {
+    (c.velocities.iter())
+        .map(|v| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt())
+        .fold(0.0, f32::max)
+}
+
+#[test]
+fn a_heap_comes_to_rest_at_any_substep_count() {
+    // A sheet leaning 5° falls into a heap. With the layers held apart
+    // only after the springs' solve, the two pulled them back and forth
+    // every substep: at 4 times the substeps the heap kept trembling
+    // (its fastest point at 0.4 m/s), and how it did hung on the heap's
+    // shape. VBD holds them apart inside its solve now.
+    let frames = 144;
+    for self_collide in [false, true] {
+        for times in [1, 2, 4] {
+            let mut desc = leaning(ClothSolver::VBD, 5.0);
+            desc.self_collide = self_collide;
+            desc.substeps *= times;
+            let sim = run(scene(desc, frames), frames);
+            let most = (frames - 16..=frames)
+                .map(|f| fastest(&cloth(&sim, f)))
+                .fold(0.0, f32::max);
+            assert!(
+                most < 0.1,
+                "self collision {self_collide}, substeps x{times}: a point still moves at {most} m/s"
+            );
+        }
+    }
+}

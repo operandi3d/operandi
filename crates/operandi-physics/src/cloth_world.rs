@@ -97,10 +97,6 @@ const FIRST_ROTATION_PASSES: usize = 64;
 struct Moves<'a> {
     prev: &'a [Vector],
     predicted: &'a [Vector],
-    /// Where the springs' solve left them, before self-collision.
-    solved: &'a [Vector],
-    /// VBD's contact planes (empty for XPBD).
-    planes: &'a [Option<crate::cloth_vbd::Plane>],
     /// The points attached to bodies, which don't meet their own body.
     attached: &'a [Attached],
 }
@@ -603,7 +599,6 @@ impl ClothWorld {
         // Where each point would be this substep with nothing holding it
         // (after the forces, before the springs and the bodies).
         let mut predicted = x.clone();
-        let mut solved = x.clone();
         let keep = 1.0 / (1.0 + d.damping * h);
         // Keep Shape is a share per frame; spread over the substeps.
         let shape_share = 1.0 - (1.0 - d.shape_stiffness).powf(1.0 / substeps as f32);
@@ -655,14 +650,24 @@ impl ClothWorld {
                 self.collider_poses(before, now, t, &mut colliders);
             }
             let planes = if touches && run.springs.is_some() {
-                self.contact_planes(run, &x, &colliders)
+                self.contact_planes(run, &x, &colliders, h)
             } else {
                 Vec::new()
             };
-            solve_springs(run, &mut x, h, &planes);
-            if touches {
-                solved.copy_from_slice(&x);
-            }
+            // VBD holds the cloth's layers apart inside its solve; the
+            // passes after it catch what it leaves.
+            let held_apart = if d.self_collide && d.thickness > 0.0 && run.springs.is_some() {
+                let contact = self_contact(run, &rest_points, &piece);
+                let stiff = crate::cloth_vbd::CONTACT / (h * h);
+                let stiffness = |p: u32| run.mass[p as usize] * stiff;
+                crate::cloth_self::touches(&contact, (&x, &prev), &mut near, stiffness)
+            } else {
+                Vec::new()
+            };
+            solve_springs(run, (&mut x, &prev), h, (&planes, &held_apart));
+            // What each touch pressed the layers together with in the solve,
+            // for their friction after it.
+            let loads: Vec<f32> = held_apart.iter().map(|t| t.force_at(&x)).collect();
             keep_volume(run, (outside.liquid.map(|l| l.0), holding), &prev, &mut x);
             if !run.rest.is_empty() {
                 // The frame's first substep starts from no turn: give it the
@@ -691,26 +696,17 @@ impl ClothWorld {
                 let before = x.clone();
                 let mut still = vec![Vector::ZERO; x.len()];
                 self_collide(run, (&rest_points, &piece), (&prev, &mut still), &mut x);
-                let contact = crate::cloth_self::SelfContact {
-                    triangles: &run.desc.triangles,
-                    edges: &run.edges,
-                    inv_mass: &run.inv_mass,
-                    rest: &rest_points,
-                    piece: &piece,
-                    gap: 2.0 * d.thickness,
-                    friction: d.friction,
-                };
+                let contact = self_contact(run, &rest_points, &piece);
                 crate::cloth_self::collide_surfaces(&contact, &mut x, &prev, &mut still, &mut near);
                 for i in 0..x.len() {
                     prev[i] += held_share(x[i] - before[i], still[i]);
                 }
+                crate::cloth_self::rub_touches(&contact, (&mut x, &prev), (&held_apart, &loads), h);
             }
             if touches {
                 let moves = Moves {
                     prev: &prev,
                     predicted: &predicted,
-                    solved: &solved,
-                    planes: &planes,
                     attached,
                 };
                 let bodies = self.colliders.iter().map(|c| c.body);
@@ -881,15 +877,9 @@ impl ClothWorld {
                 // self-collision) don't count: they aren't the body's.
                 let into = (-normal.dot(moves.predicted[i] - prev[i])).max(0.0);
                 // Under a loaded spot (the bottom edge of a standing sheet)
-                // VBD's contact plane carried the weight of the cloth above
-                // too: its penalty force, as the distance it would move the
-                // point in a substep (CONTACT × how far the solve left the
-                // point inside the plane). Without it a standing sheet
-                // braked by one point's own weight and slid off sideways.
-                let carried = moves.planes.get(i).copied().flatten().map_or(0.0, |p| {
-                    crate::cloth_vbd::CONTACT * (-p.gap(moves.solved[i])).max(0.0)
-                });
-                let held = into.max(depth).max(carried);
+                // the load the contact plane carries brakes too: VBD holds
+                // that in its solve (`cloth_vbd::Grip`).
+                let held = into.max(depth);
                 let surface = (*lin + ang.cross(proj.point - pose.translation)) * h;
                 let velocity = (x[i] - prev[i]) / h;
                 let moved = x[i] - prev[i] - surface;
@@ -941,6 +931,7 @@ impl ClothWorld {
         run: &ClothRun,
         x: &[Vector],
         colliders: &[PosedCollider],
+        h: f32,
     ) -> Vec<Option<crate::cloth_vbd::Plane>> {
         let r = run.desc.thickness;
         let reach = CONTACT_REACH * r.max(TINY);
@@ -951,7 +942,7 @@ impl ClothWorld {
                     return None;
                 }
                 let mut best: Option<(f32, crate::cloth_vbd::Plane)> = None;
-                for (ci, pose, _, _, aabb) in colliders {
+                for (ci, pose, lin, ang, aabb) in colliders {
                     if !aabb.loosened(reach).contains_local_point(p) {
                         continue;
                     }
@@ -967,6 +958,7 @@ impl ClothWorld {
                         let plane = crate::cloth_vbd::Plane {
                             normal,
                             offset: normal.dot(proj.point) + r,
+                            surface: (*lin + ang.cross(proj.point - pose.translation)) * h,
                         };
                         best = Some((signed, plane));
                     }
@@ -1323,11 +1315,32 @@ fn pin_pose(d: &ClothDesc, frame: i32, t: f32) -> RPose {
 /// The stretch and bend springs for one substep of `h` seconds: one XPBD
 /// projection each, or VBD's sweeps from the predicted places `x`, with
 /// the bodies near each point as contact planes (`planes`).
+/// What the surface passes and VBD's touches read about a cloth.
+fn self_contact<'a>(
+    run: &'a ClothRun,
+    rest: &'a [Vector],
+    piece: &'a [u32],
+) -> crate::cloth_self::SelfContact<'a> {
+    let d = &run.desc;
+    crate::cloth_self::SelfContact {
+        triangles: &d.triangles,
+        edges: &run.edges,
+        inv_mass: &run.inv_mass,
+        rest,
+        piece,
+        gap: 2.0 * d.thickness,
+        friction: d.friction,
+    }
+}
+
 fn solve_springs(
     run: &ClothRun,
-    x: &mut [Vector],
+    (x, start): (&mut [Vector], &[Vector]),
     h: f32,
-    planes: &[Option<crate::cloth_vbd::Plane>],
+    (planes, touches): (
+        &[Option<crate::cloth_vbd::Plane>],
+        &[crate::cloth_vbd::Touch],
+    ),
 ) {
     let d = &run.desc;
     match (d.solver, &run.springs) {
@@ -1338,6 +1351,9 @@ fn solve_springs(
                 inv_mass: &run.inv_mass,
                 predicted: &predicted,
                 planes,
+                start,
+                friction: d.friction,
+                touches,
                 h,
                 passes: passes.max(1) as usize,
             };
