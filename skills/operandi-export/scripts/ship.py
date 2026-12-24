@@ -5,7 +5,7 @@
 #   ship("clock.glb")              writes one file from the copies into that folder, reads it back and reports
 #   tidy()                         undoes everything the helper did; run it last, always
 # ship() knows .glb .gltf .usdz .usd .fbx .obj .abc .ply .3mf .stl; .stl goes out in millimetres, Z up, standing on 0.
-import json, math, os, re, struct, tempfile, operandi
+import json, math, os, struct, tempfile, zlib, operandi
 
 STATE = os.path.join(tempfile.gettempdir(), "operandi-ship-%d.json" % os.getpid())   # python_run remembers nothing between calls
 START = operandi.history()["mark"]   # everything after this is done by the script that is running now
@@ -25,6 +25,29 @@ def _faces(m):   # curves come along with no normals: leave them out
         at += len(f)
     return out
 def _box(points): return [min(p[k] for p in points) for k in range(3)], [max(p[k] for p in points) for k in range(3)]
+def _glb(path): b = open(path, "rb").read(); return json.loads(b[20:20 + struct.unpack("<I", b[12:16])[0]])
+def _average(path):
+    """The average colour of a .png in the numbers a material uses; None for a kind it can't read."""
+    b = open(path, "rb").read()
+    if b[:8] != b"\x89PNG\r\n\x1a\n": return None
+    w, h, depth, kind, _, _, laced = struct.unpack(">IIBBBBB", b[16:29]); n = {2: 3, 6: 4}.get(kind)
+    if depth != 8 or laced or not n or w * h > 1100000: return None
+    at, data = 8, b""
+    while at < len(b):
+        size = struct.unpack(">I", b[at:at + 4])[0]
+        if b[at + 4:at + 8] == b"IDAT": data += b[at + 8:at + 8 + size]
+        at += size + 12
+    data, line, total = zlib.decompress(data), bytearray(w * n), [0, 0, 0]
+    linear = [(v / 255 / 12.92 if v < 11 else ((v / 255 + .055) / 1.055) ** 2.4) for v in range(256)]
+    for y in range(h):
+        k = y * (w * n + 1); how, row, up = data[k], bytearray(data[k + 1:k + 1 + w * n]), line
+        for i in range(w * n if how else 0):
+            a, c = (row[i - n], up[i - n]) if i >= n else (0, 0); u = up[i]
+            if how == 4: pa, pu, pc = abs(u - c), abs(a - c), abs(a + u - 2 * c); a = a if pa <= pu and pa <= pc else u if pu <= pc else c
+            row[i] = (row[i] + (a if how in (1, 4) else u if how == 2 else (a + u) // 2)) & 255
+        line = row
+        for c in range(3): total[c] += sum(linear[v] for v in row[c::n])
+    return [t / (w * h) for t in total]
 def _mm(v): return " x ".join("%.1f" % (c * 1000) for c in v)
 
 def _materials():
@@ -75,7 +98,8 @@ def pack(folder, only=None, leave=(), size=2048, smooth=None):
     if not go: raise SystemExit("No visible part to export.")
     state = {"folder": folder, "mark": operandi.history()["mark"], "parts": [], "bake": {}}
     if smooth is not None:   # finer round shapes; tidy() puts the old level back
-        for i in {m.get("instance_of") or m["id"] for m in go}: operandi.subdivision_set(item=i, catmull_clark_render_level=smooth, subdivision_render_level=smooth)
+        for i in {i for m in go for i in (m["id"], m.get("instance_of")) if i}:   # an instance has a level of its own
+             operandi.subdivision_set(item=i, catmull_clark_render_level=smooth, subdivision_render_level=smooth)
         go, _ = _pick(only, leave)
     entries = []
     for m in go:
@@ -99,6 +123,8 @@ def pack(folder, only=None, leave=(), size=2048, smooth=None):
         effects = sorted({l["effect"] for l in mats.get(tag, []) if l["type"] != "Image Map" and l["effect"] in BAKED})
         if effects: todo[tag] = effects
     if todo:
+        quick = os.path.join(tempfile.gettempdir(), "operandi-ship-%d.glb" % os.getpid())   # Operandi's own average of each pattern, for .fbx
+        operandi.export_file(quick, items=ids); state["even"] = {m["name"]: m["pbrMetallicRoughness"]["baseColorFactor"][:3] for m in _glb(quick).get("materials", []) if "baseColorFactor" in m.get("pbrMetallicRoughness", {})}; os.remove(quick)
         users = [(i, m) for i, m in zip(ids, go) if any(t in todo for _, t, _ in _faces(m))]
         _lay_out(users, todo)
         outs = []
@@ -207,7 +233,8 @@ def _paint(path, ext, state):
         for tag, (c, pic) in look.items():
             at = b.find(tag.encode() + b"\0\1Material"); at = b.find(b"DiffuseColor", at) if at >= 0 else -1
             if at < 0: continue
-            for v in _plain(c):
+            even = state.get("even", {}).get(tag[:-6]) if tag.endswith(" baked") else pic and _average(pic)
+            for v in even or _plain(c):
                 at = b.index(b"D", at + 12 if b[at:at + 12] == b"DiffuseColor" else at)
                 b[at + 1:at + 9] = struct.pack("<d", v); at += 9
             done += 1
@@ -236,7 +263,7 @@ def _read_back(path, ext, state):
         lo, hi = _box([q for g in operandi.file_meshes(path)["meshes"] for q in g["points"]])
         print("  a slicer reads it as %s mm (width x depth x height), standing on %.2f" % (" x ".join("%.1f" % (b - a) for a, b in zip(lo, hi)), lo[2]))
     if ext == ".glb":
-        b = open(path, "rb").read(); g = json.loads(b[20:20 + struct.unpack("<I", b[12:16])[0]])
+        g = _glb(path)
         for m in g.get("materials", []):
             p = m.get("pbrMetallicRoughness", {})
             print("  material %s: %s%s" % (m["name"], "picture" if "baseColorTexture" in p else "colour " + str([round(c, 2) for c in p.get("baseColorFactor", [1, 1, 1])[:3]]),

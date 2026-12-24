@@ -29,7 +29,7 @@ pack("/full/output/folder")  # 2. plain copies of the finished parts
 | Web, games, Blender | `.glb` | Everything: colour, metal, glass, glow, pictures inside the file |
 | Apple devices, film tools | `.usdz` | The same |
 | 3D printing | `.3mf`, or `.stl` if asked | Shape at true size, upright. `ship` turns `.stl` to millimetres and Z up; a plain export is in metres and lying down |
-| A program that takes nothing newer | `.fbx` | Shape and one plain colour per material. No pictures, metal or glass: say so, and send a `.glb` along |
+| A program that takes nothing newer | `.fbx` | Shape and one plain colour per material. No pictures or metal, and glass is solid and hides what is behind it: say so, and send a `.glb` along |
 | Old programs | `.obj` | Shape, colour and pictures. Send the `.mtl` and the pictures with it |
 
 If someone asks for a format that can't carry what they want, deliver it, add the one that can, and tell them in one sentence.
@@ -41,7 +41,7 @@ Tell the person when it applies:
 - **Bump** (fine relief such as rubber grain or weave) is lost. Only patterns on colour and shine are baked; one on glow or metal goes out as one even value. `parts()` says which.
 - Lights, cameras and the backdrop stay behind. The other program lights the model its own way, so it won't match the render exactly.
 - Parts come out side by side, not inside their group. Each keeps its own centre, so wheels still turn round their axles.
-- For printing: loose parts that don't touch print as separate pieces, and walls thinner than about 1 mm may not print. Look at the sizes `parts()` gives.
+- For printing: glass prints as a solid lid (leave it out with `leave`) and pictures don't print at all; loose parts that don't touch print as separate pieces, and walls thinner than about 1 mm may not print. Look at the sizes `parts()` gives.
 - An instance of a part with Mesh Stack steps shows only that part's Base Mesh. `parts()` says so.
 
 ## If you export by hand

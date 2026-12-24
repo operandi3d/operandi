@@ -178,3 +178,5 @@ errors for a bad folder, format or item number.
 2. **No "bake what this file can't carry"** for procedural textures. It takes about eight commands to do by hand. The large test AI managed it, the small ones only mentioned it or left it out.
 3. No command to choose which UV map a picture uses.
 4. Bump isn't written to GLB, not even as a baked normal map. The export notes do say so.
+5. **An instance keeps its own smoothing level.** Making the source finer leaves its copies coarse, with a gap where they should match (one of four clock feet came out shorter). Nothing on the bridge says so.
+6. `viewport_capture` and `render` save into Pictures/Operandi Renders unless told otherwise. Test AIs asked to stay in one folder left strays there.
