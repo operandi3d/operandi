@@ -28,15 +28,15 @@ If the check complains:
 
 | It says | Do |
 |---|---|
-| stretched | run again on a fresh copy with `bend=90` (more, flatter pieces) |
+| stretched, mirrored or overlapping | `undo` the steps and run again with `bend=90` (more, flatter pieces) |
 | far more islands than expected | a script step isn't approved, or the mesh has loose or doubled polygons |
 | seams in plain sight | `hide=(x, y, z)`: the direction seams should face. Default is back and below |
 | a hard edge you want kept whole | `sharp=100` (degrees; sharper edges are always cut) |
 | closer than N pixels | `gap=0.01` (share of the square) |
-| a few polygons overlap | known weak spot on rings (a plain torus): tell the user which part |
+| still a few overlapping | known weak spot on rings (a plain torus): tell the user which part |
 | under 40 % of the square used | one part is much longer or more branched than the rest: look at the picture for torn pieces, try `bend=90` |
 
-To change a setting later, use `pymeshop_channels {op, set: [{name, value}]}`; `set` must be a list. Don't stack a second set of steps on top.
+To change a setting later, use `pymeshop_channels {op, set: [{name, value}]}`; `set` must be a list, and `bend` and `sharp` are plain degrees, type `float`. Don't stack a second set of steps on top.
 
 **Finish the shape before anyone paints:** every edit packs the square again, so pieces move and paint already done no longer lines up. Texture the new item, not the hidden parts. Edit the hidden parts, not the new item. The scripts are approved for this computer only: tell the user that a painter on another machine must approve them in Properties, or export the mesh for them. Above about 10,000 polygons they get slow and can hit the 10-second script limit; then do the parts one at a time.
 
