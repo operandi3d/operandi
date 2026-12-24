@@ -68,6 +68,10 @@ Each pixel of the box runs `kit_dist` up to 256 times, so keep it lean:
   params and never recompiles. Operandi keeps compiled shaders by their
   text, so sending the same text again is cheap too.
 - Skip far-away parts with a bounding sphere test before evaluating them.
+- Keep loops in `kit_map` and `kit_dist` short and bounded. Operandi caps
+  the marching steps, but not loops inside your functions: a shader that
+  runs too long per pixel can make the graphics driver reset (on Windows
+  after about two seconds), which blanks or restarts the app's views.
 
 With **Kit Surfaces at Half Resolution While Moving** (Preferences >
 Display > Viewport, on by default), a kit surface draws every other pixel

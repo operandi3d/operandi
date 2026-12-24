@@ -11,12 +11,18 @@ use glam::DVec3;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-/// The longest shader text a drawing may carry, in bytes (1 MiB): far past
-/// a generated CSG tree of thousands of shapes, short of a runaway kit.
+/// The longest shader text a drawing may carry, in bytes (1 MiB). A safety
+/// budget, not a hardware limit: qkSDF's generator writes about 1.4 KB
+/// per shape (9.7 KB for its 7-shape test scene), so this holds some 700
+/// shapes, while a runaway kit can't hand naga and the driver megabytes
+/// of text to compile.
 pub const SHADER_MOST: usize = 1 << 20;
 
-/// The most numbers a drawing's params may hold (4 Mi floats, 16 MB):
-/// a storage buffer every graphics card takes.
+/// The most numbers a drawing's params may hold (4 Mi floats, 16 MiB).
+/// wgpu's default `max_storage_buffer_binding_size` is 128 MiB, the
+/// WebGPU minimum every adapter must offer, so 16 MiB binds everywhere
+/// with room to spare; it also holds one 160³ distance grid (a qkSDF
+/// Mesh shape) with its other numbers.
 pub const PARAMS_MOST: usize = 1 << 22;
 
 /// One kit item's drawing.
@@ -36,6 +42,9 @@ pub struct KitDrawing {
     /// Counts every change, so the app uploads params only when they
     /// changed.
     pub revision: u64,
+    /// When it last changed after it first showed (None until then), so
+    /// the view can draw it coarser while it changes.
+    pub changed: Option<std::time::Instant>,
 }
 
 impl KitDrawing {
@@ -64,6 +73,7 @@ impl KitDrawing {
             bounds,
             hide_box,
             revision: 0,
+            changed: None,
         })
     }
 }
@@ -111,7 +121,12 @@ impl KitDrawings {
         let map = Arc::make_mut(&mut self.0);
         match drawing {
             Some(mut d) => {
-                d.revision = map.get(&item).map_or(1, |old| old.revision + 1);
+                if let Some(old) = map.get(&item) {
+                    d.revision = old.revision + 1;
+                    d.changed = Some(std::time::Instant::now());
+                } else {
+                    d.revision = 1;
+                }
                 map.insert(item, d);
             }
             None => {
@@ -128,6 +143,7 @@ impl KitDrawings {
             .ok_or("This item has no drawing yet: give a shader first")?;
         d.params = Arc::new(params);
         d.revision += 1;
+        d.changed = Some(std::time::Instant::now());
         Ok(())
     }
     /// Forgets the drawings of items no longer in `keep`.
@@ -176,8 +192,13 @@ mod tests {
             Some(KitDrawing::new("fn x() {}", vec![], bounds(), false).unwrap()),
         );
         assert_eq!(d.get(3).unwrap().revision, 1);
+        assert!(
+            d.get(3).unwrap().changed.is_none(),
+            "a new drawing isn't a change"
+        );
         d.set_params(3, vec![1.; 4]).unwrap();
         assert_eq!(d.get(3).unwrap().revision, 2);
+        assert!(d.get(3).unwrap().changed.is_some());
         assert!(d.set_params(4, vec![]).is_err(), "no drawing to change");
         assert!(d.set_params(3, vec![1.; 3]).is_err());
         assert!(d == KitDrawings::default(), "display state never compares");

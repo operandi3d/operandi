@@ -57,23 +57,6 @@ pub struct Payload {
     pub half: bool,
 }
 
-/// When each drawn item's drawing last changed (by revision), app wide:
-/// a change makes it march at half resolution for [`SETTLE`].
-static CHANGED: std::sync::Mutex<Option<HashMap<u64, (u64, std::time::Instant)>>> =
-    std::sync::Mutex::new(None);
-
-/// Whether `item` (at `revision`) changed within [`SETTLE`]; remembers
-/// the revision.
-fn changing(item: u64, revision: u64, now: std::time::Instant) -> bool {
-    let mut guard = CHANGED.lock().unwrap_or_else(|p| p.into_inner());
-    let map = guard.get_or_insert_with(HashMap::new);
-    let entry = map.entry(item).or_insert((revision, now - SETTLE));
-    if entry.0 != revision {
-        *entry = (revision, now);
-    }
-    now.duration_since(entry.1) < SETTLE
-}
-
 /// Every shown kit item with a drawing in `scene`. half: Kit Surfaces at
 /// Half Resolution While Moving is on; navigating: the view moves. While
 /// an item marches at half resolution because it changed, the view is
@@ -99,7 +82,9 @@ pub(crate) fn kit_draws(
         let Ok(world) = scene.world_matrix(id) else {
             continue;
         };
-        let settling = changing(id, drawing.revision, now);
+        let settling = drawing
+            .changed
+            .is_some_and(|at| now.duration_since(at) < SETTLE);
         if half && settling {
             ctx.request_repaint_after(SETTLE);
         }
