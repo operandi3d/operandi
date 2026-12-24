@@ -180,3 +180,33 @@ errors for a bad folder, format or item number.
 4. Bump isn't written to GLB, not even as a baked normal map. The export notes do say so.
 5. **An instance keeps its own smoothing level.** Making the source finer leaves its copies coarse, with a gap where they should match (one of four clock feet came out shorter). Nothing on the bridge says so.
 6. `viewport_capture` and `render` save into Pictures/Operandi Renders unless told otherwise. Test AIs asked to stay in one folder left strays there.
+
+## Found in the full run with all five skills (24 December 2026, build 109315a0f)
+
+One small AI built, unwrapped, dressed and exported a stand mixer ([test](full-run-test/README.md)).
+Everything here was tried again by hand unless it says otherwise. Not checked against the issue list.
+
+### Bugs
+
+1. **Cutting a smoothed part tears it open along the cut.** After a Boolean the old surface is still Catmull-Clark and is smoothed again when drawn, but the new cut walls are not, so the two no longer meet. All steps say `ok`. Smallest case: a smoothed box shape (Merge Meshes, Subdivide), one box cut out: closed before, 300 open edges after. With the part's own smoothing level at 0 the edges meet again. On the mixer it also turned 6,076 polygons into 45,324. Spec question: which kind should cut faces get?
+2. **A script step that ran too long is run again by every later call.** After a UV step hit the 10-second limit, plain questions such as `item_get` took 20 to 30 seconds each. Seen in the call log, not repeated.
+
+### Easy to get wrong, without a warning
+
+1. **Push after a Boolean gives a ragged rim**: the points on the cut edge move by different amounts and directions. Push first, then cut, is clean.
+2. **`item_get`'s `evaluated` count leaves out the part's own smoothing**: 6,076 polygons where 45,324 are drawn and exported.
+
+### Missing or hard to find
+
+1. Python's `mesh_get` has no `evaluated` or `uvs`, though the bridge tool of the same name does.
+2. `scene_snapshot` leaves UVs out unless `maps="all"` is given, and nothing says they were left out.
+
+### Faults in our own skills, not in Operandi
+
+1. **The export helper drops UVs.** `pack` reads them from a snapshot that doesn't hold them, and the read-back doesn't look. The test AI noticed and repaired it by hand. A plain Operandi export keeps them.
+2. **`skin` in the hard surface helper cuts first and pushes after**, which makes the ragged rim above. Swapping the two fixed the mixer's steel band.
+3. **`copy_of` and `cut` leave the part's own smoothing on**, which causes bug 1, and makes parts too heavy for the UV scripts. This cost the test AI about 5 minutes and four rebuilds.
+4. `box` makes small cutters far too dense (reported by the test AI).
+5. The UV checker looks at every visible part, so it can't say `ok` when only one part should have UVs.
+6. The scene checker lists harmless notes under PROBLEMS, and calls the pockets from bug 1 "inside out".
+7. The hard surface skill says to use `camera`, the lighting skill `studio`; nothing says to switch.
