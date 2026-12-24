@@ -1,6 +1,6 @@
 # Kit platform design: one kind of kit, full reach
 
-**Draft 2, 24 December 2026.** The maintainer said on 24 December to start building, on the condition that
+**Draft 3, 24 December 2026.** The maintainer said on 24 December to start building, on the condition that
 existing kits don't break. Section 1.7 is that condition, written as rules. Nothing here is built yet.
 Written against `main` 74086c554. It builds on `docs/design/KIT_API_2.md` (Kit API 4, lanes A to M) and
 keeps KIT-1 to KIT-4. Where it changes that design it says so.
@@ -233,7 +233,9 @@ Jobs only. In a callback they raise.
   section 1.7) whose required arguments are missing opens a dialog built from
   its `[[command.arg]]` rows, as built-in commands do (UIC-80, UIC-92), and headless callers pass the
   arguments. `ask_values` is for questions that come up mid-job.
-- `operandi.Cancelled` ends the job and rolls its undo step back, like any script error.
+- `operandi.Cancelled` ends the job and undoes the edits the job made. An ordinary error is different: the
+  script stops and the edits it already made stay, as they do today [code]. Undoing them would change
+  what existing kits do (P8).
 - Kit dialogs are always the shared dialog component. No kit-drawn dialogs (P6).
 
 ### 2.3 Hear about changes
@@ -259,11 +261,12 @@ its cause, including `kit:<id>`, so a kit can ignore its own edits. The LightWav
 ### 2.4 Remember things
 
 - **User settings:** `operandi.settings.get(key, default)` and `.set(key, value)`. JSON values in
-  `<data>/Kits/settings/<kit id>.json`, written atomically. Uninstall asks whether to keep them.
+  `<data>/kit-settings/<kit id>.json`, written atomically. The folder sits beside `Kits`, not inside it,
+  because every folder inside `Kits` is read as a kit [code]. Uninstall asks whether to keep them.
 - **Preferences page:** `[[setting]]` rows (key, label, kind, default, range, choices, section) make a page
   "Kits > <kit name>" drawn by the shared form (UIC-125). Each is `pref.value kit.<id>.<key>` (UIC-165).
-- **Panel values** (being built in "Fix gaps blocking kit ports") should live in the same file under
-  `panel.<panel>.<key>`, so there is one store per kit. To agree with that thread.
+- **Panel values** stay in `kit-panels.json`, which landed first (#2340). So a kit has two stores: its
+  settings file and its panel values.
 - **Scene data:** `operandi.scene_data.get/set(key)` is one versioned record per kit on the scene, kept
   when the kit is missing (KIT-1). Item packages (lane C) stay the place for per-item data.
 
