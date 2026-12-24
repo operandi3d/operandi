@@ -245,18 +245,25 @@ items added, items removed, scene loaded (`operandi-kit-api/src/event.rs`) [code
 
 | Kind | Carries |
 |---|---|
-| `item_changed` | ids and what changed: transform, channels, mesh, tags, name, visibility, hierarchy |
-| `mode_changed`, `tool_changed`, `tool_values` | selection mode; tool start and drop; values of the active tool |
+| `item_changed` | ids and what changed: `transform`, `channels`, `mesh` (polygon tags included), `keys` (animation), `name`, `visibility`, `hierarchy` |
+| `mode_changed`, `tool_changed`, `tool_values` | selection mode; tool start and drop; values of the active tool, once per drag |
 | `material_changed` | Shader Tree layers touched |
-| `scene_saved`, `scene_closing` | path |
-| `render_started`, `render_frame`, `render_finished` | renderer, frame, outputs |
+| `scene_saved` | path |
+| `render_started`, `render_finished` | renderer and outputs, once per picture |
 | `playback` | started, stopped |
-| `settings_changed` | the kit's own settings (2.4) |
+| `settings_changed` | the kit's own settings (2.4). Arrives with the Preferences pages |
 
-Delivery keeps the lane C rules: after the change is published, one batch per undo step, coalesced, read
-only, 100 ms per batch, resync on overrun. A handler that wants to edit posts a job. Each batch names
-its cause, including `kit:<id>`, so a kit can ignore its own edits. The LightWave bridge's missing
-"transform changed" event is `item_changed`.
+Delivery, as built in #2381: the app looks at the scene once a frame, and only while a kit listens, so
+however many edits lie between two looks they make one set of events. Handlers run on Python's own thread
+and can only read (P5). A handler that wants to edit posts a job. There is no time limit on a handler: a
+slow kit simply finds several events waiting. If more than 256 events (not items: one event lists every
+item a look found) pile up unheard, the kit gets one `resync` instead and reads the scene afresh. Each
+event names its cause (edit, undo, redo, load, time, or `kit:<id>`), so a kit can ignore its own edits.
+The LightWave bridge's missing "transform changed" event is `item_changed`.
+
+Left out on purpose: `scene_closing`, because handlers run after the fact and could no longer read the
+scene that closed (`scene_loaded` already says the old one is gone), and `render_frame`, because started
+and finished already come once per picture. The API 4 worker events of lane C keep their own rules.
 
 ### 2.4 Remember things
 
@@ -267,8 +274,9 @@ its cause, including `kit:<id>`, so a kit can ignore its own edits. The LightWav
   "Kits > <kit name>" drawn by the shared form (UIC-125). Each is `pref.value kit.<id>.<key>` (UIC-165).
 - **Panel values** stay in `kit-panels.json`, which landed first (#2340). So a kit has two stores: its
   settings file and its panel values.
-- **Scene data:** `operandi.scene_data.get/set(key)` is one versioned record per kit on the scene, kept
-  when the kit is missing (KIT-1). Item packages (lane C) stay the place for per-item data.
+- **Scene data:** `operandi.scene_data.get/set(key)` is one record per kit on the scene, kept when the kit
+  is missing (KIT-1). It has no version number of its own: the scene file's version covers the format, and
+  a kit that needs one keeps its own. Item packages (lane C) stay the place for per-item data.
 
 ### 2.5 Commands answer and show state
 
