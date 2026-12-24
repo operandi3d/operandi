@@ -261,6 +261,12 @@ item a look found) pile up unheard, the kit gets one `resync` instead and reads 
 event names its cause (edit, undo, redo, load, time, or `kit:<id>`), so a kit can ignore its own edits.
 The LightWave bridge's missing "transform changed" event is `item_changed`.
 
+Measured in #2381 on 100,000 items (release build, the look alone): 0.0006 ms when nothing changed,
+0.78 ms a frame while the Move tool previews, and 6.7 ms (worst 9.3) once after an edit that moved one
+item. The last figure grows with the size of the scene, not of the edit, because a look walks every item
+once the item list changes. Follow-up: start from the items the undo step touched, so an edit costs by
+what it changed.
+
 Left out on purpose: `scene_closing`, because handlers run after the fact and could no longer read the
 scene that closed (`scene_loaded` already says the old one is gone), and `render_frame`, because started
 and finished already come once per picture. The API 4 worker events of lane C keep their own rules.
