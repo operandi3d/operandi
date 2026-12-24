@@ -146,6 +146,37 @@ fn typing_becomes_one_undo_step_when_it_is_done_and_escape_drops_it() {
 }
 
 #[test]
+fn browsing_bake_folder_keeps_filename() {
+    let (mut a, ctx, id) = app("save:true");
+    let answer: crate::file_chooser::HeldAnswer = Default::default();
+    a.held_panel = Some(answer.clone());
+    type_into(&mut a, &ctx, "File Name", "wall");
+    let shown = draw(&mut a, &ctx, vec![]);
+    let browse = shown.iter().find(|(s, _)| s == "Browse…").unwrap().1;
+    click(&mut a, &ctx, browse);
+    assert!(a.choosing.is_some(), "the folder panel is open");
+    let folder = std::env::temp_dir();
+    *answer.borrow_mut() = Some(Some(folder.clone()));
+    a.poll_choice(&ctx);
+    draw(&mut a, &ctx, vec![]);
+    let item = a.editor.scene.bake_item(id).unwrap();
+    assert_eq!(item.folder, folder.to_string_lossy());
+    assert_eq!(item.pattern, "wall");
+
+    // Browsing again and cancelling also keeps the saved settings.
+    let shown = draw(&mut a, &ctx, vec![]);
+    let browse = shown.iter().find(|(s, _)| s == "Browse…").unwrap().1;
+    click(&mut a, &ctx, browse);
+    assert!(a.choosing.is_some());
+    *answer.borrow_mut() = Some(None);
+    a.poll_choice(&ctx);
+    draw(&mut a, &ctx, vec![]);
+    let item = a.editor.scene.bake_item(id).unwrap();
+    assert_eq!(item.folder, folder.to_string_lossy());
+    assert_eq!(item.pattern, "wall");
+}
+
+#[test]
 fn rows_are_picked_in_order_renamed_and_deleted() {
     let (mut a, ctx, first) = app("");
     run(&mut a, "operandi.bake.item.add");
