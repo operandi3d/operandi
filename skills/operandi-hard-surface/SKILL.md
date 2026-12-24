@@ -41,7 +41,7 @@ paint(pad, "Rubber", (.04, .04, .04), .8)
 
 - **Vents**: cut them, never stick bars on. `box("Vent", (12, 3, 24), ...)`, then `row(vent, 5, (0, 6, 0))`. One set per side, reaching 5 mm or more into the shell and well out of it.
 - **Seam**: a box 1 mm thin, larger than the shell. Cut it last.
-- **Rubber, labels, panels**: `skin` with a rounded `region` box, so the patch follows the curve.
+- **Rubber, labels, panels, trim bands**: `skin`, whose `region` is a part you make first, usually a rounded `box`. The patch follows the curve. If it says "cut first", look closely at the rim.
 
 ## 3. Add the separate parts
 
@@ -55,7 +55,7 @@ paint(pad, "Rubber", (.04, .04, .04), .8)
 
 ## 4. Check
 
-End each run with `report(); camera(35, 18)`, then call the `render` tool and **open the picture**. Viewport pictures hide faults under wireframe. Look from at least three sides: `camera(90, 5)` is from +x, `camera(0, 5)` from +z, `camera(-140, 30)` from behind.
+While you model, end each run with `report(); camera(35, 18)`, then call the `render` tool and **open the picture**. Viewport pictures hide faults under wireframe. Look from at least three sides: `camera(90, 5)` is from +x, `camera(0, 5)` from +z, `camera(-140, 30)` from behind. Once you dress the model, stop using `camera`: `studio` in operandi-materials-lighting takes over the lights and the view.
 
 `report` must say "No failed steps". Then ask of each picture:
 

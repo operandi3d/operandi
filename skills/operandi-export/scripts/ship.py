@@ -12,7 +12,12 @@ START = operandi.history()["mark"]   # everything after this is done by the scri
 BAKED = {"Diffuse Color": "diffuse_color", "Roughness": "roughness"}
 NO_LOOK = (".stl", ".abc", ".ply", ".3mf")   # formats that carry no pictures
 
-def _snap(): return [m for m in operandi.scene_snapshot(geometry="all")["meshes"] if m["visible"]]
+def _snap():
+    out = [m for m in operandi.scene_snapshot(geometry="all", maps="all")["meshes"] if m["visible"]]
+    for m in out:   # Operandi leaves "uvs" out for smoothed parts, but the maps have them
+        maps = {v["name"]: v["values"] for v in m.get("maps", []) if v["kind"] == "uv" and any(c is not None for c in v["values"])}
+        if maps: m["uvs"] = maps.get("Texture") or next(iter(maps.values()))
+    return out
 def _load():
     if not os.path.exists(STATE): raise SystemExit("Run pack() first.")
     return json.load(open(STATE))
@@ -114,8 +119,8 @@ def pack(folder, only=None, leave=(), size=2048, smooth=None):
         if max(abs(a - b) for p, q in zip(old, new) for a, b in zip(p, q)) > 1e-5: raise ValueError("%s doesn't land in the same place as its copy, so it can't be packed" % m["name"])
         faces = _faces(m)
         operandi.mesh_set(m["points"], [f for f, _, _ in faces], item=i, materials=[t for _, t, _ in faces],
-                          **({"uvs": {"Texture": [[tuple(c) for c in u] for _, _, u in faces]}} if m.get("uvs") else {}))
-        state["parts"].append({"id": i, "name": m["name"], "triangles": sum(len(f) - 2 for f, _, _ in faces), "size": [b - a for a, b in zip(*old)]})
+                          **({"uvs": {"Texture": [[c and tuple(c) for c in u] for _, _, u in faces]}} if m.get("uvs") else {}))
+        state["parts"].append({"id": i, "name": m["name"], "uvs": bool(m.get("uvs")) and all(None not in u for _, _, u in faces), "triangles": sum(len(f) - 2 for f, _, _ in faces), "size": [b - a for a, b in zip(*old)]})
     # patterns made by Operandi exist in no other program: bake them into pictures that all parts share
     mats = _materials()
     todo = {}
@@ -127,6 +132,9 @@ def pack(folder, only=None, leave=(), size=2048, smooth=None):
         operandi.export_file(quick, items=ids); state["even"] = {m["name"]: m["pbrMetallicRoughness"]["baseColorFactor"][:3] for m in _glb(quick).get("materials", []) if "baseColorFactor" in m.get("pbrMetallicRoughness", {})}; os.remove(quick)
         users = [(i, m) for i, m in zip(ids, go) if any(t in todo for _, t, _ in _faces(m))]
         _lay_out(users, todo)
+        for p in state["parts"]: p["uvs"] = p["uvs"] or p["id"] in [i for i, _ in users]
+        own = [m["name"] for _, m in users if m.get("uvs")]
+        if own: print("Baked parts get new UVs in the file. These had their own:", ", ".join(own))
         outs = []
         for e in sorted({e for v in todo.values() for e in v}):
             before = {l["layer"] for l in operandi.shader_tree_get()["layers"]}
@@ -173,7 +181,7 @@ def _lay_out(users, todo):
         operandi.select_items([i]); operandi.run("operandi.uv.atlas", name="Texture", angle=math.radians(50), gaps=6, resolution=1024)
         d = operandi.mesh_get(i, data=True); x, y, s = spots[n]; new = []
         for k, (f, tag) in enumerate(zip(d["uvs"]["Texture"], d["materials"])):
-            if tag not in todo and old and old[k]:   # a picture keeps its UVs, moved by whole tiles out of the baked square
+            if tag not in todo and old and old[k] and None not in old[k]:   # a picture keeps its UVs, moved by whole tiles out of the baked square
                 away = 1 + math.ceil(max(0, -min(u for u, _ in old[k])))
                 new.append([(u + away, v) for u, v in old[k]])
             else: new.append([(x + s * u, y + s * v) for u, v in f])
@@ -259,16 +267,18 @@ def _read_back(path, ext, state):
     for g, p in zip(got, want):
         n = g["n"] if "n" in g else tris(g)
         if n != p["triangles"]: bad.append("%s: %d triangles in the file, %d in the scene" % (p["name"], n, p["triangles"]))
+    has = []
     if ext == ".stl":
         lo, hi = _box([q for g in operandi.file_meshes(path)["meshes"] for q in g["points"]])
         print("  a slicer reads it as %s mm (width x depth x height), standing on %.2f" % (" x ".join("%.1f" % (b - a) for a, b in zip(lo, hi)), lo[2]))
     if ext == ".glb":
-        g = _glb(path)
+        g = _glb(path); flat = {n.get("name") for n in g["nodes"] if "mesh" in n and any("TEXCOORD_0" not in q["attributes"] for q in g["meshes"][n["mesh"]]["primitives"])}
+        has = [p["name"] for p in state["parts"] if p.get("uvs")]; bad += ["%s: its UVs are missing" % n for n in has if n in flat]
         for m in g.get("materials", []):
             p = m.get("pbrMetallicRoughness", {})
             print("  material %s: %s%s" % (m["name"], "picture" if "baseColorTexture" in p else "colour " + str([round(c, 2) for c in p.get("baseColorFactor", [1, 1, 1])[:3]]),
                                           "".join(", " + n for n, k in (("shine picture", "metallicRoughnessTexture" in p), ("metal", p.get("metallicFactor", 1) > .5 and "metallicRoughnessTexture" not in p), ("glass", "KHR_materials_transmission" in m.get("extensions", {})), ("glows", any(m.get("emissiveFactor", [])) or "emissiveTexture" in m)) if k)))
-    print("  READ BACK: " + ("; ".join(bad) if bad else "%d part(s), every polygon is there" % len(want)))
+    print("  READ BACK: " + ("; ".join(bad) if bad else "%d part(s), every polygon is there%s" % (len(want), ", UVs on " + ", ".join(has) if has else "")))
 
 def tidy():
     state = _load(); n = 0

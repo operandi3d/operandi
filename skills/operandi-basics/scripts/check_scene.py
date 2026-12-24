@@ -24,14 +24,19 @@ fmt = lambda v: "(" + ", ".join(f"{c*1000:.1f}" for c in v) + ")"
 for m in snap["meshes"]:
     name = m["name"]
     for op in operandi.item_get(m["id"]).get("mesh_stack", []):
-        if op["enabled"] and op["status"] != "ok":
+        notes = op["status"].get("notes") if isinstance(op["status"], dict) else None   # plain remarks aren't problems
+        if op["enabled"] and op["status"] != "ok" and not (notes and not any(n.get("problem") for n in notes)):
             problems.append(f"{name}: step {op['op']} {op['label']} says {op['status']}")
     if not m["visible"] or not m.get("points"):
         continue
     pts = [apply(m["world"], p) for p in m["points"]]
+    same = list(range(len(pts)))
+    if any("boolean" in op["type"] for op in operandi.item_get(m["id"]).get("mesh_stack", [])):
+        first = {}  # cut walls come with their own copies of the rim's points: count those as joined
+        same = [first.setdefault(tuple(round(c, 7) for c in p), i) for i, p in enumerate(pts)]
     polys, at = [], 0
     for p in m["polygons"]:  # curves come along with no normals: leave them out
-        if len(p) > 2 and any(m["normals"][at]): polys.append(p)
+        if len(p) > 2 and any(m["normals"][at]): polys.append([same[i] for i in p])
         at += len(p)
     if not polys:
         problems.append(f"{name}: no polygons to render"); continue

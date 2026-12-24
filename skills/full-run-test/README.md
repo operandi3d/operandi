@@ -7,6 +7,7 @@ after Operandi's bugs are fixed, and compare.
 
 - **Brief:** [brief.md](brief.md), word for word. Replace `KIT` with a new empty working folder and `OUTPUT` with a folder inside it.
 - **Skills:** commit 058944f72, all five folders copied to `KIT/skill`, without the findings list. A second run may use newer skills, but then run the old ones too, or you can't tell which change helped.
+- **Which comparison:** new Operandi with the old skills shows what the bug fixes changed. New Operandi with the newest skills shows where we stand.
 - **AI:** Haiku, a fresh helper with only this prompt: "Read KIT/brief.md and do the job it describes, from start to finish. It holds everything you need."
 - **Operandi:** a separate copy with its own `OPERANDI_DEV_DATA` folder and `OPERANDI_MCP_SOCKET`, new empty scene. Put [op.py](op.py) in `KIT`, with a `tool.sh` that sets `OPX` to the socket and runs `python3 KIT/op.py "$@"`. Save `tool.sh describe` as `KIT/tools.txt`. Every call is logged to `KIT/calls.jsonl`.
 - **Exported file:** open it in Blender with [view.py](view.py) at turn 35 and 145, tilt 14.

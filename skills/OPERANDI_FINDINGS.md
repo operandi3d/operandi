@@ -188,8 +188,10 @@ Everything here was tried again by hand unless it says otherwise. Not checked ag
 
 ### Bugs
 
-1. **Cutting a smoothed part tears it open along the cut.** After a Boolean the old surface is still Catmull-Clark and is smoothed again when drawn, but the new cut walls are not, so the two no longer meet. All steps say `ok`. Smallest case: a smoothed box shape (Merge Meshes, Subdivide), one box cut out: closed before, 300 open edges after. With the part's own smoothing level at 0 the edges meet again. On the mixer it also turned 6,076 polygons into 45,324. Spec question: which kind should cut faces get?
+1. **Cutting a smoothed part tears it open along the cut.** After a Boolean the old surface is still Catmull-Clark and is smoothed again when drawn, but the new cut walls are not, so the two no longer meet. All steps say `ok`. Smallest case: a Catmull-Clark box shape copied into a stack (Merge Meshes, Subdivide), one box cut out: closed before, a row of open edges after. With the part's own smoothing level at 0 the edges meet again. On the mixer it also turned 6,076 polygons into 45,324. Spec question: which kind should cut faces get?
 2. **A script step that ran too long is run again by every later call.** After a UV step hit the 10-second limit, plain questions such as `item_get` took 20 to 30 seconds each. Seen in the call log, not repeated.
+
+3. **`scene_snapshot` leaves out the UVs of smoothed parts.** A cube with a UV map has `uvs`; the same cube as Catmull-Clark has none, though `maps="all"` lists the map with every value. Anything that reads the snapshot, renderer kits included, may miss them.
 
 ### Easy to get wrong, without a warning
 
@@ -199,14 +201,17 @@ Everything here was tried again by hand unless it says otherwise. Not checked ag
 ### Missing or hard to find
 
 1. Python's `mesh_get` has no `evaluated` or `uvs`, though the bridge tool of the same name does.
-2. `scene_snapshot` leaves UVs out unless `maps="all"` is given, and nothing says they were left out.
 
 ### Faults in our own skills, not in Operandi
 
-1. **The export helper drops UVs.** `pack` reads them from a snapshot that doesn't hold them, and the read-back doesn't look. The test AI noticed and repaired it by hand. A plain Operandi export keeps them.
-2. **`skin` in the hard surface helper cuts first and pushes after**, which makes the ragged rim above. Swapping the two fixed the mixer's steel band.
-3. **`copy_of` and `cut` leave the part's own smoothing on**, which causes bug 1, and makes parts too heavy for the UV scripts. This cost the test AI about 5 minutes and four rebuilds.
-4. `box` makes small cutters far too dense (reported by the test AI).
-5. The UV checker looks at every visible part, so it can't say `ok` when only one part should have UVs.
-6. The scene checker lists harmless notes under PROBLEMS, and calls the pockets from bug 1 "inside out".
-7. The hard surface skill says to use `camera`, the lighting skill `studio`; nothing says to switch.
+Fixed after the run, and tried on the mixer, a steam iron and the clock. The versions the run used are at commit 058944f72.
+
+1. **The export helper dropped the UVs of smoothed parts** (because of bug 3) and its read-back didn't look.
+2. **`skin` cut first and pushed after**, which made the ragged rim above. It now pushes first; where the whole form would fold over, it falls back to the old order and says so.
+3. **`copy_of` left the part's own smoothing on**, which caused bug 1 and made parts too heavy for the UV scripts. This cost the test AI about 5 minutes and four rebuilds.
+4. `box` made small cutters far too dense.
+5. The UV skill didn't say how to check only some parts.
+6. The scene checker listed harmless notes under PROBLEMS, and called pockets "inside out".
+7. The hard surface skill says to use `camera`, the lighting skill `studio`; nothing said when to switch.
+
+**Still open:** on a flowing body with slots, the UV helper leaves 3 or 4 overlapping polygons at its best settings.

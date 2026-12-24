@@ -14,7 +14,7 @@ pack("/full/output/folder")  # 2. plain copies of the finished parts
 ```
 
 3. If `pack` names a bake, call the two tools it prints: the bake, then `render_status` until `rendering` is false. The bake answers before it is done.
-4. `ship("name.glb")`, one line per file, `.stl` included. It writes the file, opens it again and compares it with the scene. Every file must end with `READ BACK: ... every polygon is there`. If it doesn't, don't hand it over.
+4. `ship("name.glb")`, one line per file, `.stl` included. It writes the file, opens it again and compares it with the scene. Every file must end with `READ BACK: ... every polygon is there`; for a `.glb` it also names the parts that kept UVs. If it doesn't, don't hand it over.
 5. `tidy()`, always, also when something failed. It takes back everything the helper did. Then check with `scene_info` that the items are the ones you started with. The title may still say the scene was changed; it wasn't, so don't save it.
 
 - `pack(folder, only=["Clock"], leave=["Stand"])` chooses parts by name or id; a group counts with everything under it. Hidden items and anything called "Studio..." stay behind by themselves. Read what `parts()` says stays behind: is it really not part of the model?
@@ -39,6 +39,7 @@ If someone asks for a format that can't carry what they want, deliver it, add th
 Tell the person when it applies:
 
 - **Bump** (fine relief such as rubber grain or weave) is lost. Only patterns on colour and shine are baked; one on glow or metal goes out as one even value. `parts()` says which.
+- A part whose pattern is baked gets new UVs in the file; `pack` names those that had their own. If a painter needs that layout, `leave` the part out of the pack and say so, or give it a plain material first.
 - Lights, cameras and the backdrop stay behind. The other program lights the model its own way, so it won't match the render exactly.
 - Parts come out side by side, not inside their group. Each keeps its own centre, so wheels still turn round their axles.
 - For printing: glass prints as a solid lid (leave it out with `leave`) and pictures don't print at all; loose parts that don't touch print as separate pieces, and walls thinner than about 1 mm may not print. Look at the sizes `parts()` gives.

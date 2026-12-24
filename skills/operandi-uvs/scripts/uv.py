@@ -54,4 +54,4 @@ def test_picture(path=None):
     """Adds the numbered grid over every material. Delete the layer when done."""
     layer = operandi.shader_layer_add(type="image_map", name="UV test picture",
                                       image=path or HERE + "/uv_grid.png")
-    print("Test picture layer:", layer)
+    print("Test picture layer:", layer["layer"])

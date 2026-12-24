@@ -125,24 +125,35 @@ def fit(item, width=6):
 def copy_of(name, source):
     """Live copy of another part, so it can get its own cuts, colour or thickness. Hides the source."""
     i = new(name); _op(i, "pmodel.meshmerge", sources=[source])
-    if o.item_get(source).get("subdivision", {}).get("catmull_clark_polygons"): _op(i, "subdivide.tool.item")   # a copied loft arrives coarse
+    n = o.item_get(source).get("subdivision", {}).get("catmull_clark_polygons")
+    if n:                                                            # a loft: smooth it with steps, 4000 polygons at most, and
+        _op(i, "subdivide.tool.item")                                # not while drawing, which tears every later cut open
+        while n*16 <= 4000: _op(i, "subdivide.tool.item"); n *= 4
+        o.subdivision_set(item=i, catmull_clark_level=0, catmull_clark_render_level=0)
     hide(source); return i
+def _plain(cutter):
+    """A box made by box() needs no grid to cut with; without one the result stays light."""
+    top = (o.item_get(cutter).get("mesh_stack") or [{}])[0]
+    if top.get("type") == "prim.cube.item": o.meshop_set(top["op"], {"segmentsX": 1, "segmentsY": 1, "segmentsZ": 1})
 def cut(item, *cutters):
     """Really cut the cutters out of item."""
     _op(item, "pmodel.triangulate.item")                             # flat triangles cut cleanly, bent quads tear
-    for c in cutters: _op(item, "boolean.meshop.item", driver=c, mode=2); _op(item, "pmodel.triangulate.item")
+    for c in cutters: _plain(c); _op(item, "boolean.meshop.item", driver=c, mode=2); _op(item, "pmodel.triangulate.item")
     hide(*cutters); return item
 def keep_inside(item, region):
     """Keep only what lies inside region."""
-    _op(item, "pmodel.triangulate.item"); _op(item, "boolean.meshop.item", driver=region, mode=1); hide(region); return item
+    _plain(region); _op(item, "pmodel.triangulate.item"); _op(item, "boolean.meshop.item", driver=region, mode=1); hide(region); return item
 def grow(item, mm):
     """Push the whole surface out (or in, with a minus)."""
     _op(item, "xfrm.push.item", dist=mm/1000); return item
 def skin(name, source, region, up=1.0):
-    """A pad (rubber, label, panel) that follows source's surface inside region and stands up mm above it. Hides source, like copy_of: skin the hidden Form, not the Shell.
-    If a cut into the pad fails, build the pad the other way round:
-    keep_inside(copy_of("Pad", grow(copy_of("Grown", form), 1)), region)"""
-    i = copy_of(name, source); keep_inside(i, region); grow(i, up); return i
+    """A pad (rubber, label, trim band) that follows source's surface inside region and stands up mm above it.
+    region = a part, usually a box(). Hides source, like copy_of: skin the hidden Form, not the Shell."""
+    i = keep_inside(grow(copy_of(name, source), up), region)         # grow first: growing a cut edge makes it ragged
+    if all(q["status"] == "ok" for q in o.item_get(i)["mesh_stack"]): return i
+    o.run("item.delete", item=i)                                     # the whole form folds over when grown: cut first after all
+    print(f"{name}: cut first, then raised. Look closely at its rim, it can come out ragged")
+    return grow(keep_inside(copy_of(name, source), region), up)
 
 # --- repeats, edges, colour ----------------------------------------------------
 def row(item, count, step):
@@ -168,7 +179,7 @@ def report():
     snap = o.scene_snapshot(geometry="all"); B, bad = {}, []
     for m in snap["meshes"]:
         for s in o.item_get(m["id"]).get("mesh_stack", []):
-            if s["enabled"] and s["status"] != "ok": bad.append(f'{m["name"]}: {s["label"]} says {json.dumps(s["status"])[:200]}')
+            if s["enabled"] and s["status"] != "ok" and not (isinstance(s["status"], dict) and s["status"].get("notes") and not any(q.get("problem") for q in s["status"]["notes"])): bad.append(f'{m["name"]}: {s["label"]} says {json.dumps(s["status"])[:200]}')
         if not m["visible"] or not m.get("points"): continue
         w = m["world"]; P = [[sum(p[r]*w[r][k] for r in range(3))+w[3][k] for k in range(3)] for p in m["points"]]
         B[m["name"]] = [[min(p[k] for p in P)*1000 for k in range(3)], [max(p[k] for p in P)*1000 for k in range(3)]]

@@ -20,9 +20,9 @@ test_picture()                # numbered grid on everything, for checking
 ```
 
 1. Send that with `python_run`. It prints two `pymeshop_set_code` calls. Make both: until then the UVs are rubbish. They approve the skill's own two scripts, [cut_seams.py](scripts/cut_seams.py) and [finish_uvs.py](scripts/finish_uvs.py).
-2. Send [scripts/check_uvs.py](scripts/check_uvs.py) with `python_run`, with `SIZE = 2048` (the texture size) as a line above it. Every line must say `ok`.
+2. Send [scripts/check_uvs.py](scripts/check_uvs.py) with `python_run`, with `SIZE = 2048` (the texture size) and `ITEMS = [ids]` (only the parts that need UVs) as lines above it. Every line must say `ok`.
 3. `render` and open the picture. Squares must be square and about the same size on every part, and the numbers readable, not mirrored. Look from the back too: that is where the seams are.
-4. Switch the test picture off when you're done, unless it was asked for: `shader_layer_set {layer, enable: false}`.
+4. Switch the test picture off when you're done, unless it was asked for: `shader_layer_set {layer, enable: false}`, with the number `test_picture` printed. Call it once: each call adds another.
 
 If the check complains:
 
@@ -38,7 +38,7 @@ If the check complains:
 
 To change a setting later, use `pymeshop_channels {op, set: [{name, value}]}`; `set` must be a list, and `bend` and `sharp` are plain degrees, type `float`. Don't stack a second set of steps on top.
 
-**Finish the shape before anyone paints:** every edit packs the square again, so pieces move and paint already done no longer lines up. Texture the new item, not the hidden parts. Edit the hidden parts, not the new item. The scripts are approved for this computer only: tell the user that a painter on another machine must approve them in Properties, or export the mesh for them. Above about 10,000 polygons they get slow and can hit the 10-second script limit; then do the parts one at a time.
+**Finish the shape before anyone paints:** every edit packs the square again, so pieces move and paint already done no longer lines up. Texture the new item, not the hidden parts. Edit the hidden parts, not the new item. The scripts are approved for this computer only: tell the user that a painter on another machine must approve them in Properties, or export the mesh for them. Above about 10,000 polygons they get slow and can hit the 10-second script limit. Then do the parts one at a time, or take a Subdivide step off the part first. Until you do, every call waits for the script again.
 
 ## If you work by hand
 
