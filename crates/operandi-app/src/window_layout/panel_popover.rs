@@ -438,6 +438,9 @@ impl Operandi {
                                     .auto_shrink([false, false])
                                     .show(ui, |ui| self.kit_panel_ui(ui, id));
                             }
+                            PopPanel::Form(id) if self.edits_in_place(id) => {
+                                self.edited_toolbox_ui(ui, id)
+                            }
                             PopPanel::Form(id) => {
                                 egui::ScrollArea::vertical()
                                     .auto_shrink([false, false])
