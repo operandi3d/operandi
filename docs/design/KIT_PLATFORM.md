@@ -433,6 +433,47 @@ The same evaluators as exported C functions on the same packet, in the pattern o
 inside step 4, because C++ authors can't port without it. Steve reviews the header before it freezes
 (his list: C interface, versioned tables, no `void *`, bulk arrays, hand-written docs).
 
+### 4.5 Kit surfaces drawn on the graphics card (proposal for #1670)
+
+#1670 lets a kit give one of its items a small WGSL function ("how far is this point from the surface")
+that the view sphere traces. It fits P3 and P6: the kit supplies a function, and Operandi owns the
+camera, the marching, the shading and the depth. It is an evaluator that runs on the graphics card.
+
+**Form.** One drawing route: a primitive in the item drawings (`{"kind": "sdf", "shader", "params",
+"bounds"}`), not a separate `operandi.kit_draw` call with its state on the scene. Reasons:
+
+- Once a public function ships, P8 makes it permanent. Before merge is the cheap moment to choose.
+- Item drawings already have the rules a second route would have to grow again [code, guide
+  `kits/items.md`]: Operandi keeps the answers, so undo, redo and loading are right with no kit work; a
+  click picks the item; a selected item takes the selection colour (UIC-331). The separate route's own
+  guide lists no tint, no picking of the surface, and a timer in the kit that sends drawings again.
+- Display state doesn't belong on the scene, which kit events clone and compare (#2381).
+
+What the primitive needs that item drawings lack today:
+
+- **Inputs from other items.** A draw callback can't call Operandi (section 1.3), so a redraw request
+  alone is not enough. `draw_inputs` on the `[[item]]` names children and linked items: their values and
+  transforms arrive in the arguments, and Operandi asks again when one changes, undo included.
+- **A redraw call** for what Operandi can't see, such as a distance grid the kit finished computing.
+- **No shader text on every drag step.** Compiled shaders stay cached by text, and numbers can come alone.
+- **Numbers as bulk data** (P4), counted in the kit's whole drawing budget, not the per-item list.
+- `[[item]] draw` is API 4. Since step 1 landed, an API 4 kit can also have commands, menus, panels and
+  views, so a kit that draws surfaces can be one.
+
+**Safety.** A kit the user turned on already runs programs, so a shader is no new trust. What is new is
+how it fails: loops inside kit code aren't capped, and a shader that runs too long resets the driver. On
+main a reset saves the recovery journal and restarts Operandi, and the restarted copy does not restart
+again [code, `graphics/gpu_reset.rs`]. A kit that sends the same shader after the restart would leave
+that copy unable to draw. So:
+
+- **Required:** Operandi remembers which kit surfaces were drawing when the device was lost, and the
+  restarted copy leaves them off (the item's box, and a message naming the kit) until the user turns them
+  back on. The worst case is then one restart, with the work recovered.
+- With that rule, loops in kit code can stay allowed. Without it they should be refused: bounding them is
+  not cheap, but finding one is (a loop statement in the checked module).
+- Later, by measuring and not by a cap (P7): time a surface's pass and march a slow one at lower
+  resolution, with the reason in its status.
+
 ## 5. Step 5: on demand
 
 Each already has a design section in KIT_API_2. Build one when a real kit is waiting for it.
