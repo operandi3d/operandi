@@ -356,6 +356,32 @@ fn wire_cost(b: &Bench, a: &mut Operandi, name: &str) {
     a.display.settings.drawing.item_mode_wireframe = false;
     turn(a, "no_wire");
     a.display.settings = shown;
+    // The view is turning, so the turns above had Fade More Wireframe
+    // While Navigating; this one has the wire of a view standing still.
+    let thin = a.viewport_preferences.fade_wire_more_moving;
+    a.viewport_preferences.fade_wire_more_moving = false;
+    turn(a, "standing_still");
+    a.viewport_preferences.fade_wire_more_moving = thin;
+    // OPERANDI_PERF_MOVING=<gone>:<full>,...: other fade lengths in points
+    // for the moving view.
+    for trial in std::env::var("OPERANDI_PERF_MOVING")
+        .unwrap_or_default()
+        .split(',')
+    {
+        let Some(lengths) = trial
+            .split_once(':')
+            .and_then(|(gone, full)| Some([gone.parse().ok()?, full.parse().ok()?]))
+        else {
+            continue;
+        };
+        *crate::gpu::MOVING_TRIAL
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(lengths);
+        turn(a, &format!("moving_{}", trial.replace(':', "_")));
+    }
+    *crate::gpu::MOVING_TRIAL
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = None;
     // OPERANDI_PERF_ZOOM=<factor>: the scene as shown again from that many
     // times nearer (below 1: further), where the fade leaves less or more.
     if let Some(zoom) = std::env::var("OPERANDI_PERF_ZOOM")

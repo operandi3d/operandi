@@ -102,4 +102,6 @@ pub(crate) mod wire_crowd;
 pub(crate) mod wire_fade_tests;
 #[cfg(test)]
 mod wire_marks_tests;
+#[cfg(test)]
+pub(crate) mod wire_moving_tests;
 pub(crate) mod wire_pull;

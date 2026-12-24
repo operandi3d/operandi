@@ -75,6 +75,10 @@ pub struct Look {
     /// Fade Wireframe on Small Polygons (Preferences > Display): the plain
     /// wire of edges only a few points long fades out (`wire_fade`).
     pub fade_small_wire: bool,
+    /// Fade More Wireframe While Navigating (Preferences > Display) is on
+    /// and the view is being turned, panned or zoomed: the fade reaches
+    /// larger polygons for now (`WIRE_FADE_MOVING`).
+    pub wire_thinned: bool,
     /// UVT-114 Checker (the view's Display menu; an approved Operandi
     /// extra, uv_checker.rs): fills show the numbered check through their
     /// UVs.
@@ -143,6 +147,18 @@ fn wire_gone(camera: &[f32; 24], whole: glam::DMat4, bounds: Option<([f32; 3], [
     across.is_finite() && across < f64::from(WIRE_FADE_GONE)
 }
 pub const WIRE_FADE_FULL: f32 = 6.;
+/// Fade More Wireframe While Navigating: `WIRE_FADE_GONE` and
+/// `WIRE_FADE_FULL` while the view is being turned, panned or zoomed. On a
+/// 47M-polygon scene of 1,856 parts, 16M wire strokes a frame were long
+/// enough to show and the wire took 41 of a frame's 76 ms; no other
+/// choice of what to send made it cheaper (2026-12-24). Sharp edges and
+/// open borders stay, so the shapes read while they move; the full wire
+/// is back in the first frame after (Jason, 2026-12-24).
+pub const WIRE_FADE_MOVING: [f32; 2] = [8., 16.];
+/// Other lengths for `WIRE_FADE_MOVING`, to time them on a real scene
+/// (tools/perf_big_scenes_tests.rs).
+#[cfg(test)]
+pub(crate) static MOVING_TRIAL: std::sync::Mutex<Option<[f32; 2]>> = std::sync::Mutex::new(None);
 /// How far apart crowded strokes (wire_crowd.rs) count as being, of their
 /// length: paving with bevelled gaps has about five lines a stone each way,
 /// of which some lie behind others (Operandi's choice, provisional).
@@ -188,11 +204,70 @@ pub const CLEAR_BINDING: u32 = ENV_BINDING + 1;
 /// The scene group binding of the picture behind see-through surfaces
 /// (`BehindGpu`): refraction shifts what they show of it.
 pub const BEHIND_BINDING: u32 = CLEAR_BINDING + 1;
+/// How long after its camera last changed a view still counts as moving
+/// (`ViewportGpu::view_moving`): a slow drag or a gliding zoom has frames
+/// between two steps, and the full wire in those would stutter.
+pub const MOVING_HOLD: std::time::Duration = std::time::Duration::from_millis(250);
+/// Views whose last camera is remembered (`ViewportGpu::view_moving`);
+/// past it the list starts again, as after many layout changes.
+const MOVED_VIEWS: usize = 64;
+
+impl ViewportGpu {
+    /// Whether the view whose corner is at `corner` in the window is being
+    /// turned, panned or zoomed: `camera` is not its last frame's, or was
+    /// not `MOVING_HOLD` ago. With how long until that runs out, for a
+    /// view to draw itself still again (none when the camera changed in
+    /// this very frame: the next frame asks again).
+    pub(crate) fn view_moving(
+        &mut self,
+        corner: [i32; 2],
+        camera: &[f32; 24],
+    ) -> (bool, Option<std::time::Duration>) {
+        if self.moved.len() > MOVED_VIEWS {
+            self.moved.clear();
+        }
+        let now = std::time::Instant::now();
+        let Some((last, changed)) = self.moved.get_mut(&corner) else {
+            self.moved.insert(corner, (*camera, None));
+            return (false, None);
+        };
+        if last != camera {
+            *last = *camera;
+            *changed = Some(now);
+            return (true, Some(MOVING_HOLD));
+        }
+        match changed.map(|at| now.duration_since(at)) {
+            Some(since) if since < MOVING_HOLD => (true, Some(MOVING_HOLD - since)),
+            _ => {
+                *changed = None;
+                (false, None)
+            }
+        }
+    }
+}
+
 impl Look {
     /// Fade Wireframe on Small Polygons applies: wireframe-only groups
     /// never fade, or a dense mesh would vanish.
     pub fn fades_small_wire(&self) -> bool {
         self.fade_small_wire && self.fills()
+    }
+    /// The fade's two lengths in points for this frame: an edge drawn
+    /// shorter than the first has no wire, one longer than the second its
+    /// full wire (`WIRE_FADE_GONE`, `WIRE_FADE_FULL`; `WIRE_FADE_MOVING`
+    /// while the view moves).
+    pub fn wire_fade(&self) -> [f32; 2] {
+        #[cfg(test)]
+        if self.wire_thinned
+            && let Some(trial) = *MOVING_TRIAL.lock().unwrap_or_else(|e| e.into_inner())
+        {
+            return trial;
+        }
+        if self.wire_thinned {
+            WIRE_FADE_MOVING
+        } else {
+            [WIRE_FADE_GONE, WIRE_FADE_FULL]
+        }
     }
     pub fn of(group: crate::view_display::Group) -> Self {
         Self {
@@ -207,6 +282,7 @@ impl Look {
             matcap: crate::matcap::Choice::default(),
             env: EnvLook::default(),
             fade_small_wire: false,
+            wire_thinned: false,
             checker: false,
             weights: false,
             distortion: false,
@@ -381,8 +457,8 @@ impl Look {
         .chain([
             // Wireframe-only groups never fade: a dense mesh would vanish.
             if self.fades_small_wire() { 1. } else { 0. },
-            WIRE_FADE_GONE,
-            WIRE_FADE_FULL,
+            self.wire_fade()[0],
+            self.wire_fade()[1],
             WIRE_FADE_SHARP.to_radians().cos(),
         ])
         .chain([
@@ -1384,6 +1460,9 @@ pub struct ViewportGpu {
     cameras: std::collections::BTreeMap<u32, (wgpu::Buffer, wgpu::BindGroup)>,
     /// Active, inactive and hovered polygon looks per view.
     looks: std::collections::BTreeMap<u32, [(wgpu::Buffer, wgpu::BindGroup); 3]>,
+    /// Each view's camera in its last frame and when it last changed, by
+    /// the view's corner in the window (`view_moving`).
+    moved: std::collections::HashMap<[i32; 2], ([f32; 24], Option<std::time::Instant>)>,
     /// The current view's wire looks, shared by items with the same Draw Options colour.
     wire_looks: std::collections::BTreeMap<[u8; 4], [(wgpu::Buffer, wgpu::BindGroup); 2]>,
     /// Geometry per item, shared by every view.
@@ -1617,6 +1696,7 @@ impl ViewportGpu {
             look_layout,
             cameras: Default::default(),
             looks: Default::default(),
+            moved: Default::default(),
             wire_looks: Default::default(),
             resident: Default::default(),
             targets: Default::default(),
@@ -3960,8 +4040,9 @@ impl ViewportGpu {
                 if b.edge_count > 0 && world.looks[k].wire() {
                     let look = self.wire_look_group(world, view, *id, k);
                     // A big mesh under a fade: only what the fade leaves.
+                    let gone = world.looks[k].wire_fade()[0];
                     let faded = (!over && world.looks[k].fades_small_wire())
-                        .then(|| self.faded_wire(b, &world.camera))
+                        .then(|| self.faded_wire(b, &world.camera, gone))
                         .flatten();
                     let [sent, kept] = faded.as_ref().map_or([b.strokes(), 0], FadedWire::strokes);
                     crate::graphics::draw_calls::wire(sent, kept, faded.is_some());
@@ -4033,7 +4114,7 @@ impl ViewportGpu {
             if b.whole {
                 let faded = world.looks[0]
                     .fades_small_wire()
-                    .then(|| self.faded_wire(b, &world.camera))
+                    .then(|| self.faded_wire(b, &world.camera, world.looks[0].wire_fade()[0]))
                     .flatten();
                 if faded.is_some() || b.per_stroke {
                     std::mem::take(&mut runs).draw(pass, 1, 3);
@@ -4281,7 +4362,12 @@ impl ViewportGpu {
     /// What of big mesh `b`'s wire this view sends under Fade Wireframe on
     /// Small Polygons (gpu_scene.rs `WireCull::runs`); `None` to send all
     /// of it as any other mesh's.
-    fn faded_wire<'a>(&self, b: &'a ResidentBuffers, camera: &[f32; 24]) -> Option<FadedWire<'a>> {
+    fn faded_wire<'a>(
+        &self,
+        b: &'a ResidentBuffers,
+        camera: &[f32; 24],
+        gone: f32,
+    ) -> Option<FadedWire<'a>> {
         let wire = b.wire.as_deref()?;
         let Store::Own(chunks) = &*b.edges else {
             return None;
@@ -4289,9 +4375,7 @@ impl ViewportGpu {
         if crate::gpu_scene::reference_drawing() {
             return None;
         }
-        let runs = wire
-            .cull
-            .runs(camera, b.matrix, b.strokes() as u32, WIRE_FADE_GONE)?;
+        let runs = wire.cull.runs(camera, b.matrix, b.strokes() as u32, gone)?;
         Some(FadedWire {
             wire,
             chunks,

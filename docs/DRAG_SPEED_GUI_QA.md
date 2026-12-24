@@ -47,3 +47,8 @@ of about a million polygons (a Sphere subdivided until it has ~1M, or
 16. Select a different item so the dense mesh is inactive: blue-grey
     brackets mark its box corners. Display > Colors > Geometry > Dense Mesh
     Box changes their colour.
+17. A mesh whose polygons are about 8 points across on screen (full wire
+    while still): orbit, pan or zoom and most of its wire drops out, sharp
+    edges and borders staying; it is back a moment after you stop.
+    Preferences > Display > Fade More Wireframe While Navigating off: the
+    wire stays the same while you navigate. A tool drag never thins it.
