@@ -72,7 +72,7 @@ for m in snap["meshes"]:
     print(f"{name} (id {m['id']}): {len(polys)} polygons, {len(pieces)} piece(s), min {fmt(lo)} max {fmt(hi)} mm")
     if inside: problems.append(f"{name}: {inside} piece(s) inside out (flip the polygons, unless it is an open lining meant to be seen from inside)")
     if open_pieces: problems.append(f"{name}: {len(open_pieces)} piece(s) with open edges (fine only for sheets)")
-    if folds: problems.append(f"{name}: {folds} edge(s) folded sharper than {FOLD} deg (a bevel wider than the part, or a very thin rim: look closely)")
+    if folds: problems.append(f"{name}: {folds} edge(s) folded sharper than {FOLD} deg (a bevel wider than the part, or a thin rim or slot; square-cut bands and slots are fine: look closely)")
     if flat: problems.append(f"{name}: {flat} polygon(s) with no area")
 for i, (name, lo, hi) in enumerate(boxes):
     if len(boxes) > 1 and not any(all(lo[k] <= h[k] + 1e-5 and l[k] <= hi[k] + 1e-5 for k in range(3))

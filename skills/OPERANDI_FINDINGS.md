@@ -237,3 +237,7 @@ whose Base Mesh is empty, which is every part built only from steps.
 unwrapping. The helper now cuts them there. Two more faults turned up and are fixed: it failed on parts with creased
 edges, which left thousands of loose islands that the checker called `ok`, and borders on rounded forms were ragged.
 Both mixer bodies, an iron, a drill and nine simpler shapes now pass the checker.
+
+**Found in the telephone test (same build):** a loft smoothed with steps, then cut with a Boolean, and with its own
+smoothing level at 0, renders with smeared shading round the cut. The exported `.glb` of the same part looks clean.
+A Freeze step before the cut avoids it. Not checked against the issue list.

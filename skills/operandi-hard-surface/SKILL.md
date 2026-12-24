@@ -63,6 +63,7 @@ While you model, end each run with `report(); camera(35, 18)`, then call the `re
 2. Is any part too fat, too thin or the wrong shape beside its neighbour? Compare with your table.
 3. Does anything float, stick out or look glued on? Is every joint one clean line, not a wavy one?
 4. Is there a big empty surface where the real thing has a detail?
+5. Does each working part face the way it is used: a spout outward, a grille toward the ear, a dial toward the hand? Does it sit on its surface at the same slope?
 
 Fix the worst fault and render again. Three rounds at least.
 

@@ -28,7 +28,7 @@ If the check complains:
 
 | It says | Do |
 |---|---|
-| stretched or mirrored | set `bend` to 90 (more, flatter pieces) |
+| stretched, mirrored or no UV area | set `bend` to 90 (more, flatter pieces) |
 | overlapping | rare: the helper cuts pieces that would lie on themselves. Try `bend` 90, then 45, and look at the places it names |
 | torn into many islands | a script step isn't approved, or the mesh has loose or doubled polygons |
 | seams in plain sight | `hide=(x, y, z)`: the direction seams should face. Default is back and below |

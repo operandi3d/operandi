@@ -88,16 +88,31 @@ def _texture(tag, type, effect, size, turn=(0, 0, 0), **more):
         operandi.run("transform.channel", item=loc, name="rot." + a, value=math.radians(r))
     return layer
 
+def _own_axis(tag, axis=None):
+    """The part's own axis that points along a world axis, or its longest one. Textures turn with the part."""
+    found = []
+    for m in operandi.scene_snapshot(geometry="all")["meshes"]:
+        if not m["visible"] or tag not in m.get("tags", []): continue
+        used = {p for f, t in zip(m["polygons"], m["tags"]) if t == tag for p in f}
+        size = [max(m["points"][p][k] for p in used) - min(m["points"][p][k] for p in used) for k in range(3)]
+        size = [s * math.dist((0, 0, 0), m["world"][k][:3]) for k, s in enumerate(size)]
+        lean = [abs(m["world"][k]["xyz".index(axis)]) / (math.dist((0, 0, 0), m["world"][k][:3]) or 1) if axis else size[k] for k in range(3)]
+        found.append((max(size), "xyz"[lean.index(max(lean))], m["name"]))
+    if not found: return axis or "x"
+    best = max(found)[1]; other = [n for _, a, n in found if a != best]
+    if other: print(f"{tag}: the pattern can't suit all its parts; it runs another way on {', '.join(other)}. Give those a material of their own.")
+    return best
+
 TURNS = {"x": (0, 0, 0), "y": (0, 0, 90), "z": (0, 90, 0)}  # the wood texture grows along its own X
 
-def wood(tag, light=(.30, .13, .05), dark=(.10, .035, .012), along="x", ring=12):
-    """Grain that runs along x, y or z; ring is the distance between grain lines."""
+def wood(tag, light=(.30, .13, .05), dark=(.10, .035, .012), along=None, ring=12):
+    """Grain along the longest side of the part, or along world x, y or z; ring is the distance between grain lines."""
     long = [ring * 12, ring * 4, ring * 4]  # stretched along the grain, or the lines look like blobs
-    return _texture(tag, "wood", "Diffuse Color", long, TURNS[along], filler_color=list(light), ring_color=list(dark))
+    return _texture(tag, "wood", "Diffuse Color", long, TURNS[_own_axis(tag, along)], filler_color=list(light), ring_color=list(dark))
 
 def cloth(tag, yarn, gap, faces="z", thread=1.5):
     """Woven yarn over a darker gap, with relief. faces: the axis the cloth faces; from the side it is only stripes."""
-    turn = {"x": (0, 0, 0), "y": (0, 0, 90), "z": (0, 90, 0)}[faces]
+    turn = {"x": (0, 0, 0), "y": (0, 0, 90), "z": (0, 90, 0)}[_own_axis(tag, faces)]
     look = dict(yarn_width=.8, roundness=.8)
     operandi.material_set(material=tag, bump_amplitude=thread / 4000)
     _texture(tag, "weave", "Bump", thread * 2, turn, **look)

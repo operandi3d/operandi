@@ -14,7 +14,7 @@ dress(["Body", "Lid"], "Blue Enamel", "enamel", (.02, .06, .2))
 dress("Hinge", "Brass", "metal", "brass"); worn("Brass")
 dress("Window", "Clear Glass", "glass")
 glow("Lamp", "Lamp Glow", (1, .45, .12))
-dress("Shelf", "Oak", "varnish"); wood("Oak", light=(.45, .25, .1), dark=(.2, .09, .03), along="x", ring=15)
+dress("Shelf", "Oak", "varnish"); wood("Oak", light=(.45, .25, .1), dark=(.2, .09, .03), ring=15)
 studio("light", turn=25, tilt=12)
 check()
 ```
@@ -27,8 +27,8 @@ Then call the `render` tool with a full path, open the picture, and send `judge(
 - Kinds: `enamel`, `paint`, `plastic`, `rubber`, `wood`, `varnish`, `cloth`, `paper`, `metal`, `satin` (brushed metal), `glass`. Extra values go straight through: `dress(p, "Red", "plastic", (.4, .02, .02), roughness=.5)`.
 - Metal colours by name: `brass copper gold steel chrome aluminium iron`.
 - **Colours are linear and render much lighter than the numbers look.** A dark green is (.01, .05, .02), walnut (.12, .05, .02), black rubber (.02, .02, .02). Keep every number under .8.
-- **Something must break up each large surface**: `wood` or `cloth` for the pattern, `worn` for uneven shine on metal and plastic, `grain` for fine bumps on rubber, leather and cast metal. Keep it faint. You should notice it only when it is missing.
-- `wood`: grain runs `along` the longest side of the part; `ring` is the distance between lines, 5 for a small handle, 15-25 for a cabinet. `cloth`: `faces` is the side you look at; make `thread` big enough to see, about 1/60 of the part's width.
+- **Something must break up each large surface**: `wood` or `cloth` for the pattern, `worn` for uneven shine on metal and plastic, `grain` for fine bumps on rubber, leather and cast metal. Keep it faint. You should notice it only when it is missing. **Not on a part someone will paint:** baking `wood`, `cloth` or `worn` for export replaces its UVs.
+- `wood`: grain runs along the longest side of the part, unless you say `along`; `ring` is the distance between lines, 5 for a small handle, 15-25 for a cabinet. `cloth`: `faces` is the side you look at; make `thread` big enough to see, about 1/60 of the part's width.
 - `glow`: pick a much stronger colour than you want to see. Flat lit faces (dials, screens) need `strength` about 1, bulbs and flames 1.3-2.
 - Glass needs real thickness, two surfaces. Whatever is behind it must be worth seeing.
 

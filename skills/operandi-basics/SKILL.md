@@ -11,7 +11,7 @@ Written for test builds from 94f552910 (24 December 2026) on. Older builds have 
 
 ## Working rules
 
-- `scene_info` first. If you were asked to change this scene, keep its steps and change only what was asked. If it holds work nobody mentioned, stop and ask. Otherwise start with `scene_new {empty_mesh: false}`, which leaves out the empty starting mesh.
+- `scene_info` first. If you were asked to change this scene, keep its steps and change only what was asked. If it holds work nobody mentioned, stop and ask. Otherwise start with `scene_new {empty_mesh: false}`, which leaves out the empty starting mesh; add `discard: true` to start over from your own unsaved work.
 - Write a part list with real sizes first. One named mesh item per real part. Parts that join overlap by a few millimetres.
 - Build with Mesh Stack steps (`meshop.create`, then `meshop_set`), so the model stays editable. Steps run bottom to top. Use `operandi.mesh.setData` for outlines, paths and shapes no step can make, not for finished geometry.
 - To resize a turned part later, send new outline points with `setData {item, points}`. The steps stay.

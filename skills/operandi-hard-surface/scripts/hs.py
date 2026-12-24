@@ -26,7 +26,7 @@ def new(name):
     if any(i["name"] == name for i in o.items()): raise ValueError(f"there is already a part called {name}")
     return o.create_item("mesh", name=name, parent=None)
 def place(item, at=(0, 0, 0), turn=(0, 0, 0)):
-    """Move and turn a part. turn = degrees about x, y, z."""
+    """Put a part at this world position with this turn, whatever it had before. turn = degrees about x, y, z."""
     o.run("item.transform", item=item, translation=[c/1000 for c in at], rotation=[math.radians(c) for c in turn])
     return item
 def shift(by, *items):
@@ -129,6 +129,7 @@ def copy_of(name, source):
     if n:                                                            # a loft: smooth it with steps, 4000 polygons at most, and
         _op(i, "subdivide.tool.item")                                # not while drawing, which tears every later cut open
         while n*16 <= 4000: _op(i, "subdivide.tool.item"); n *= 4
+        _op(i, "freeze.meshop.item")                                 # plain polygons from here on: smoothed ones shade smeared round a cut
         o.subdivision_set(item=i, catmull_clark_level=0, catmull_clark_render_level=0)
     hide(source); return i
 def _plain(cutter):

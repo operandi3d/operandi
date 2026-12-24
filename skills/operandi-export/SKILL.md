@@ -20,6 +20,7 @@ pack("/full/output/folder")  # 2. plain copies of the finished parts
 - `pack(folder, only=["Clock"], leave=["Stand"])` chooses parts by name or id; a group counts with everything under it. Hidden items and anything called "Studio..." stay behind by themselves. Read what `parts()` says stays behind: is it really not part of the model?
 - `pack(folder, smooth=4)` makes round parts finer. Use it for 3D prints, where every flat facet shows. For games leave it out.
 - `size=1024` for small web files; 2048 is the default.
+- The pictures it bakes are written into that folder and `tidy` leaves them there. The `.glb` has its own copies, so you can delete them.
 - To pack again with other settings, `tidy()` first.
 
 ## Which format
