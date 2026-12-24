@@ -5,7 +5,7 @@
 #   scripts/kit-compat.sh --save    run them, save the report as the new one
 #
 # Downloads each kit in fixtures/kit-corpus/kits.txt at its commit (once, to
-# target/kit-corpus), adds the kits in this repository, and installs, turns
+# development/kit-corpus), adds the kits in this repository, and installs, turns
 # on, uses and removes each one in a test app without a window. The report
 # (fixtures/kit-corpus/report.txt) lists every part each kit registers and
 # what each of its commands, menu entries and buttons said and did.
@@ -17,7 +17,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
-CORPUS=$ROOT/target/kit-corpus
+# Not in target/: the build cache in CI deletes files it doesn't know there.
+CORPUS=$ROOT/development/kit-corpus
 SAVED=$ROOT/fixtures/kit-corpus/report.txt
 SAVE=0
 case "${1:-}" in
@@ -34,14 +35,24 @@ rm -rf "$CORPUS/kits"
 mkdir -p "$CORPUS/kits"
 while read -r repo commit; do
     case "$repo" in "" | "#"*) continue ;; esac
+    # Always --git-dir, never -C: in a damaged download, -C would quietly use
+    # the repository around it, this one.
     git=$CORPUS/git/$repo
-    if ! git -C "$git" cat-file -e "$commit^{commit}" 2>/dev/null; then
-        [ -d "$git" ] || git init --quiet --bare "$git"
-        git -C "$git" fetch --quiet --depth 1 \
+    if ! git --git-dir="$git" cat-file -e "$commit^{commit}" 2>/dev/null; then
+        if ! git --git-dir="$git" rev-parse --git-dir >/dev/null 2>&1; then
+            rm -rf "$git"
+            git init --quiet --bare "$git"
+        fi
+        git --git-dir="$git" fetch --quiet --depth 1 \
             "https://github.com/operandi3d/$repo" "$commit"
     fi
     mkdir "$CORPUS/kits/$repo"
-    git -C "$git" archive "$commit" | tar -x -C "$CORPUS/kits/$repo"
+    git --git-dir="$git" archive "$commit" | tar -x -C "$CORPUS/kits/$repo"
+    if [ -z "$(find "$CORPUS/kits/$repo" -name kit.toml -print -quit)" ]; then
+        echo "$repo: the download holds no kit.toml. This is a problem with the" >&2
+        echo "download, not with a kit or the change being checked." >&2
+        exit 1
+    fi
 done <fixtures/kit-corpus/kits.txt
 mkdir "$CORPUS/kits/in-repo"
 cp -R examples/kits "$CORPUS/kits/in-repo/examples"
