@@ -69,6 +69,35 @@ pub(crate) fn wire_sent() -> [u64; 3] {
     [0, 1, 2].map(|k| WIRE[k].load(Ordering::Relaxed))
 }
 
+/// Wire strokes in clusters a view kept whole (gpu_scene.rs
+/// `WireCull::runs`), by why: 0 the cluster reaches the eye; 1 its middle
+/// stroke shows, measured at the cluster's centre; 2 its middle stroke
+/// shows only by the cautious measure (the cluster's nearest point, the
+/// view's slant); 3 only its longest strokes show.
+#[cfg(test)]
+static KEPT: [AtomicU64; 4] = [
+    AtomicU64::new(0),
+    AtomicU64::new(0),
+    AtomicU64::new(0),
+    AtomicU64::new(0),
+];
+
+/// Records `strokes` strokes of a cluster kept whole for reason `why`
+/// (`KEPT`).
+#[inline]
+pub(crate) fn wire_kept(why: usize, strokes: u64) {
+    #[cfg(test)]
+    KEPT[why].fetch_add(strokes, Ordering::Relaxed);
+    #[cfg(not(test))]
+    let _ = (why, strokes);
+}
+
+/// The strokes of clusters kept whole so far, by reason (`KEPT`).
+#[cfg(test)]
+pub(crate) fn wire_kept_so_far() -> [u64; 4] {
+    [0, 1, 2, 3].map(|k| KEPT[k].load(Ordering::Relaxed))
+}
+
 #[cfg(test)]
 mod tests {
     use crate::*;

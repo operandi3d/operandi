@@ -325,6 +325,7 @@ fn wire_cost(b: &Bench, a: &mut Operandi, name: &str) {
         // The switch's own frame is not the turn's.
         b.frame(a, vec![]);
         let (sent, calls) = (draw_calls::wire_sent(), draw_calls::total());
+        let kept = draw_calls::wire_kept_so_far();
         let mut frames = Vec::new();
         for _ in 0..120 {
             a.camera.yaw += std::f64::consts::TAU / 120.;
@@ -342,6 +343,12 @@ fn wire_cost(b: &Bench, a: &mut Operandi, name: &str) {
             (now[1] - sent[1]) / n,
             (now[2] - sent[2]) / n,
             (draw_calls::total() - calls) / n,
+        );
+        let kept_now = draw_calls::wire_kept_so_far();
+        let why = [0, 1, 2, 3].map(|k| (kept_now[k] - kept[k]) / n);
+        println!(
+            "PERF {name}/wire_{what}_kept_whole reaches_eye={} middle_shows={} middle_shows_cautiously={} only_longest_show={}",
+            why[0], why[1], why[2], why[3]
         );
     };
     turn(a, "as_shown");

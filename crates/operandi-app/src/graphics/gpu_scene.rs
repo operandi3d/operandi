@@ -711,6 +711,10 @@ pub struct WireCluster {
     /// The longest stroke that can fade (0 when none can); a crowded one
     /// counts for less, as it fades earlier (gpu.rs `CROWDED_APART`).
     pub longest: f32,
+    /// The middle length of its strokes that can fade (0 when none can):
+    /// tells a cluster most of whose wire shows from one kept for a few
+    /// long strokes (draw_calls.rs `wire_kept`).
+    pub typical: f32,
     /// Where the cluster's strokes end in `WireCull::features` (the one
     /// before it says where they start).
     pub features_end: u32,
@@ -767,6 +771,13 @@ impl WireCull {
             })
             .collect();
         let alone = long_alone(&lengths);
+        let mut fading: Vec<f32> = lengths.iter().flatten().copied().collect();
+        let middle = fading.len() / 2;
+        let typical = if fading.is_empty() {
+            0.
+        } else {
+            *fading.select_nth_unstable_by(middle, f32::total_cmp).1
+        };
         let mut longest = 0f32;
         for (k, length) in lengths.iter().enumerate() {
             match length {
@@ -778,6 +789,7 @@ impl WireCull {
             centre: centre.to_array(),
             radius,
             longest,
+            typical,
             features_end: 0,
         }
     }
@@ -935,6 +947,20 @@ impl WireCull {
                 longest > f64::from(gone)
             };
             let run = if cluster.longest > 0. && shows {
+                // Why it is kept whole (a test-only tally).
+                let typical = f64::from(cluster.typical) * view.scale * points;
+                let why = if !perspective {
+                    usize::from(typical <= f64::from(gone)) * 3
+                } else if nearest <= near {
+                    0
+                } else if typical / z > f64::from(gone) {
+                    1
+                } else if typical * slant / nearest > f64::from(gone) {
+                    2
+                } else {
+                    3
+                };
+                crate::graphics::draw_calls::wire_kept(why, WIRE_CLUSTER as u64);
                 let first = (c * WIRE_CLUSTER) as u32;
                 WireRun::Strokes(first..(first + WIRE_CLUSTER as u32).min(strokes))
             } else if features.is_empty() {
