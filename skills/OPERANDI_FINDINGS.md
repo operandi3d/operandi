@@ -77,15 +77,17 @@ primitives and on a small watering can of 7 stack parts and 1,300 polygons.
 7. **Radial Sweep's V option maps every polygon mirrored.**
 8. **Edge Bevel and Boolean leave overlapping, mirrored UVs** on a part that had good ones (bevelled cube: 42 of 54 polygons overlap, 20 mirrored). Spec question: what should they do?
 9. **Create UV Map, planar, cylindrical or spherical, flattens end caps to nothing** and says `ok`. May be intended.
-10. **UV Transform with no target does nothing and says `ok`.** Two of four test AIs took it for a way to scale islands.
+10. **UV Transform with no target does nothing and says `ok`.** Three of the test AIs took it for a way to scale islands.
 11. **`mesh_check` reads only the Base Mesh of a stack part**, though its description says otherwise, and skips parts whose Base Mesh is empty.
-12. **`render` with `samples: 64` does 48**, without saying why.
+12. **`render` with `samples: 64` answers `samples: 48`.** One test AI traced it to the adaptive threshold: at 0 it does 64. The answer should say so.
 13. **`pymeshop_channels` ignores `set` when it isn't a list**, silently.
 14. **`operandi.uv.export` writes the file but answers "Unknown command"** (already filed, #2221).
+15. **The Pack UVs step ignores its tile and region.** `udim`, `region`, `regionX/Y/W/H`, `tileU/V` are accepted and shown, but a cube's UVs stay in the first tile, full size, whatever they are set to. It also makes overlapping parts look placed: one test AI gave ten parts their own regions and reported success, with every part on top of the others.
+16. **`uv.pack` into a region spills over its edge** when the pieces don't fit, without saying so (one test run, not repeated).
 
 ### Missing or hard to find
 
-1. **No live way to pack several items into one square**, and no way found to pack several items into one tile at all. All four test AIs wanted this.
+1. **No live way to pack several items into one square**, and no way found to pack several items into one tile at all. Nearly every test AI asked for this.
 2. **The UV Unwrap step has no seam input.** The Set Seam step doesn't reach it. Edge Split before and Vertex Merge after works, but nothing says so.
 3. **Curve Sweep makes no UVs.** Handles, cables and spouts start with nothing.
 4. **Transform UV Map has no scale.**

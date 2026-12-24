@@ -1,12 +1,15 @@
 # Tidies and packs UV pieces: bent strips and fans of quads become straight
-# rectangles where that stretches nothing by more than the limit, up on the
+# rectangles where that stretches nothing by more than the limit, pieces with
+# arms (an unfolded rounded box) are cut into their sides, up on the
 # model is up in the texture, every piece gets the same resolution, and all
 # are packed into the 0-1 square. The last step of the stack.
 # channels:
 #   map: string = "Texture"  "UV Map"
 #   limit: float = 0.15  "Most Stretch Allowed (0-1)"
 #   gap: float = 0.006  "Space Between Pieces (of the square)"
+import heapq
 import math
+import random
 
 
 def upward(P, loop, q):
@@ -33,6 +36,9 @@ def turn(P, F, new, faces, square):
     if square:
         angle = round(angle / (math.pi / 2)) * math.pi / 2
     spots = [p for f in faces for p in new[f]]
+    if not square:   # square to its box, the way nearest upright
+        lean = -tight(spots)[1]
+        angle = lean + round((angle - lean) / (math.pi / 2)) * math.pi / 2
 
     def box(a):
         us = [p[0] * math.cos(a) - p[1] * math.sin(a) for p in spots]
@@ -63,10 +69,91 @@ def flat_area(q):
     return abs(sum(q[i - 1][0] * q[i][1] - q[i][0] * q[i - 1][1] for i in range(len(q)))) / 2
 
 
-def skyline(sizes, width):
-    """Places boxes, tallest first, each as low as it goes. Spots and height."""
+def tight(points):
+    """Area and direction of the smallest box round the points, at any angle."""
+    pts, hull = sorted(set(points)), []
+    for way in (pts, pts[::-1]):
+        side = []
+        for p in way:
+            while len(side) > 1 and ((side[-1][0] - side[-2][0]) * (p[1] - side[-2][1])
+                                     - (side[-1][1] - side[-2][1]) * (p[0] - side[-2][0])) <= 0:
+                side.pop()
+            side.append(p)
+        hull += side[:-1]
+    best = (math.inf, 0.0)
+    for n, b in enumerate(hull):
+        a = hull[n - 1]
+        s = math.dist(a, b) or 1.0
+        x, y = (b[0] - a[0]) / s, (b[1] - a[1]) / s
+        us, vs = [p[0] * x + p[1] * y for p in hull], [p[1] * x - p[0] * y for p in hull]
+        best = min(best, ((max(us) - min(us)) * (max(vs) - min(vs)), math.atan2(y, x)))
+    return best
+
+
+def fill(points, area):
+    """Share of its tightest box that a piece covers."""
+    box = tight(points)[0]
+    return area / box if area > 1e-18 and box < math.inf else 1.0
+
+
+def split(P, F, uvs, beside, piece):
+    """Cut a piece with arms, such as an unfolded rounded box, into its sides.
+    Each large flat polygon takes the small ones round it, the largest most."""
+    spots = lambda faces: [p for f in faces for p in uvs[f]]
+    size = {f: flat_area(uvs[f]) for f in piece}
+    whole = sum(size.values())
+    seeds = [f for f in piece if size[f] > 0.004 * whole]
+    # Only for flat sides among small polygons. Round shapes have no sides.
+    middle = sorted(size.values())[len(size) // 2]
+    sides = [s for s in size.values() if s > max(0.03 * whole, 5 * middle)]
+    if len(sides) < 2 or sum(sides) < 0.4 * whole or fill(spots(piece), whole) > 0.6:
+        return [piece]
+
+    def normal(f):
+        a, total = P[F[f][0]], [0.0, 0.0, 0.0]
+        for i in range(1, len(F[f]) - 1):
+            x, y = [[t - s for s, t in zip(a, P[F[f][i + k]])] for k in (0, 1)]
+            total = [total[n] + x[n - 2] * y[n - 1] - x[n - 1] * y[n - 2] for n in range(3)]
+        long = math.sqrt(sum(s * s for s in total)) or 1.0
+        return [s / long for s in total]
+
+    way = {f: normal(f) for f in piece}
+    owner, queue = {}, [(0.0, f, f) for f in seeds]
+    heapq.heapify(queue)
+    while queue:
+        cost, f, seed = heapq.heappop(queue)
+        if f in owner:
+            continue
+        owner[f] = seed
+        for i in range(len(F[f])):
+            g = beside.get((f, i), (f, 0))[0]
+            if g not in owner:
+                bend = math.acos(max(-1.0, min(1.0, sum(s * t for s, t in zip(way[f], way[g])))))
+                heapq.heappush(queue, (cost + (bend + 0.01) / math.sqrt(size[seed]), g, seed))
+    parts = {}
+    for f, seed in owner.items():
+        parts.setdefault(seed, []).append(f)
+    area = {s: sum(size[f] for f in faces) for s, faces in parts.items()}
+    # Join sides again where that still packs well.
+    while True:
+        pairs = {tuple(sorted((owner[f], owner[g]))) for (f, _), (g, _) in beside.items()
+                 if f in owner and g in owner and owner[f] != owner[g]}
+        best = max(((fill(spots(parts[a] + parts[b]), area[a] + area[b])
+                     + (0.25 if min(area[a], area[b]) < 0.03 * whole else 0.0), a, b)   # crumbs join sooner
+                    for a, b in pairs), default=(0, 0, 0))
+        if best[0] < 0.8:
+            return list(parts.values())
+        _, a, b = best
+        for f in parts[b]:
+            owner[f] = a
+        parts[a] += parts.pop(b)
+        area[a] += area.pop(b)
+
+
+def skyline(sizes, width, order=None):
+    """Places boxes, tallest first or in the order given, each as low as it goes. Spots and height."""
     line, spots, top = [(0.0, 0.0, width)], {}, 0.0   # x, y, length
-    for n in sorted(range(len(sizes)), key=lambda n: (-sizes[n][1], -sizes[n][0])):
+    for n in order or sorted(range(len(sizes)), key=lambda n: (-sizes[n][1], -sizes[n][0])):
         w, h = sizes[n]
         best = None
         for i, (x, _, _) in enumerate(line):
@@ -90,6 +177,25 @@ def skyline(sizes, width):
     return spots, top
 
 
+def shorten(P, F, new, pieces):
+    """Cut strips longer than the square will be, straight across."""
+    boxes = []
+    for faces in pieces:
+        flat, solid = sum(flat_area(new[f]) for f in faces), sum(solid_area(P, F[f]) for f in faces)
+        us, vs = zip(*(p for f in faces for p in new[f]))
+        k = math.sqrt(solid / flat) if flat > 1e-18 else 0.0
+        boxes.append((min(us), (max(us) - min(us)) * k, (max(vs) - min(vs)) * k, k))
+    longest, out = 0.9 * math.sqrt(sum(w * h for _, w, h, _ in boxes)), []
+    for faces, (left, w, h, k) in zip(pieces, boxes):
+        n = math.ceil(w / longest) if longest and w > 8 * h else 1
+        bins = [[] for _ in range(n)]
+        for f in faces:
+            middle = sum(p[0] for p in new[f]) / len(new[f]) - left
+            bins[min(n - 1, int(middle * k / w * n)) if n > 1 else 0].append(f)
+        out += [b for b in bins if b]
+    return out
+
+
 def pack(P, F, new, pieces, gap):
     boxes = []
     for faces in pieces:
@@ -101,7 +207,7 @@ def pack(P, F, new, pieces, gap):
     best = None
     for n in range(81):
         width = whole * (1.0 + n * 0.01)
-        pad = gap * width
+        pad = gap * max(width, 1.3 * whole)
         spots, top = skyline([(b[2] + pad, b[3] + pad) for b in boxes], width)
         if best is None or max(width, top) < best[0]:
             best = (max(width, top), spots, pad)
@@ -110,6 +216,30 @@ def pack(P, F, new, pieces, gap):
         size = max(b[2] for b in boxes) * (1 + 2 * gap)
         spots, top = skyline([(b[2] + pad, b[3] + pad) for b in boxes], size + pad)
         size = max(size + pad, top)
+    # Squeeze into ever smaller squares by moving pieces in the packing order and
+    # lying long thin ones the other way. The same moves, so the same result, each time.
+    dice, few = random.Random(1), len(boxes)
+    order, now = sorted(range(few), key=lambda n: (-boxes[n][3], -boxes[n][2])), math.inf
+    thin = [n for n in range(few) if max(boxes[n][2:4]) > 4.0 * min(boxes[n][2:4])]
+    turned, kept = set(), set()
+    for _ in range(min(1500, 60000 // few) if few > 2 else 0):
+        goal = size * 0.997
+        room, trial, quarter = gap * goal, list(order), set(turned)
+        for _ in range(dice.choice((1, 1, 2, 3))):
+            trial.insert(dice.randrange(few), trial.pop(dice.randrange(few)))
+        if thin and dice.random() < 0.4:
+            quarter ^= {dice.choice(thin)}
+        found, top = skyline([(b[3] + room, b[2] + room) if n in quarter else (b[2] + room, b[3] + room)
+                              for n, b in enumerate(boxes)], goal, trial)
+        if top <= now + dice.random() ** 4 * 0.06 * goal:
+            order, turned, now = trial, quarter, top
+        if top <= goal:
+            size, spots, pad, kept, now = goal, found, room, quarter, math.inf
+    for n in kept:
+        for f in pieces[n]:
+            new[f] = [(-p[1], p[0]) for p in new[f]]
+        u, v, w, h, k = boxes[n]
+        boxes[n] = (-v - (h / k if k else 0.0), u, h, w, k)
     for n, (faces, (u, v, _, _, k)) in enumerate(zip(pieces, boxes)):
         x, y = spots[n]
         for f in faces:
@@ -136,19 +266,53 @@ def run(mesh, channels):
     def length(f, i):
         return math.dist(P[F[f][i - 1]], P[F[f][i]])
 
-    done, new, pieces, count = set(), [list(q) if q else q for q in uvs], [], 0
-    for first, q in enumerate(uvs):
-        if not q or first in done:
-            continue
+    def joined(faces):
+        """The faces in groups that hang together in the UV map."""
+        left, out = set(faces), []
+        for first in faces:
+            if first in left:
+                left.discard(first)
+                out.append([first])
+                for f in out[-1]:   # grows while it runs
+                    for i in range(len(F[f])):
+                        g = beside.get((f, i), (f, 0))[0]
+                        if g in left:
+                            left.discard(g)
+                            out[-1].append(g)
+        return out
+
+    groups = [(piece, True) for piece in joined([f for f, q in enumerate(uvs) if q])]
+
+    new, pieces, count = [list(q) if q else q for q in uvs], [], 0
+
+    model = sum(solid_area(P, loop) for loop in F if len(loop) > 2)
+
+    def sprawls(group):
+        return fill([p for f in group for p in uvs[f]], sum(flat_area(uvs[f]) for f in group)) < 0.4
+
+    def loose(group, whole):
+        """A piece that isn't a straight grid: cut it once, or take it as it is."""
+        big = sum(solid_area(P, F[f]) for f in group) > 0.01 * model   # small ones waste little
+        parts = split(P, F, uvs, beside, group) if whole and big else [group]
+        caps = [f for f in group if len(F[f]) != 4]
+        if len(parts) == 1 and whole and 0 < len(caps) < 3 and len(caps) < len(group) and sprawls(group):
+            parts = [[f] for f in caps] + joined([f for f in group if len(F[f]) == 4])   # a hose with its ends on
+        if len(parts) > 1:
+            groups.extend((piece, False) for part in parts for piece in joined(part))
+        else:
+            turn(P, F, new, group, False)
+            pieces.append(group)
+
+    for group, whole in groups:   # grows while it runs
         # Give each polygon a column, a row and which of its sides is the bottom.
+        inside, first = set(group), group[0]
         place, todo, grid = {first: (0, 0, 0)}, [first], True
         while todo:
             f = todo.pop()
-            done.add(f)
             grid = grid and len(F[f]) == 4
             c, r, base = place[f]
             for i in range(len(F[f])):
-                if (f, i) not in beside:
+                if (f, i) not in beside or beside[(f, i)][0] not in inside:
                     continue
                 g, j = beside[(f, i)]
                 way = (i - base) % 4
@@ -158,20 +322,22 @@ def run(mesh, channels):
                     todo.append(g)
                 elif place[g] != spot:
                     grid = False
-        pieces.append(list(place))
         cells = {p[:2] for p in place.values()}
         cols, rows = sorted({c for c, _ in cells}), sorted({r for _, r in cells})
         if not grid or len(cells) != len(place) or len(cells) != len(cols) * len(rows):
-            turn(P, F, new, place, False)
+            loose(group, whole)
             continue
         wide, tall = {c: [] for c in cols}, {r: [] for r in rows}
         for f, (c, r, base) in place.items():
             wide[c] += [length(f, base), length(f, (base + 2) % 4)]
             tall[r] += [length(f, (base + 1) % 4), length(f, (base + 3) % 4)]
         mean = [{k: sum(v) / len(v) for k, v in d.items()} for d in (wide, tall)]
-        if any(abs(x - m[k]) > channels["limit"] * m[k]
+        # A bent hose may stretch more: left curved, it wastes most of the square.
+        limit = channels["limit"] * (3 if max(len(cols), len(rows)) > 8 * min(len(cols), len(rows))
+                                     and sprawls(group) else 1)
+        if any(abs(x - m[k]) > limit * m[k]
                for d, m in zip((wide, tall), mean) for k, v in d.items() for x in v):
-            turn(P, F, new, place, False)
+            loose(group, whole)
             continue
         at = []
         for keys, m in zip((cols, rows), mean):
@@ -190,8 +356,10 @@ def run(mesh, channels):
             for n in range(4):   # side i runs from corner i - 1 to corner i
                 u, v = box[n]
                 new[f][(base - 1 + n) % 4] = (at[0][u] * k, at[1][v] * k)
-        turn(P, F, new, place, True)
+        turn(P, F, new, group, True)
+        pieces.append(group)
         count += 1
+    pieces = shorten(P, F, new, pieces)
     pack(P, F, new, pieces, channels["gap"])
     mesh.uvs[channels["map"]] = new
     print("%d pieces, %d of them straightened" % (len(pieces), count))

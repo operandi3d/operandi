@@ -33,16 +33,18 @@ If the check complains:
 | seams in plain sight | `hide=(x, y, z)`: the direction seams should face. Default is back and below |
 | a hard edge you want kept whole | `sharp=100` (degrees; sharper edges are always cut) |
 | closer than N pixels | `gap=0.01` (share of the square) |
+| a few polygons overlap | known weak spot on rings (a plain torus): tell the user which part |
+| under 40 % of the square used | one part is much longer or more branched than the rest: look at the picture for torn pieces, try `bend=90` |
 
 To change a setting later, use `pymeshop_channels {op, set: [{name, value}]}`; `set` must be a list. Don't stack a second set of steps on top.
 
-Texture the new item, not the hidden parts. Edit the hidden parts, not the new item. The scripts are approved for this computer only: tell the user that a painter on another machine must approve them in Properties, or export the mesh for them. Above about 10,000 polygons they get slow and can hit the 10-second script limit; then do the parts one at a time.
+**Finish the shape before anyone paints:** every edit packs the square again, so pieces move and paint already done no longer lines up. Texture the new item, not the hidden parts. Edit the hidden parts, not the new item. The scripts are approved for this computer only: tell the user that a painter on another machine must approve them in Properties, or export the mesh for them. Above about 10,000 polygons they get slow and can hit the 10-second script limit; then do the parts one at a time.
 
 ## If you work by hand
 
 - **The one-shot commands (`uv.unwrap`, `uv.pack`, `operandi.uv.*`) refuse a part with a Mesh Stack.** Use steps instead: `uv.create.item`, `uv.unwrap.item`, `uvpack.meshop.item`. Freezing also works but ends easy editing, so ask first.
 - **Unwrap without seams tears closed shapes into one island per polygon**, and says `ok`. The step has no seam setting: an edge rule on it only picks polygons, and Set Seam doesn't reach it. To cut seams live, put **Edge Split** (`pmodel.splitEdges.item`, with an edge rule) before the unwrap and Vertex Merge after it. A tube also needs one cut along its length, or it folds flat onto itself. The helper does both.
-- **`uvpack.meshop.item`: set `bbox: true`.** The exact packer took 6 seconds on a 1,300-polygon can, runs again after each change below it, and once froze the app for minutes. `gaps` 0.2 is about right.
+- **`uvpack.meshop.item`: set `bbox: true`.** The exact packer took 6 seconds on a 1,300-polygon can, runs again after each change below it, and once froze the app for minutes. `gaps` 0.2 is about right. It ignores `udim` and every `region` value: each part it packs fills the whole first tile, on top of the others.
 - **Several parts, one texture:** `uv.pack` with several items selected packs only the active one, and `region: "byItem"` gives each its own tile. Merge the parts (`pmodel.meshmerge`, with `line` and `curve` false) and pack the result.
 - **UV Transform (`uvtransform`) moves points onto another mesh, not UVs.** Without a `target` it does nothing and says `ok`. Transform UV Map (`pmodel.transformMap`) moves and turns them, but has no scale.
 - **Modeling steps leave bad UVs.** Curve Sweep makes none. Edge Bevel and Boolean leave them overlapping or mirrored. Put UV steps last in the stack.

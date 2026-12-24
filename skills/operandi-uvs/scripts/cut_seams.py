@@ -42,6 +42,33 @@ class Groups:
         return i
 
 
+def name_sides(P, faces, loops, edges, normal, area):
+    """For boxy parts, rounded or not: 1 top, -1 bottom, 0 the walls round them,
+    so that walls stay one strip. Round and slanted parts get no names."""
+    part, sides = Groups(max(faces, default=0) + 1), {}
+    for fs in edges.values():
+        for g in fs[1:]:
+            part.up[part.find(g)] = part.find(fs[0])
+    whole = {}
+    for f in faces:
+        whole.setdefault(part.find(f), []).append(f)
+    for fs in whole.values():
+        flat = sum(area[f] for f in fs if max(abs(x) for x in normal[f]) > 0.99)
+        if flat < 0.6 * sum(area[f] for f in fs):
+            continue
+        looks = {(k, normal[f][k] > 0) for f in fs for k in range(3) if abs(normal[f][k]) > 0.99}
+        if len(looks) < 6:
+            continue
+        points = [P[v] for f in fs for v in loops[f]]
+        size = [max(p[k] for p in points) - min(p[k] for p in points) for k in range(3)]
+        thin = sorted(range(3), key=lambda k: size[k])
+        axis = thin[0] if size[thin[0]] < 0.5 * size[thin[1]] else 1
+        for f in fs:
+            n = normal[f][axis]
+            sides[f] = 0 if abs(n) < 0.5 else (1 if n > 0 else -1)
+    return sides
+
+
 def run(mesh, channels):
     P, solid = mesh.points, ("face", "subdiv", "catmull_clark", "patch")
     faces = [f for f, k in enumerate(mesh.kinds) if k in solid and len(mesh.polygons[f]) > 2]
@@ -64,6 +91,7 @@ def run(mesh, channels):
     curve = {v: abs(360.0 - t) for v, t in turn.items() if v not in rim}
     spike = {v for v, c in curve.items() if c > 35.0}
 
+    sides = name_sides(P, faces, loops, edges, normal, area)
     inner = []
     for e, fs in edges.items():
         if len(fs) == 2:
@@ -95,13 +123,13 @@ def run(mesh, channels):
 
     refused = set()
     for bend, _, e, fs in inner:
-        if bend < channels["sharp"]:
+        if bend < channels["sharp"] and sides.get(fs[0]) == sides.get(fs[1]):
             join(fs, channels["bend"])
     total = sum(area.values())
     refused = set()
     for bend, _, e, fs in inner:   # leftovers too small to paint go to a neighbour
         small = min(sum(area[f] for f in inside[piece.find(x)]) for x in fs)
-        if bend < 100.0 and small < 0.004 * total:
+        if bend < 100.0 and sides.get(fs[0]) == sides.get(fs[1]) and small < 0.004 * total:
             join(fs, channels["bend"] * 2)
 
     # 2. Inside each piece, sew edges in order from seen to hidden. The last
