@@ -97,3 +97,45 @@ primitives and on a small watering can of 7 stack parts and 1,300 polygons.
 8. `command_help` with no command answers 376 KB, too much for an AI to read.
 9. One-shot UV options stay set between calls, even after `scene_new`.
 10. A Python Mesh Op runs before its channels can be given values, and a script must be approved again on every computer.
+
+## Found while writing the materials and lighting skill (24 December 2026, build 109315a0f)
+
+Tried on test balls and on two props of our own (a lantern and a table radio). Not checked against
+the issue list. "Test AIs" are the ones that dressed those props through the bridge.
+
+### Bugs
+
+1. **`put_items` with `item` and `material` does nothing** to a part that already exists, and answers as if it had worked. The part keeps its old material.
+2. **Glass is invisible by default.** A new material's Refractive Index is 1, so `transparent_amount: 1` makes the part vanish from the render, without a word. Every AI has to know to set 1.5.
+3. **`light_set`'s help names the wrong shapes.** It says "Rectangular, Elliptical"; only "Rectangle" and "Ellipse" are accepted, and the whole call is refused (one test AI hit it).
+4. **`render_settings_set`'s help gives the wrong starting values.** It says 256 samples, 4 diffuse bounces, 8 reflection bounces and caustics Both; a new scene has 64, 8, 4 and Refraction Only.
+5. **`item.name` can't rename a part by its number.** `item: 19` is refused with "item must be a string", `item: "19"` with "Use item:op:...". The part has to be selected first (three test AIs or scripts hit it).
+6. **`render` lists a `renderer` argument that the running app refuses.** The help does say headless only.
+
+### Easy to get wrong, without a warning
+
+1. **New textures are 1 metre big**, so on anything hand-sized a wood, noise or weave texture shows as one flat colour.
+2. **An Image Map on a part with no UVs** renders as one flat colour. No note.
+3. **A Diffuse Amount texture on a Principled material** has no effect. The guide says so; the bridge accepts it silently.
+4. **`material_set` with a misspelled material name** makes a new, unused material instead of saying it doesn't exist.
+5. **Bump starts at 5 mm deep**, far too much for small parts.
+6. **A Mesh Light with `visible_to_camera` off hides the mesh it uses**, though that mesh is a visible part of its own. One test AI also saw it as a flat white shape through glass. Spec question: what should happen?
+7. **`poly.setMaterial` on a part with a Mesh Stack** suggests Edit Base Mesh or Freeze, not the Material Tag step, which is the live way.
+8. **The scene's own light and sky already reach white**, so adding any light burns out a pale floor.
+
+### Missing or hard to find
+
+1. **No texture size on the bridge.** It is the scale of a separate locator item, and `shader_layer_add` doesn't answer that item's number. A `size` in metres would do.
+2. **No way to say which way wood or weave runs.** Wood grows along the texture's X and weave only looks woven on faces along X; nothing says so. One large AI gave up on weave after several tries.
+3. No way to aim a light or camera at a part (also listed under hard surface). Every test AI worked out the angles by hand.
+4. **Tone mapping isn't on `render_settings_set`**, only on `item.channel` of the Final Color output, and its names (ReinhardRgb, ReinhardLuminance) are only given in the error.
+5. No curved studio backdrop to add. Without one, the small test AIs working without the skill all left a hard horizon line.
+6. No ready-made materials (brass, glass, rubber). Every AI types the numbers from memory.
+7. `shader_layer_add` can't say where in the group the layer goes. A second texture with the same effect hides the first.
+8. Shader Tree layers and items use the same small numbers for different things.
+9. `shader_tree_get` shows the material's name under "effect" for groups and materials.
+10. **Gradients seem to lose fine detail in the render**: thin dial ticks came out uneven until their keys sat on multiples of 1/63. One test AI's reading, not checked in the code.
+11. The bridge's help cuts the list of gradient inputs short with "..."; only the error message gives all of them.
+12. A new camera's Near Clip is 4 m. Clipping is off, so nothing happens, but switching it on hides any small prop.
+13. `scene_load` has no `discard` option when there are unsaved changes; `scene_new {discard: true}` has to come first. The error says so.
+14. `smoothing.set`'s help says one rule covers every mesh, yet each material has its own `smoothing_angle`. Which wins isn't said.
