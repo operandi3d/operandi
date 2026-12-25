@@ -11,8 +11,10 @@ use parry3d::math::Rotation;
 use rapier3d::math::Vector;
 
 use crate::cloth::ClothDesc;
+use crate::cloth::ClothFrame;
 use crate::cloth_attach::Attached;
 use crate::cloth_rod::{Compliance, Rods, Turning};
+use crate::strand_guides::{Guides, Line};
 use crate::strand_volume::Volume;
 
 /// Shorter than this a piece has no direction.
@@ -49,6 +51,7 @@ pub(crate) struct StrandRun {
     roots: Vec<Root>,
     styled: Vec<Styled>,
     volume: Option<Volume>,
+    guides: Option<Guides>,
 }
 
 impl StrandRun {
@@ -68,6 +71,7 @@ impl StrandRun {
         let substeps = desc.substeps.max(1) as f32;
         let mut roots = Vec::new();
         let mut styled = Vec::new();
+        let mut lines = Vec::new();
         for strand in &strands {
             let root = strand.order[0];
             let Some(&next) = strand.order.get(1) else {
@@ -80,10 +84,16 @@ impl StrandRun {
                 piece: rods.piece_rest_turn(root, next),
                 rest_dir: (p[next as usize] - p[root as usize]).normalize_or_zero(),
             });
+            let length = strand.along.values().copied().fold(0.0f32, f32::max);
+            let share = |i: &u32| strand.along[i] / length.max(TINY);
+            lines.push(Line {
+                points: strand.order.clone(),
+                along: strand.order.iter().map(share).collect(),
+                root: r,
+            });
             if s.style_hold <= 0.0 {
                 continue;
             }
-            let length = strand.along.values().copied().fold(0.0f32, f32::max);
             for &i in &strand.order[1..] {
                 let u = if length > TINY {
                     strand.along[&i] / length
@@ -99,14 +109,22 @@ impl StrandRun {
                 });
             }
         }
-        let volume = (s.volume.as_ref())
-            .map(|v| Volume::new(v, &p, &line_points(&desc.lines), mass, substeps));
+        let guides = (!s.guides.is_empty())
+            .then(|| Guides::new(lines, &s.guides, &p))
+            .flatten();
+        // Children only follow: they don't take part in the volume.
+        let children: BTreeSet<u32> = guides.iter().flat_map(Guides::child_points).collect();
+        let in_volume: Vec<u32> = (line_points(&desc.lines).into_iter())
+            .filter(|i| !children.contains(i))
+            .collect();
+        let volume = (s.volume.as_ref()).map(|v| Volume::new(v, &p, &in_volume, mass, substeps));
         Some(StrandRun {
             twist: s.twist_compliance,
             roots_follow: s.roots_follow,
             roots,
             styled,
             volume,
+            guides,
         })
     }
 
@@ -125,8 +143,8 @@ impl StrandRun {
     pub(crate) fn hold_roots(
         &self,
         at: &mut Turning,
-        attached: &[Attached],
-        body_turn: impl Fn(&Attached) -> Option<Rotation>,
+        (attached, body_turn): (&[Attached], impl Fn(&Attached) -> Option<Rotation>),
+        surface_turn: impl Fn(u32) -> Option<Rotation>,
     ) {
         if !self.roots_follow {
             return;
@@ -135,10 +153,11 @@ impl StrandRun {
             let Some((keeper, rest)) = root.piece else {
                 continue;
             };
-            let Ok(k) = attached.binary_search_by_key(&root.point, |a| a.point) else {
-                continue;
+            let turned = match attached.binary_search_by_key(&root.point, |a| a.point) {
+                Ok(k) => body_turn(&attached[k]),
+                Err(_) => surface_turn(root.point),
             };
-            if let Some(turned) = body_turn(&attached[k]) {
+            if let Some(turned) = turned {
                 at.set_turn(keeper, (turned * rest).normalize());
             }
         }
@@ -156,7 +175,12 @@ impl StrandRun {
     ) {
         if !self.styled.is_empty() {
             let frames: Vec<(Vector, Rotation)> = (self.roots.iter())
-                .map(|r| (x[r.point as usize], self.root_turn(r, turning, x)))
+                .map(|r| {
+                    let now = turning
+                        .zip(r.piece)
+                        .map(|(at, (keeper, _))| at.turn(keeper));
+                    (x[r.point as usize], root_turn(r, now, x))
+                })
                 .collect();
             for s in &self.styled {
                 let i = s.point as usize;
@@ -173,18 +197,50 @@ impl StrandRun {
         }
     }
 
-    /// How far a root's frame has turned from rest: its rod piece's turn
-    /// when the rods run, else the shortest turn of its first piece.
-    fn root_turn(&self, r: &Root, turning: Option<&Turning>, x: &[Vector]) -> Rotation {
-        if let (Some(at), Some((keeper, rest))) = (turning, r.piece) {
-            return (at.turn(keeper) * rest.conjugate()).normalize();
+    /// Points the simulation leaves be: the children of the guides,
+    /// roots excepted (they follow the guides at each frame's end).
+    pub(crate) fn zero_children(&self, inv_mass: &mut [f32]) {
+        if let Some(g) = &self.guides {
+            for i in g.child_points() {
+                inv_mass[i as usize] = 0.0;
+            }
         }
-        let d = x[r.next as usize] - x[r.point as usize];
-        if d.length() <= TINY || r.rest_dir == Vector::ZERO {
-            return Rotation::IDENTITY;
-        }
-        Rotation::from_rotation_arc(r.rest_dir, d.normalize())
     }
+
+    /// At the end of a frame of `seconds`: the children where their
+    /// guides say.
+    pub(crate) fn drive_children(&self, cloth: &mut ClothFrame, seconds: f32) {
+        let Some(g) = &self.guides else {
+            return;
+        };
+        let x: Vec<Vector> = cloth
+            .positions
+            .iter()
+            .map(|p| Vector::from_array(*p))
+            .collect();
+        let turns = cloth.turns.clone();
+        let turn = |r: u32| {
+            let root = &self.roots[r as usize];
+            let now = (root.piece)
+                .and_then(|(keeper, _)| turns.get(keeper as usize))
+                .map(|q| Rotation::from_array(*q));
+            root_turn(root, now, &x)
+        };
+        g.drive(cloth, turn, seconds);
+    }
+}
+
+/// How far a root's frame has turned from rest: its rod piece's turn
+/// `now` when the rods run, else the shortest turn of its first piece.
+fn root_turn(r: &Root, now: Option<Rotation>, x: &[Vector]) -> Rotation {
+    if let (Some(now), Some((_, rest))) = (now, r.piece) {
+        return (now * rest.conjugate()).normalize();
+    }
+    let d = x[r.next as usize] - x[r.point as usize];
+    if d.length() <= TINY || r.rest_dir == Vector::ZERO {
+        return Rotation::IDENTITY;
+    }
+    Rotation::from_rotation_arc(r.rest_dir, d.normalize())
 }
 
 /// One strand: its points from the root outwards, and each point's rest

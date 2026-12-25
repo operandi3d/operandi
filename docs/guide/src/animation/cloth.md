@@ -44,6 +44,8 @@ Turn **Strands** on in the Cloth tab's **Strands** section and the mesh's lines 
 | **Volume Friction** | How much strands that rub on each other move together. | 0.2 |
 | **Volume Repulsion** | How firmly strands packed tighter than they were made push apart, so hair keeps its volume. | 0.5 |
 
+When the mesh has a **Strand Guides** weight map (from Grow Strands' **Guide Every**), only the strands whose roots it weights are simulated. Every other strand follows the three guides nearest its root, bent and turned as they are, so thick hair costs about as much as its guides.
+
 Each row is a channel too (`clothStrands`, `clothStyleHold`, `clothVolumeFriction`…). Strands need the XPBD **Method**: with VBD, Style Hold and Volume still work, but Twist Softness and Roots Follow do nothing.
 
 ## Soft bodies
@@ -63,6 +65,10 @@ Pinned points don't fall: they move with the item.
 2. Choose **Animate > Dynamics > Cloth > Pin Selected Points**, or **Pin Selected Points** on the Cloth tab. **Unpin Selected Points** lets them go again.
 
 The pins are kept in a weight map called **Pin** (weight 1 is pinned), so you can also paint it. Animate the item (move or rotate it) and its pinned points follow while the rest of the cloth trails behind.
+
+### Ride on another mesh
+
+**Ride On** in the Cloth section picks another mesh whose surface the pinned points ride on, even as it bends, is skinned to a rig, morphs or changes through its Mesh Stack: hair rooted on a character's head, a dress stitched to a body. Each pinned point holds on to the part of the surface nearest it at the start frame and turns with it, so strand roots keep leaving the head in the direction they grew. **Its Own Item** (the default) lets them ride on the cloth's own item. The surface must keep its points while it plays.
 
 
 ## Attach points to bodies

@@ -11,7 +11,9 @@
 //!   a groom keeps its shape on a moving head without stiff bending;
 //! - **volume** (`strand_volume.rs`): strands meet each other through a
 //!   grid instead of pair contacts, keeping a mass of hair from packing
-//!   flat and letting it move as one.
+//!   flat and letting it move as one;
+//! - **guides** (`strand_guides.rs`): only some strands are simulated and
+//!   the rest follow them, for dense fur.
 //!
 //! Strands are found from the lines alone: each set of joined lines is
 //! one strand, rooted at its lowest pinned or attached point, or at its
@@ -54,6 +56,11 @@ pub struct StrandDesc {
     /// Strands meeting each other through a grid; `None` for off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub volume: Option<StrandVolume>,
+    /// The roots of the guide strands, in order: only those are
+    /// simulated, and every other strand follows the guides nearest it
+    /// (`strand_guides.rs`). Empty: every strand is simulated.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub guides: Vec<u32>,
 }
 
 /// Strand-to-strand interaction on a grid (`strand_volume.rs`).
@@ -108,6 +115,9 @@ pub(crate) fn validate(id: u64, s: &StrandDesc) -> Result<()> {
     }
     if !share(s.style_hold) || !share(s.style_tip) {
         return bad("style hold and tip must be between 0 and 1");
+    }
+    if s.guides.windows(2).any(|w| w[0] >= w[1]) {
+        return bad("guide roots must be in order");
     }
     if let Some(v) = &s.volume {
         if !(v.cell.is_finite() && v.cell > 0.0) {

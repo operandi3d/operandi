@@ -124,7 +124,17 @@ impl Editor {
                 {
                     return Err("That item isn't a Dynamics Solver".into());
                 }
+                if let ClothEdit::RideOn(Some(id)) = edit
+                    && !self.scene.item(id).is_some_and(|i| i.is_mesh())
+                {
+                    return Err("A cloth rides on a mesh item".into());
+                }
                 let items = self.cloths_among(items)?;
+                if let ClothEdit::RideOn(Some(id)) = edit
+                    && items.contains(&id)
+                {
+                    return Err("A cloth can't ride on itself".into());
+                }
                 let before = self.scene.clone();
                 for id in items {
                     if let Some(c) = self.scene.item_mut(id).and_then(|i| i.cloth_mut()) {
@@ -331,6 +341,7 @@ fn whole(a: &Args, name: &str) -> Result<u32> {
 fn cloth_edit(a: &Args) -> Result<ClothEdit> {
     Ok(match attr(a)? {
         "solver" => ClothEdit::Solver(optional_id(a)?),
+        "rideOn" => ClothEdit::RideOn(optional_id(a)?),
         "enable" => ClothEdit::Enabled(boolean(a)?),
         "mass" => ClothEdit::MassPerArea(number(a)?),
         "stretch" => ClothEdit::Stretch(number(a)?),

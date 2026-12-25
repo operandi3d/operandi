@@ -149,7 +149,13 @@ impl StrandEdit {
     /// The solver's strand settings for a cloth that bends with `bend`;
     /// `None` while strands are off.
     #[cfg(feature = "physics")]
-    pub fn to_physics(s: &StrandSettings, bend: f64) -> Option<operandi_physics::StrandDesc> {
+    /// `guides`: the roots of the strands the cloth simulates (the rest
+    /// follow them); empty: every strand is simulated.
+    pub fn to_physics(
+        s: &StrandSettings,
+        bend: f64,
+        guides: Vec<u32>,
+    ) -> Option<operandi_physics::StrandDesc> {
         if !s.enabled {
             return None;
         }
@@ -164,6 +170,7 @@ impl StrandEdit {
             style_hold: s.style_hold as f32,
             style_tip: s.style_tip as f32,
             volume,
+            guides,
         })
     }
 }
@@ -203,9 +210,9 @@ mod tests {
     #[test]
     fn strands_reach_the_solver_only_when_on() {
         let off = StrandSettings::default();
-        assert!(StrandEdit::to_physics(&off, 0.01).is_none());
+        assert!(StrandEdit::to_physics(&off, 0.01, Vec::new()).is_none());
         let hair = StrandSettings::hair();
-        let d = StrandEdit::to_physics(&hair, 0.01).unwrap();
+        let d = StrandEdit::to_physics(&hair, 0.01, vec![0]).unwrap();
         assert_eq!(d.twist_compliance, Some(0.01));
         assert!(d.volume.is_some() && d.roots_follow);
     }

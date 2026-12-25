@@ -24,6 +24,11 @@ fn go_to(e: &mut Editor, frame: i64) {
 /// A box head as a static collider, and hair grown on its top, frozen
 /// into the hair item's mesh: the item id and its roots.
 fn head_and_hair(e: &mut Editor) -> (u64, u64, Vec<u32>) {
+    head_and_hair_with(e, json!({}))
+}
+
+/// [`head_and_hair`] with Grow Strands' `more` values as well.
+fn head_and_hair_with(e: &mut Editor, more: Value) -> (u64, u64, Vec<u32>) {
     e.dispatch(Command::NewMesh).unwrap();
     let head = e.scene.active_mut().unwrap();
     head.name = "Head".into();
@@ -45,7 +50,10 @@ fn head_and_hair(e: &mut Editor) -> (u64, u64, Vec<u32>) {
     e.dispatch(Command::MeshOpCreate("strand.grow".into()))
         .unwrap();
     let op = e.scene.item(hair).unwrap().mesh_stack.as_ref().unwrap().ops[0].id;
-    let values = json!({ "count": 40, "length": 0.15, "segments": 10, "keepSurface": false });
+    let mut values = json!({ "count": 40, "length": 0.15, "segments": 10, "keepSurface": false });
+    for (k, v) in more.as_object().unwrap() {
+        values[k] = v.clone();
+    }
     e.dispatch(Command::MeshOpSet {
         op: mesh_stack_editor::OpRef { item: hair, op },
         values: values.as_object().unwrap().clone(),
@@ -164,4 +172,58 @@ fn strand_settings_undo_save_and_query() {
     )
     .unwrap();
     assert!(refused.unwrap_err().contains("between"));
+}
+
+/// Each root's place and its strand's tip in world space at the current
+/// frame, as the view shows them.
+fn shown_points(e: &Editor, hair: u64) -> Vec<DVec3> {
+    let world = e.scene.world_matrix(hair).unwrap();
+    let shown = e.evaluated(Purpose::Final);
+    (shown.item(hair).unwrap().mesh.vertices.iter())
+        .map(|p| world.transform_point3(*p))
+        .collect()
+}
+
+#[test]
+fn hair_rides_on_a_turning_head_with_guides() {
+    let mut e = Editor::default();
+    let more = json!({ "pinRoots": true, "guideEvery": 4 });
+    let (head, hair, roots) = head_and_hair_with(&mut e, more);
+    ok(&mut e, &format!("operandi.physics.cloth.make item:{hair}"));
+    for (attr, value) in [
+        ("strands", "true"),
+        ("rideOn", &head.to_string()),
+        ("massPerLength", "0.0005"),
+        ("collide", "false"),
+    ] {
+        ok(
+            &mut e,
+            &format!("operandi.physics.cloth.set item:{hair} attr:{attr} value:{value}"),
+        );
+    }
+    // The head turns a quarter about Z over the first second.
+    ok(&mut e, "operandi.anim.setup on:false");
+    ok(&mut e, "operandi.time.set frame:1");
+    ok(&mut e, &format!("operandi.key.set channels:{head}:rot.Z"));
+    ok(&mut e, "operandi.time.set frame:25");
+    let mut transform = e.scene.item(head).unwrap().transform.clone();
+    transform.rotation.z = 90f64.to_radians();
+    e.dispatch(Command::ItemTransform {
+        item: head,
+        transform,
+    })
+    .unwrap();
+    ok(&mut e, &format!("operandi.key.set channels:{head}:rot.Z"));
+    go_to(&mut e, 1);
+    let rest = shown_points(&e, hair);
+    ok(&mut e, "operandi.physics.simulate frame:25");
+    go_to(&mut e, 25);
+    let now = shown_points(&e, hair);
+    let turn = glam::DQuat::from_rotation_z(90f64.to_radians());
+    let centre = dvec3(0., 1.6, 0.);
+    for &r in &roots {
+        let want = turn * (rest[r as usize] - centre) + centre;
+        let off = now[r as usize].distance(want);
+        assert!(off < 1e-3, "root {r} turned with the head, off by {off}");
+    }
 }

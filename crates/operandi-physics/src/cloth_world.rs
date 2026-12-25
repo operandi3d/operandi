@@ -555,6 +555,8 @@ impl ClothWorld {
                 && outside.grains.is_none()
                 && outside.cloths.is_none()
                 && attached.is_empty()
+                && run.desc.strands.is_none()
+                && run.desc.surface.is_none()
                 && self.step_on_gpu(run, drive.as_ref(), cloth, states, frame);
             #[cfg(not(feature = "gpu"))]
             let on_card = false;
@@ -567,6 +569,9 @@ impl ClothWorld {
                     (frame, air, abort),
                     &mut afloat,
                 );
+            }
+            if let Some(s) = run.strands.as_deref() {
+                s.drive_children(cloth, self.frame_seconds);
             }
             if abort.gave_up() {
                 break;
@@ -656,6 +661,9 @@ impl ClothWorld {
             for &(i, local) in &run.pins {
                 x[i as usize] = pin_frame.rotation * local + pin_frame.translation;
             }
+            if let Some(surface) = &d.surface {
+                surface.place(frame, t, &mut x);
+            }
             if let Some(at) = turning.as_mut() {
                 rods.predict(at, keep, h);
             }
@@ -684,7 +692,7 @@ impl ClothWorld {
                 run,
                 turning.as_mut(),
                 held,
-                (pin_frame.rotation, h),
+                (pin_frame.rotation, frame, h),
                 (&prev, &mut x),
             );
             if touches {
@@ -1226,18 +1234,26 @@ fn hold_rods(
         (&FrameState, &FrameState),
         f32,
     ),
-    (pin, h): (Rotation, f32),
+    (pin, frame, h): (Rotation, i32, f32),
     (prev, x): (&[Vector], &mut [Vector]),
 ) {
     let strands = run.strands.as_deref();
+    let surface = run.desc.surface.as_ref();
+    // A held piece on the surface turns with it; the rest with the pin
+    // frame. Its turn is kept in the pin frame's space at the start.
+    let start = rapier_pose(run.desc.frame).rotation;
+    let held_turn = |point: u32| {
+        (surface.and_then(|s| s.turn(frame, t, point))).map_or(pin, |turn| turn * start)
+    };
     let turning = turning.map(|at| {
         if let Some(s) = strands {
             let turned = |a: &Attached| cloth_attach::turned(a, posed, (before, now), t);
-            s.hold_roots(at, attached, turned);
+            let on_surface = |point: u32| surface.and_then(|s| s.turn(frame, t, point));
+            s.hold_roots(at, (attached, turned), on_surface);
         }
         let bend = (
             StrandRun::compliance(strands, run.desc.bend_compliance),
-            pin,
+            &held_turn as &dyn Fn(u32) -> Rotation,
         );
         run.rods.hold(at, (&run.inv_mass, x), bend, h);
         &*at
@@ -1295,7 +1311,7 @@ fn prepare(desc: ClothDesc) -> ClothRun {
         along.entry(j).or_default().push(i);
     }
     let pinned: HashSet<u32> = desc.pinned.iter().copied().collect();
-    let inv_mass: Vec<f32> = (0..n)
+    let mut inv_mass: Vec<f32> = (0..n)
         .map(|i| {
             if pinned.contains(&(i as u32)) || mass[i] <= TINY {
                 0.0
@@ -1304,6 +1320,9 @@ fn prepare(desc: ClothDesc) -> ClothRun {
             }
         })
         .collect();
+    if let Some(s) = &strands {
+        s.zero_children(&mut inv_mass);
+    }
     let length = |i: u32, j: u32| (p[i as usize] - p[j as usize]).length();
     let edge_set: BTreeSet<(u32, u32)> = edge_tris.keys().copied().chain(line_set).collect();
     let edges: Vec<(u32, u32, f32)> = edge_set

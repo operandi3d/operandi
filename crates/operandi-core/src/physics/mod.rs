@@ -18,6 +18,8 @@ pub mod physics_cloth;
 pub mod physics_cloth_adapter;
 pub mod physics_cloth_channels;
 pub mod physics_cloth_commands;
+#[cfg(feature = "physics")]
+pub(crate) mod physics_cloth_surface;
 pub mod physics_commands;
 pub mod physics_constraint_axes;
 pub mod physics_constraint_axis_channels;

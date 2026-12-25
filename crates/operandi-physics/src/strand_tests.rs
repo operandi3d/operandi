@@ -7,7 +7,7 @@ use crate::cloth_tests::{CLOTH, SECOND, cloth, length, run, scene};
 use crate::opsim_tests::scratch;
 use crate::test_scenes::{body, collider};
 use crate::*;
-use rapier3d::math::Vector;
+use rapier3d::math::{Rotation, Vector};
 
 /// A straight strand of `segments` lines from `root` along `dir`, `long`
 /// metres, as light as a hair.
@@ -112,6 +112,57 @@ fn a_root_turns_with_its_body() {
     assert!(free > 30.0, "a free root shouldn't: {free}°");
 }
 
+/// A strand pinned by its first two points to a surface that carries
+/// them a quarter turn about Z round (0, 1, 0) and up 0.2 m over a second,
+/// as a skinned head carries its hair: where its root ends up and the
+/// angle in degrees between straight up and its first piece.
+fn on_a_turning_surface() -> (Vec3, f32) {
+    use std::f32::consts::FRAC_PI_4;
+    let mut desc = strand([0.05, 1.0, 0.0], [1.0, 0.0, 0.0], 0.1, 10);
+    desc.gravity_scale = 0.0;
+    desc.bend_compliance = 1.0e-6;
+    desc.pinned = vec![0, 1];
+    let starts = [desc.points[0], desc.points[1]];
+    let frames = (1..=SECOND + 5)
+        .map(|f| {
+            let share = ((f - 1) as f32 / SECOND as f32).min(1.0);
+            let a = FRAC_PI_4 * share;
+            let turn = Rotation::from_xyzw(0.0, 0.0, a.sin(), a.cos());
+            (starts.iter())
+                .map(|p| {
+                    let local = Vector::from_array(*p) - Vector::Y;
+                    let at = turn * local + Vector::Y * (1.0 + 0.2 * share);
+                    Pose {
+                        position: at.to_array(),
+                        rotation: turn.to_array(),
+                    }
+                })
+                .collect()
+        })
+        .collect();
+    desc.surface = Some(SurfaceTrack {
+        points: vec![0, 1],
+        first_frame: 1,
+        frames,
+    });
+    desc.strands = Some(StrandDesc::default());
+    let p = cloth(&run(scene(desc, SECOND + 5), SECOND + 5), SECOND + 5).positions;
+    let up = (p[6][1] - p[0][1]) / length(p[0], p[6]);
+    (p[0], up.clamp(-1.0, 1.0).acos().to_degrees())
+}
+
+#[test]
+fn roots_ride_and_turn_with_a_surface_changing_shape() {
+    let (root, angle) = on_a_turning_surface();
+    println!("root at {root:?}, {angle:.1}° off vertical");
+    let want = [0.0, 1.25, 0.0];
+    assert!(
+        length(root, want) < 1e-4,
+        "the root rides the surface: {root:?}"
+    );
+    assert!(angle < 10.0, "the strand turns with the surface: {angle}°");
+}
+
 /// Hair on a ball: `strands` strands of 24 pieces hanging from the top
 /// half, their roots attached and following, a style hold and a volume.
 /// Each leaves the ball along its normal and turns down by `lean` (0 to
@@ -160,6 +211,7 @@ fn hair(strands: usize, lean: f32) -> SimSetup {
         style_hold: 0.1,
         style_tip: 0.2,
         volume: Some(StrandVolume::default()),
+        guides: Vec::new(),
     });
     setup.cloths.push(desc);
     setup
@@ -295,4 +347,47 @@ fn hair_showcase_dump() {
         let json = serde_json::json!({ "frames": out, "lines": lines });
         std::fs::write(format!("{dir}/{name}.json"), json.to_string()).unwrap();
     }
+}
+
+#[test]
+fn children_follow_their_guides() {
+    // Every fourth strand of hair leaning down is a guide. The guides
+    // sag; the children move with them and stay off the head.
+    let mut setup = hair(80, 0.8);
+    let roots: Vec<u32> = (0..80).map(|s| s * 25).collect();
+    let c = &mut setup.cloths[0];
+    let s = c.strands.as_mut().unwrap();
+    s.style_hold = 0.0;
+    s.guides = roots.iter().copied().step_by(4).collect();
+    let rest = c.points.clone();
+    let straight = run(setup.clone(), SECOND);
+    let p = cloth(&straight, SECOND).positions;
+    let drop = |i: usize| rest[i][1] - p[i][1];
+    let guide_drop: f32 = (0..20).map(|g| drop(g * 100 + 24)).sum::<f32>() / 20.0;
+    let child_drop: f32 = (0..80)
+        .filter(|s| s % 4 != 0)
+        .map(|s| drop(s * 25 + 24))
+        .sum::<f32>()
+        / 60.0;
+    println!("tips dropped {guide_drop:.4} m (guides), {child_drop:.4} m (children)");
+    assert!(guide_drop > 0.005, "the guides should sag: {guide_drop}");
+    assert!(
+        (child_drop - guide_drop).abs() < 0.5 * guide_drop,
+        "children should sag about as much: {child_drop} against {guide_drop}"
+    );
+    let inside = (p.iter())
+        .filter(|x| length(**x, [0.0, 1.6, 0.0]) < 0.095)
+        .count();
+    assert!(inside < 25, "{inside} points deep in the head");
+    // Resumed from the cache it carries on the same.
+    let mut half = Simulation::new(setup.clone()).unwrap();
+    half.advance_to(10, &AtomicBool::new(false), |_| {})
+        .unwrap();
+    let path = scratch("strand-guides").join("g.opsim");
+    half.save(&path, 1).unwrap();
+    let mut loaded = Simulation::load(&path, 1, setup).unwrap();
+    loaded
+        .advance_to(SECOND, &AtomicBool::new(false), |_| {})
+        .unwrap();
+    assert_eq!(cloth(&loaded, SECOND).positions, p);
 }

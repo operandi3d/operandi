@@ -31,6 +31,7 @@ mod cloth_hold;
 mod cloth_liquid;
 mod cloth_rod;
 mod cloth_self;
+mod cloth_surface;
 mod cloth_tear;
 mod cloth_vbd;
 mod cloth_world;
@@ -118,6 +119,7 @@ mod smoke_world;
 pub mod solver;
 mod spill;
 mod stepper;
+mod strand_guides;
 mod strand_run;
 mod strand_volume;
 pub mod strands;
@@ -129,6 +131,7 @@ mod whitewater_world;
 
 pub use cache::{CacheMemory, DEFAULT_CACHE_BUDGET};
 pub use cloth::{ClothAttachment, ClothDesc, ClothFrame, ClothId, ClothSolver, DEFAULT_VBD_PASSES};
+pub use cloth_surface::SurfaceTrack;
 pub use constraint::{
     ConstraintDesc, ConstraintId, ConstraintKind, ConstraintTrack, Motor, touching_pairs,
 };

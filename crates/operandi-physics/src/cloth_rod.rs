@@ -229,18 +229,19 @@ impl Rods {
         self.spin(&mut at.turns, &at.spins, h);
     }
 
-    /// The constraints for one substep (`project`), with the held pieces
-    /// on the pin frame turned by `pin`; `compliance` is the bend and the
-    /// twist compliance.
+    /// The constraints for one substep (`project`), with each held piece
+    /// turned by `pin` of its lower point (the pin frame's turn, or the
+    /// surface's it rides on); `compliance` is the bend and the twist
+    /// compliance.
     pub(crate) fn hold(
         &self,
         at: &mut Turning,
         (inv_mass, x): (&[f32], &mut [Vector]),
-        (compliance, pin): (Compliance, Rotation),
+        (compliance, pin): (Compliance, &dyn Fn(u32) -> Rotation),
         h: f32,
     ) {
         for &(i, local) in &self.held {
-            at.turns[i as usize] = pin * local;
+            at.turns[i as usize] = pin(i) * local;
         }
         for _ in 0..PASSES {
             self.project(inv_mass, (x, &mut at.turns), compliance, h);

@@ -2,8 +2,8 @@
 //! surface as polylines, with their roots and the distance along them in
 //! weight maps.
 use crate::mesh_stack_tools::{add, cube, ok, with_base};
-use operandi_core::meshop_strand_grow::{ALONG_MAP, ROOTS_MAP};
-use operandi_core::physics_cloth::{PIN_MAP, weighted_points};
+use operandi_core::meshop_strand_grow::{ALONG_MAP, GUIDES_MAP, ROOTS_MAP};
+use operandi_core::physics_cloth::{PIN_MAP, set_weights, weighted_points};
 use serde_json::json;
 
 fn grown(values: serde_json::Value) -> operandi_core::Mesh {
@@ -78,4 +78,80 @@ fn curls_wind_round_the_line_and_lean_turns_strands_down() {
     );
     let lower = (tips(&straight).iter().zip(tips(&leaning))).all(|(a, b)| b.y <= a.y + 1e-9);
     assert!(lower, "leaning strands end lower");
+}
+
+/// Each strand's points, root first (after the cube's six quads).
+fn strands(m: &operandi_core::Mesh) -> Vec<Vec<glam::DVec3>> {
+    (6..m.faces.len())
+        .map(|f| {
+            m.faces[f]
+                .vertices
+                .iter()
+                .map(|&v| m.vertices[v as usize])
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn a_density_map_grows_strands_only_where_it_is_weighted() {
+    let mut base = cube();
+    let top: Vec<u32> = (0..base.vertices.len() as u32)
+        .filter(|&v| base.vertices[v as usize].y > 0.0)
+        .collect();
+    set_weights(&mut base, "Dense", &top, true);
+    let (mut e, id) = with_base(base);
+    add(
+        &mut e,
+        id,
+        "strand.grow",
+        json!({ "count": 200, "densityMap": "Dense" }),
+    );
+    let m = ok(&e, id);
+    let roots: Vec<f64> = strands(&m).iter().map(|s| s[0].y).collect();
+    assert_eq!(roots.len(), 200, "every strand still grows");
+    assert!(roots.iter().all(|&y| y > -0.5 + 1e-9), "none on the bottom");
+    let on_top = roots.iter().filter(|&&y| (y - 0.5).abs() < 1e-9).count();
+    // The top has weight 1 everywhere; each side fades from 1 to 0, so
+    // holds a quarter of the top's share: 1 / (1 + 4 / 4).
+    assert!(on_top > 70 && on_top < 130, "about half on top: {on_top}");
+}
+
+#[test]
+fn every_nth_strand_is_a_guide() {
+    let m = grown(json!({ "count": 10, "segments": 4, "guideEvery": 3, "keepSurface": false }));
+    assert_eq!(weighted_points(&m, GUIDES_MAP), vec![0, 15, 30, 45]);
+    let none = grown(json!({ "count": 10 }));
+    assert!(!none.attributes.typed_maps.contains_key(GUIDES_MAP));
+}
+
+#[test]
+fn clump_gathers_tips_and_frizz_shakes_them_but_not_the_roots() {
+    let base = json!({ "count": 60, "lengthRandom": 0.0, "length": 0.3 });
+    let mut clumped = base.clone();
+    clumped["clumps"] = json!(5);
+    clumped["clump"] = json!(1.0);
+    let mut frizzy = base.clone();
+    frizzy["frizz"] = json!(0.02);
+    let (plain, clumped, frizzy) = (grown(base), grown(clumped), grown(frizzy));
+    // At full clump each strand takes its centre's shape from its own
+    // root, so the tips stay apart by the roots' gaps.
+    let shape = |m: &operandi_core::Mesh, i: usize| {
+        let s = &strands(m)[i];
+        *s.last().unwrap() - s[0]
+    };
+    for i in 5..60 {
+        let own = shape(&clumped, i);
+        let like_a_centre = (0..5).any(|c| shape(&clumped, c).distance(own) < 1e-9);
+        assert!(like_a_centre, "strand {i} takes a centre's shape");
+    }
+    for (a, b) in strands(&plain).iter().zip(strands(&frizzy)) {
+        assert_eq!(a[0], b[0], "roots stay put");
+        let moved = a.last().unwrap().distance(*b.last().unwrap());
+        assert!(
+            moved <= 0.02 * 3f64.sqrt() + 1e-9,
+            "tips move by Frizz at most: {moved}"
+        );
+    }
+    assert_ne!(plain.vertices, frizzy.vertices);
 }

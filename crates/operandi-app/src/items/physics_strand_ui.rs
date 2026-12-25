@@ -2,9 +2,9 @@
 //! cables (`operandi_core::physics_strands`). Every edit is a
 //! `ClothEdit::Strand`, the same path as the `clothStrand*` channels
 //! (UIC-225). Labels and defaults are provisional (PHYS-Q15).
+use crate::egui::Ui;
 use crate::physics_force_ui::RowLights;
 use crate::unavailable::Gate;
-use crate::egui::Ui;
 use operandi_core::physics_strands::{StrandEdit, StrandSettings};
 
 const STRANDS_OFF: &str = "Switch Strands on first";

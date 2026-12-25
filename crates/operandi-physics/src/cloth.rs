@@ -132,6 +132,10 @@ pub struct ClothDesc {
     /// (`strands.rs`). Left out when `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub strands: Option<crate::strands::StrandDesc>,
+    /// Pinned points that ride on a surface changing shape
+    /// (`cloth_surface.rs`). Left out when `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surface: Option<crate::cloth_surface::SurfaceTrack>,
 }
 
 /// How a cloth's stretch and bend springs are solved each substep.
@@ -199,6 +203,7 @@ impl ClothDesc {
             solver: ClothSolver::Xpbd,
             values: Vec::new(),
             strands: None,
+            surface: None,
         }
     }
 }
@@ -335,6 +340,9 @@ pub(crate) fn validate_cloth(c: &ClothDesc, pose_ok: impl Fn(&Pose) -> bool) -> 
     crate::values::validate_given(&c.values, &format!("cloth {id}"))?;
     if let Some(strands) = &c.strands {
         crate::strands::validate(id, strands)?;
+    }
+    if let Some(surface) = &c.surface {
+        crate::cloth_surface::validate(id, surface, n, &c.pinned)?;
     }
     let numbers = [
         c.mass_per_area,
