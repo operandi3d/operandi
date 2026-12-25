@@ -306,7 +306,8 @@ pub(crate) struct ClothWorld {
     cloths: Vec<ClothRun>,
     /// Each cloth's points attached to bodies (cloth_attach.rs), in point
     /// order, and the pairs of them on two bodies with the cloth's rest
-    /// length between them.
+    /// length between them (on XPBD cloth also each free point and its
+    /// nearest point on a dynamic body, `cloth_attach::tethers`).
     attached: Vec<Vec<Attached>>,
     spans: Vec<Vec<Span>>,
     colliders: Vec<ClothCollider>,
@@ -408,7 +409,16 @@ impl ClothWorld {
                         .map(|d| d.0)
                         .collect()
                 };
-                cloth_attach::spans(a, along)
+                let mut spans = cloth_attach::spans(a, along);
+                let dynamic: Vec<u32> = (a.iter().filter(|t| t.dynamic)).map(|t| t.point).collect();
+                // VBD solves each point with its springs' full stiffness and
+                // holds such a chain already; held straight too, it fights them.
+                let xpbd = matches!(run.desc.solver, ClothSolver::Xpbd);
+                if xpbd && !dynamic.is_empty() && run.desc.stretch_compliance <= 0.0 {
+                    let nearest = geodesic_to_pins(n, &run.edges, &dynamic);
+                    spans.extend(cloth_attach::tethers(a, &nearest));
+                }
+                spans
             })
             .collect();
         Ok(Some(ClothWorld {
@@ -657,7 +667,7 @@ impl ClothWorld {
                 self.collider_poses(before, now, t, &mut colliders);
             }
             let planes = if touches && run.springs.is_some() {
-                self.contact_planes(run, &x, &colliders)
+                self.contact_planes((run, attached), &x, &colliders)
             } else {
                 Vec::new()
             };
@@ -940,7 +950,7 @@ impl ClothWorld {
     /// thickness, as a plane at the thickness (`cloth_vbd::Plane`).
     fn contact_planes(
         &self,
-        run: &ClothRun,
+        (run, attached): (&ClothRun, &[Attached]),
         x: &[Vector],
         colliders: &[PosedCollider],
     ) -> Vec<Option<crate::cloth_vbd::Plane>> {
@@ -954,10 +964,14 @@ impl ClothWorld {
                 }
                 let mut best: Option<(f32, crate::cloth_vbd::Plane)> = None;
                 for (ci, pose, _, _, aabb) in colliders {
-                    if !aabb.loosened(reach).contains_local_point(p) {
+                    let c = &self.colliders[*ci];
+                    // A point tied to a body sits on it (`fn collide`).
+                    if !aabb.loosened(reach).contains_local_point(p)
+                        || cloth_attach::ties(attached, i, c.body)
+                    {
                         continue;
                     }
-                    let proj = self.colliders[*ci].shape.project_point(pose, p, false);
+                    let proj = c.shape.project_point(pose, p, false);
                     let offset = p - proj.point;
                     let distance = offset.length();
                     if distance <= TINY || (!proj.is_inside && distance > reach) {
