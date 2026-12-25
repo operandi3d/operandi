@@ -70,6 +70,10 @@ pub const SWELL: &str = "swell";
 /// or less (the default) is the liquid's own Density. Lighter liquid
 /// rises through heavier liquid of the same domain (PHYS-Q66).
 pub const DENSITY: &str = "density";
+/// Read by liquids (flip_density.rs): the particle's dynamic viscosity,
+/// Pa·s; 0 or less (the default) is the liquid's own Viscosity, so honey
+/// can stay thick inside water (PHYS-Q66).
+pub const VISCOSITY: &str = "viscosity";
 /// The sizes `swell` is held to.
 pub const SWELL_RANGE: (f32, f32) = (0.2, 5.0);
 /// Read by particles: the particle's radius in metres; above 0 it sets
