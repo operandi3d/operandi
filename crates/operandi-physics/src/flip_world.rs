@@ -1338,7 +1338,9 @@ fn capillary_steps(desc: &FlipDesc, particles: &FlipFrame, frame_seconds: f32) -
     };
     let surface = limit(desc.density, desc.surface_tension);
     let parts = desc.interface_tension > 0.0 && densities_differ(desc, particles);
-    let interface = parts.then(|| limit(0.5 * desc.density, desc.interface_tension)).flatten();
+    let interface = parts
+        .then(|| limit(0.5 * desc.density, desc.interface_tension))
+        .flatten();
     match surface.into_iter().chain(interface).reduce(f32::min) {
         Some(limit) => (frame_seconds / limit).ceil(),
         None => 0.0,
@@ -1351,7 +1353,13 @@ fn densities_differ(desc: &FlipDesc, particles: &FlipFrame) -> bool {
     let Some(rho) = particles.values.get(crate::values::DENSITY) else {
         return false;
     };
-    let own = |r: f32| if r > 0.0 && r.is_finite() { r } else { desc.density };
+    let own = |r: f32| {
+        if r > 0.0 && r.is_finite() {
+            r
+        } else {
+            desc.density
+        }
+    };
     let mut all = rho.iter().map(|&r| own(r));
     let first = all.next();
     first.is_some_and(|f| all.any(|r| r != f))
