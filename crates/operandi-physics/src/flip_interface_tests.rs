@@ -1,7 +1,8 @@
 //! Two parts of one liquid (flip_interface.rs, PHYS-Q73): with
 //! Separation, light liquid stirred into heavy liquid unmixes into a
 //! clean layer on top; without it, it stays mixed; Interface Tension
-//! pulls a square of light liquid round; a negative setting is refused.
+//! pulls a square of light liquid round; at one density neither changes
+//! anything; a negative setting is refused.
 
 use crate::flip_density_value_tests::layers_for;
 use crate::flip_tests::{block_fill, liquid, run};
@@ -104,4 +105,16 @@ fn a_negative_interface_setting_is_refused() {
         bad(&mut setup.flips[0]);
         assert!(Simulation::new(setup).is_err());
     }
+}
+
+#[test]
+fn interface_tension_changes_nothing_at_one_density() {
+    let plain = crate::flip_tests::dam();
+    let mut tense = plain.clone();
+    tense.interface_tension = 0.5;
+    tense.separation = 0.1;
+    let frames = 6;
+    let a = liquid(&run(crate::flip_tests::scene(plain, frames), frames), frames);
+    let b = liquid(&run(crate::flip_tests::scene(tense, frames), frames), frames);
+    assert_eq!(a.positions, b.positions, "no extra steps, no drift");
 }

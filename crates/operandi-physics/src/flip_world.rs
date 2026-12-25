@@ -635,7 +635,7 @@ impl FlipWorld {
     fn steps_for(&self, run: &FlipRun, particles: &FlipFrame) -> u32 {
         let desc = &run.desc;
         if desc.cfl <= 0.0 {
-            let capillary = capillary_steps(desc, self.frame_seconds) as u32;
+            let capillary = capillary_steps(desc, particles, self.frame_seconds) as u32;
             return capillary.clamp(desc.substeps, MAX_FLIP_SUBSTEPS);
         }
         let fastest = particles
@@ -651,7 +651,7 @@ impl FlipWorld {
         // Surface tension blows up past its own step, so the cap is only
         // on what speed asks for.
         let needed = needed.min(desc.max_substeps as f32);
-        let capillary = capillary_steps(desc, self.frame_seconds);
+        let capillary = capillary_steps(desc, particles, self.frame_seconds);
         (needed.max(capillary) as u32).clamp(desc.substeps, MAX_FLIP_SUBSTEPS)
     }
 
@@ -1329,18 +1329,32 @@ fn renumber(cells: &mut [InteriorCell], number: impl Fn(usize) -> usize) {
 /// than the shortest capillary wave's period allows, √(ρ Δx³ / (2π σ))
 /// (Brackbill, Kothe and Zemach 1992). Between two parts of the liquid
 /// the wave carries the mean of their densities; half the liquid's own
-/// stands for it (a light part of almost nothing in the liquid).
-fn capillary_steps(desc: &FlipDesc, frame_seconds: f32) -> f32 {
+/// stands for it (a light part of almost nothing in the liquid). The
+/// interface tension counts only while `particles` differ in density.
+fn capillary_steps(desc: &FlipDesc, particles: &FlipFrame, frame_seconds: f32) -> f32 {
     let dx = desc.voxel_size;
     let limit = |rho: f32, sigma: f32| {
         (sigma > 0.0).then(|| (rho * dx * dx * dx / (std::f32::consts::TAU * sigma)).sqrt())
     };
     let surface = limit(desc.density, desc.surface_tension);
-    let interface = limit(0.5 * desc.density, desc.interface_tension);
+    let parts = desc.interface_tension > 0.0 && densities_differ(desc, particles);
+    let interface = parts.then(|| limit(0.5 * desc.density, desc.interface_tension)).flatten();
     match surface.into_iter().chain(interface).reduce(f32::min) {
         Some(limit) => (frame_seconds / limit).ceil(),
         None => 0.0,
     }
+}
+
+/// Whether `particles` carry more than one density (a value of 0 or less
+/// is the liquid's own).
+fn densities_differ(desc: &FlipDesc, particles: &FlipFrame) -> bool {
+    let Some(rho) = particles.values.get(crate::values::DENSITY) else {
+        return false;
+    };
+    let own = |r: f32| if r > 0.0 && r.is_finite() { r } else { desc.density };
+    let mut all = rho.iter().map(|&r| own(r));
+    let first = all.next();
+    first.is_some_and(|f| all.any(|r| r != f))
 }
 
 fn length(v: [f32; 3]) -> f32 {
