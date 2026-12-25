@@ -47,6 +47,7 @@ mod flip_apic;
 mod flip_band;
 mod flip_cloth;
 mod flip_curvature;
+mod flip_density;
 #[cfg(feature = "gpu")]
 mod flip_gpu;
 mod flip_gpu_pressure;
@@ -247,6 +248,8 @@ mod flip_apic_tests;
 mod flip_couple_tests;
 #[cfg(test)]
 mod flip_density_tests;
+#[cfg(test)]
+mod flip_density_value_tests;
 #[cfg(test)]
 mod flip_force_value_tests;
 #[cfg(all(test, feature = "gpu"))]
