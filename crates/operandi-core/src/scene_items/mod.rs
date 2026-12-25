@@ -31,6 +31,7 @@ pub mod kit_drawing;
 pub(crate) mod kit_driver;
 pub mod kit_item;
 pub(crate) mod kit_package;
+pub mod kit_scene_data;
 pub mod last_mesh;
 pub mod many_items;
 pub mod morph_edit;
