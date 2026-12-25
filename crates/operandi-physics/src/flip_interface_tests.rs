@@ -114,8 +114,14 @@ fn interface_tension_changes_nothing_at_one_density() {
     tense.interface_tension = 0.5;
     tense.separation = 0.1;
     let frames = 6;
-    let a = liquid(&run(crate::flip_tests::scene(plain, frames), frames), frames);
-    let b = liquid(&run(crate::flip_tests::scene(tense, frames), frames), frames);
+    let a = liquid(
+        &run(crate::flip_tests::scene(plain, frames), frames),
+        frames,
+    );
+    let b = liquid(
+        &run(crate::flip_tests::scene(tense, frames), frames),
+        frames,
+    );
     assert_eq!(a.positions, b.positions, "no extra steps, no drift");
 }
 
