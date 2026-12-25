@@ -60,13 +60,13 @@ impl Editor {
             ForceCommand::Edit { items, edit } => {
                 edit.check()?;
                 if let ForceEdit::Bodies(bodies) = &edit
-                    && let Some(id) = bodies.iter().find(|&&id| {
-                        self.scene
-                            .item(id)
-                            .is_none_or(|i| i.physics_body().is_none() && !i.is_particles())
-                    })
+                    && let Some(id) = bodies
+                        .iter()
+                        .find(|&&id| self.scene.item(id).is_none_or(|i| !i.is_force_target()))
                 {
-                    return Err(format!("Item {id} isn't a physics body or Particles item"));
+                    return Err(format!(
+                        "Item {id} isn't a body, Particles, cloth, Material Body, liquid or Smoke Domain"
+                    ));
                 }
                 let items: Vec<u64> = items
                     .into_iter()

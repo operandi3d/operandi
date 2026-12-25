@@ -106,7 +106,7 @@ Every Particles setting but **Solver** is a channel too (`particlesDrag`, `parti
 
 ## Forces
 
-Every [force](rigid-body-physics.md#push-bodies-with-forces) pushes particles as well as bodies. A force whose **All Dynamic Bodies** is off can list a Particles item too.
+Every [force](rigid-body-physics.md#push-bodies-with-forces) pushes particles as well as bodies. A force whose **Everything** is off can list a Particles item too.
 
 ## Faster with the graphics card
 
