@@ -1,0 +1,127 @@
+//! Ropes meet the other cloths (`cloth_strands.rs`).
+
+use crate::cloth_tests::{CLOTH, cloth, grid, run, scene};
+use crate::*;
+
+const FRAMES: i32 = 48;
+const OTHER: u64 = CLOTH + 1;
+
+/// A rope of `n` points from `a` to `b`, held at both ends when `taut`.
+fn rope(id: u64, n: u32, (a, b): ([f32; 3], [f32; 3]), taut: bool) -> ClothDesc {
+    let points = (0..n)
+        .map(|i| {
+            let t = i as f32 / (n - 1) as f32;
+            [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * t)
+        })
+        .collect();
+    let mut desc = ClothDesc::new(ClothId(id), points, Vec::new());
+    desc.lines = (0..n - 1).map(|i| [i, i + 1]).collect();
+    desc.thickness = 0.01;
+    desc.mass_per_length = 0.2;
+    desc.push_bodies = true;
+    if taut {
+        desc.pinned = vec![0, n - 1];
+    }
+    desc
+}
+
+/// A clothesline 1.5 m across, 1 m up, along X, that barely stretches.
+fn line() -> ClothDesc {
+    let mut desc = rope(CLOTH, 31, ([-0.75, 1.0, 0.0], [0.75, 1.0, 0.0]), true);
+    desc.stretch_compliance = 1.0e-5;
+    desc
+}
+
+/// A 60 cm sheet `y` up.
+fn sheet(id: u64, y: f32) -> ClothDesc {
+    let (points, triangles) = grid(13, 0.6, [0.0, y, 0.0], false);
+    let mut desc = ClothDesc::new(ClothId(id), points, triangles);
+    desc.mass_per_area = 0.2;
+    desc.thickness = 0.01;
+    desc.push_bodies = true;
+    desc
+}
+
+fn two(a: ClothDesc, b: ClothDesc) -> SimSetup {
+    let mut setup = scene(a, FRAMES);
+    setup.cloths.push(b);
+    setup
+}
+
+fn of(sim: &Simulation, f: i32, id: u64) -> ClothFrame {
+    (sim.frame(f).unwrap().state.cloths.iter())
+        .find(|c| c.cloth.0 == id)
+        .unwrap()
+        .clone()
+}
+
+fn highest(c: &ClothFrame) -> f32 {
+    c.positions.iter().map(|p| p[1]).fold(f32::MIN, f32::max)
+}
+
+fn lowest(c: &ClothFrame) -> f32 {
+    c.positions.iter().map(|p| p[1]).fold(f32::MAX, f32::min)
+}
+
+#[test]
+fn a_sheet_dropped_on_a_clothesline_hangs_over_it() {
+    // A second after it lands. Later it slides off, slowly: friction holds
+    // each point on the line by how hard it was put out, which a thin line
+    // with the sides hanging from it gives little of (no capstan).
+    let sim = run(two(line(), sheet(OTHER, 1.2)), FRAMES);
+    let alone = run(scene(line(), FRAMES), FRAMES);
+    let frames = 16..=32;
+    let mut sag = (0.0, 0.0);
+    for f in frames.clone() {
+        let (rope, top) = (of(&sim, f, CLOTH), of(&sim, f, OTHER));
+        // Over the line: its top is on it, its sides hang down.
+        assert!(
+            highest(&top) > lowest(&rope),
+            "frame {f}: fell through the line"
+        );
+        assert!(
+            lowest(&top) < highest(&top) - 0.2,
+            "frame {f}: it hangs down both sides"
+        );
+        sag.0 += lowest(&rope);
+        sag.1 += lowest(&cloth(&alone, f));
+    }
+    let n = frames.count() as f32;
+    println!(
+        "line down to {:.3} on average (alone {:.3})",
+        sag.0 / n,
+        sag.1 / n
+    );
+    assert!(sag.0 < sag.1 - 0.002, "its weight pulls the line down");
+}
+
+#[test]
+fn a_rope_dropped_across_a_rope_lies_on_it() {
+    // Long pieces (15 cm) across the line, a point of them right over it.
+    // The line swings as it takes the rope, and each meets the other where
+    // the frame started: the rope fell through between frames until a
+    // piece that ended on the other side went back.
+    let across = rope(OTHER, 9, ([0.03, 1.1, -0.6], [0.03, 1.1, 0.6]), false);
+    let sim = run(two(line(), across), FRAMES);
+    for f in (12..=FRAMES).step_by(6) {
+        let (low, top) = (of(&sim, f, CLOTH), of(&sim, f, OTHER));
+        println!(
+            "frame {f}: rope's top {:.3}, line down to {:.3}",
+            highest(&top),
+            lowest(&low)
+        );
+        assert!(
+            highest(&top) > lowest(&low),
+            "frame {f}: the rope fell through the line"
+        );
+    }
+}
+
+#[test]
+fn a_clothesline_and_its_sheet_give_the_same_frames_again() {
+    let setup = two(line(), sheet(OTHER, 1.2));
+    let (a, b) = (run(setup.clone(), FRAMES), run(setup, FRAMES));
+    for id in [CLOTH, OTHER] {
+        assert_eq!(of(&a, FRAMES, id), of(&b, FRAMES, id));
+    }
+}
