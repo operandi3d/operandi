@@ -31,6 +31,9 @@ mod cloth_gpu_shapes;
 mod cloth_hold;
 mod cloth_liquid;
 mod cloth_self;
+#[cfg(test)]
+mod cloth_strand_tests;
+mod cloth_strands;
 mod cloth_tear;
 mod cloth_vbd;
 mod cloth_world;
