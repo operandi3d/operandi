@@ -52,6 +52,7 @@ use crate::flip_grid::{
     Faces, Transfer, cell_of, centre_velocities, extrapolate, grid_point, liquid_cells,
     liquid_faces, to_grid, velocity_at,
 };
+use crate::flip_interface::{Border, Mix, push_border, separate};
 use crate::flip_islands::{boxes, members, rejoin};
 use crate::flip_level::{SolidFaces, liquid_level_on, node_distances, room_in, solid_faces_from};
 use crate::flip_pressure::{
@@ -793,6 +794,18 @@ impl FlipWorld {
         if !solids.matter.is_empty() {
             crate::flip_matter::keep_out(d, solids, particles);
         }
+        if let (Some(rho), Some(density)) = (&matter.particles, &matter.density) {
+            let open: Vec<bool> = (wet.iter().zip(&solids.solid))
+                .map(|(&w, &s)| w && !s)
+                .collect();
+            let mix = Mix {
+                density,
+                open: &open,
+                gravity: run.gravity,
+                h: m.h,
+            };
+            separate(d, &run.desc, (particles, rho), &mix);
+        }
         if run.desc.reseed {
             let time = ReseedTime {
                 seed: self.seed,
@@ -936,6 +949,15 @@ impl FlipWorld {
                 .collect::<Vec<f32>>()
         });
         let lightness = matter.lightness(d, &level.liquid, desc.density);
+        if let Some(rho) = (matter.particles.as_deref()).filter(|r| r.len() == particles.ids.len())
+        {
+            let border = Border {
+                liquid: &level.liquid,
+                lightness: lightness.as_ref(),
+                h,
+            };
+            push_border(d, desc, (particles, rho), &border, vel);
+        }
         let boundary = LiquidBoundary {
             liquid: &unknown,
             phi: &phi,
@@ -1305,15 +1327,20 @@ fn renumber(cells: &mut [InteriorCell], number: impl Fn(usize) -> usize) {
 
 /// Steps a frame needs so surface tension stays stable: a step no longer
 /// than the shortest capillary wave's period allows, √(ρ Δx³ / (2π σ))
-/// (Brackbill, Kothe and Zemach 1992).
+/// (Brackbill, Kothe and Zemach 1992). Between two parts of the liquid
+/// the wave carries the mean of their densities; half the liquid's own
+/// stands for it (a light part of almost nothing in the liquid).
 fn capillary_steps(desc: &FlipDesc, frame_seconds: f32) -> f32 {
-    if desc.surface_tension <= 0.0 {
-        return 0.0;
-    }
     let dx = desc.voxel_size;
-    let limit =
-        (desc.density * dx * dx * dx / (std::f32::consts::TAU * desc.surface_tension)).sqrt();
-    (frame_seconds / limit).ceil()
+    let limit = |rho: f32, sigma: f32| {
+        (sigma > 0.0).then(|| (rho * dx * dx * dx / (std::f32::consts::TAU * sigma)).sqrt())
+    };
+    let surface = limit(desc.density, desc.surface_tension);
+    let interface = limit(0.5 * desc.density, desc.interface_tension);
+    match surface.into_iter().chain(interface).reduce(f32::min) {
+        Some(limit) => (frame_seconds / limit).ceil(),
+        None => 0.0,
+    }
 }
 
 fn length(v: [f32; 3]) -> f32 {
