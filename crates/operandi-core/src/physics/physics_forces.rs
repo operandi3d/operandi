@@ -90,7 +90,7 @@ impl ForceType {
             ForceType::Vortex => "Vortex",
             ForceType::Turbulence => "Turbulence",
             ForceType::Surface => "Surface",
-            ForceType::Flow => "Smoke Flow",
+            ForceType::Flow => "Flow",
         }
     }
     pub fn from_word(word: &str) -> Option<Self> {
@@ -100,6 +100,7 @@ impl ForceType {
                 || t.label().eq_ignore_ascii_case(word)
                 || (*t == ForceType::Directional && word.eq_ignore_ascii_case("linear"))
                 || (*t == ForceType::Newton && word.eq_ignore_ascii_case("attract"))
+                || (*t == ForceType::Flow && word.eq_ignore_ascii_case("smoke flow"))
         })
     }
     /// What its strength means, for the panel.
@@ -365,7 +366,7 @@ impl ForceEdit {
             ForceEdit::Enabled(_) => "Force Enabled",
             ForceEdit::Surface(_) => "Force Surface",
             ForceEdit::ByValue(_) => "Scale by Value",
-            ForceEdit::Domain(_) => "Flow Domain",
+            ForceEdit::Domain(_) => "Flow Source",
         }
     }
 
