@@ -50,6 +50,8 @@ pub const FAR: f32 = 1.0e6;
 pub enum FieldSource {
     Smoke(SmokeId),
     Body(BodyId),
+    /// A liquid (liquid_field.rs).
+    Liquid(crate::flip::FlipId),
 }
 
 /// An item a rule's field functions name, and where its field is.
@@ -78,7 +80,7 @@ impl FieldShapes {
             .flat_map(|r| r.fields.iter())
             .filter_map(|f| match f.source {
                 FieldSource::Body(b) => Some(b),
-                FieldSource::Smoke(_) => None,
+                FieldSource::Smoke(_) | FieldSource::Liquid(_) => None,
             })
             .collect();
         if bodies.is_empty() {
@@ -123,6 +125,8 @@ pub struct Fields<'a> {
     shapes: Option<(&'a FieldShapes, &'a FrameState)>,
     /// Where matter fills the smoke's voxels: Flow forces read past it.
     free: Option<&'a crate::smoke_free_air::FreeAir>,
+    /// The liquids rules and Liquid Flow forces read (liquid_field.rs).
+    liquids: Option<&'a crate::liquid_field::LiquidFields>,
 }
 
 impl<'a> Fields<'a> {
@@ -138,7 +142,22 @@ impl<'a> Fields<'a> {
             smoke: world.map(|w| (w, grids)),
             shapes: shapes.map(|s| (s, state)),
             free: None,
+            liquids: None,
         }
+    }
+
+    /// These fields, with the liquids `liquids` holds.
+    pub(crate) fn with_liquids(
+        self,
+        liquids: Option<&'a crate::liquid_field::LiquidFields>,
+    ) -> Self {
+        Fields { liquids, ..self }
+    }
+
+    /// How liquid `id` flows at `at` (m/s, world): `None` outside it.
+    /// Liquid Flow forces read it (forces.rs).
+    pub(crate) fn liquid_flow(&self, id: crate::flip::FlipId, at: Vec3) -> Option<Vec3> {
+        self.liquids?.flow(id, at)
     }
 
     /// These fields, with Flow forces reading the air past the matter
@@ -168,6 +187,20 @@ impl<'a> Fields<'a> {
             FieldSource::Body(body) => self
                 .shapes
                 .map_or(FAR, |(shapes, state)| shapes.distance(state, body, at)),
+            FieldSource::Liquid(id) => {
+                let Some(liquids) = self.liquids else {
+                    return if read == FieldRead::Depth {
+                        crate::liquid_field::AIR_FAR
+                    } else {
+                        0.0
+                    };
+                };
+                match read {
+                    FieldRead::Depth => liquids.depth(id, at),
+                    FieldRead::Flow(a) => liquids.flow(id, at).map_or(0.0, |v| v[a]),
+                    _ => 0.0,
+                }
+            }
         }
     }
 }
@@ -199,7 +232,7 @@ pub(crate) fn sample_boxes(d: &Dims, boxes: &[SmokeGrid], read: FieldRead, at: V
         FieldRead::Flow(0) => (&grid.u, Some(0)),
         FieldRead::Flow(1) => (&grid.v, Some(1)),
         FieldRead::Flow(_) => (&grid.w, Some(2)),
-        FieldRead::Distance => return 0.0,
+        FieldRead::Distance | FieldRead::Depth => return 0.0,
     };
     let size = match axis {
         Some(a) => grid.window.faces(a).n,
