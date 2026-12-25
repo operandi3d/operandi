@@ -520,12 +520,13 @@ pub struct PhysicsEvent {
 impl Item {
     /// Whether a force's target list may name this item: a physics body
     /// (or an Instancer of them), a Particles item, a cloth, a Material
-    /// Body or liquid, or a Smoke Domain.
+    /// Body or liquid, a Smoke Domain, or a Whitewater.
     pub fn is_force_target(&self) -> bool {
         self.physics_body().is_some()
             || self.is_particles()
             || self.cloth().is_some()
             || self.continuum().is_some()
             || self.smoke_domain().is_some()
+            || self.is_whitewater()
     }
 }
