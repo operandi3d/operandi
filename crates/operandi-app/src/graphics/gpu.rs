@@ -3410,6 +3410,13 @@ impl ViewportGpu {
     ) {
         // Item kinds that aren't meshes (item_kinds_gpu.rs): this frame's
         // bindings and compute work, before the passes.
+        let shadow_map = self
+            .shadow
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor {
+                dimension: Some(wgpu::TextureViewDimension::D2Array),
+                ..Default::default()
+            });
         for kind in self.raster.kinds.iter_mut() {
             let items: Vec<&crate::item_kinds_gpu::KindDraw> = world
                 .kinds
@@ -3430,6 +3437,14 @@ impl ViewportGpu {
                         samples: self.raster.samples,
                     },
                     items: &items,
+                    lights: (!world.lights.is_empty()).then_some(
+                        crate::item_kinds_gpu::SceneLights {
+                            lights: &world.lights,
+                            table: &self.shadow.lights,
+                            shadow_map: &shadow_map,
+                            compare: &self.shadow_sampler,
+                        },
+                    ),
                 },
                 encoder,
             );
