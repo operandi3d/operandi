@@ -4,7 +4,7 @@
 //! (UIC-225). Labels and defaults are provisional (PHYS-Q15).
 use crate::physics_force_ui::RowLights;
 use crate::unavailable::Gate;
-use egui::Ui;
+use crate::egui::Ui;
 use operandi_core::physics_strands::{StrandEdit, StrandSettings};
 
 const STRANDS_OFF: &str = "Switch Strands on first";

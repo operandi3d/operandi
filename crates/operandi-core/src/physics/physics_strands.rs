@@ -153,7 +153,7 @@ impl StrandEdit {
         if !s.enabled {
             return None;
         }
-        let volume = s.volume.then(|| operandi_physics::StrandVolume {
+        let volume = s.volume.then_some(operandi_physics::StrandVolume {
             cell: s.volume_cell as f32,
             friction: s.volume_friction as f32,
             repulsion: s.volume_repulsion as f32,
