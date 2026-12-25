@@ -114,7 +114,9 @@ fn add_fields(
             return Err(format!("{call}: {name} isn't simulated by this solver"));
         };
         if !read.reads(source) {
-            return Err(format!("{call}: {name} isn't {}", read.wants()));
+            // Item types are capitalised in the app's words.
+            let wants = read.wants().replace("smoke domain", "Smoke Domain");
+            return Err(format!("{call}: {name} isn't {wants}"));
         }
         if !out.iter().any(|f| f.name == *name) {
             out.push(op::rule_fields::RuleField {
