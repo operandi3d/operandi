@@ -88,6 +88,13 @@ impl Operandi {
                 super::physics_liquid_take_ui::take_rows(ui, item.id, &mut next, &sources);
             });
         }
+        crate::form::rows::section(ui, "Display", false, |ui| {
+            super::physics_color_by_ui::rows(
+                ui,
+                egui::Id::new(("material color by", item.id)),
+                &mut next.color_by,
+            );
+        });
         let mut value = None;
         crate::form::rows::section(ui, "Values", false, |ui| {
             let known: &super::physics_values_ui::Known = if old.kind.is_flip() {
@@ -866,6 +873,7 @@ pub(crate) fn continuum_change(
         (old.fill_mesh != new.fill_mesh).then_some(ContinuumEdit::FillMesh(new.fill_mesh)),
         (old.take_from != new.take_from).then_some(ContinuumEdit::TakeFrom(new.take_from)),
         (old.take_by != new.take_by).then_some(ContinuumEdit::TakeBy(new.take_by.clone())),
+        super::physics_color_by_ui::change(&old.color_by, &new.color_by).map(ContinuumEdit::Color),
     ];
     edits.into_iter().flatten().next()
 }
