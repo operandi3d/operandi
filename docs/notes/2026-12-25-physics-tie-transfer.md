@@ -23,9 +23,13 @@
 - `Afloat::settle` took away the motion the body had been given in
   earlier substeps of the frame, so a body pulled by a sheet lost that
   speed again every substep. It now leaves it, as a position step does.
+- `cloth_attach::lead` puts each attached point where its body is about
+  to be in the substep, moved on by what the cloth has given the body so
+  far (`Afloat::bodies_at` has it where it was). Measured from there, a
+  load the rope had just caught moved on twice as fast and bounced off the
+  rope's end every frame (0.3 m/s from frame to frame).
 - Tests in `cloth_attach_tests.rs`, on both rigid solvers with XPBD and
   VBD cloth: `a_box_under_a_sheet_falls_freely_in_no_air` (within 1 %),
   `a_sheet_in_the_air_brakes_the_box_tied_under_it` (Air Drag 2.5 and 10,
-  within 10 % of a body under linear drag). The crane rope tests still
-  hold their load at its length; its speed now jitters by about 0.3 m/s
-  from frame to frame while it hangs still within 5 mm. Not hand-checked.
+  within 10 % of a body under linear drag); the crane test now also checks
+  that the load hangs still (under 0.05 m/s). Not hand-checked.

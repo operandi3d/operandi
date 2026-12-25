@@ -153,6 +153,39 @@ pub(crate) fn snap(
         .collect()
 }
 
+/// Moves every attached point on a body the cloth carries on by what the
+/// cloth has given that body so far, over the substep of `dt` seconds
+/// (`anchors` and `x`): where the body is about to be, which
+/// `Afloat::bodies_at` doesn't put it yet ([`Afloat::move_on`] moves it
+/// after the step). Measured from where it was, a load the rope had just
+/// caught moved on twice as fast as it should and bounced off the rope's
+/// end every frame.
+pub(crate) fn lead(
+    attached: &[Attached],
+    afloat: &Afloat,
+    dt: f32,
+    anchors: &mut [Option<Vector>],
+    x: &mut [Vector],
+) {
+    for (a, anchor) in attached.iter().zip(anchors.iter_mut()) {
+        let Some(at) = anchor.as_mut() else {
+            continue;
+        };
+        let Some(n) = a.dynamic.then(|| afloat.holding(a.body)).flatten() else {
+            continue;
+        };
+        let (dv, dw) = afloat.carried[n].changed();
+        let ahead = (dv + dw.cross(*at - afloat.com[n])) * dt;
+        if !ahead.is_finite() {
+            continue;
+        }
+        *at += ahead;
+        if let Some(p) = x.get_mut(a.point as usize) {
+            *p = *at;
+        }
+    }
+}
+
 /// The springs and contacts have moved the points this substep of `dt`
 /// seconds: each dynamic body the cloth carries changes its motion so that
 /// its attached points move as they were moved off it (how far each one

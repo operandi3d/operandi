@@ -97,6 +97,9 @@ both_solvers! {
         for frame in [SECOND, 2 * SECOND, 3 * SECOND] {
             let r = reach(&sim, frame);
             assert!((r - 2.0).abs() < 0.1, "within 5 % of 2 m at frame {frame}: {r}");
+            // It hangs still, not bouncing off the rope's end every frame.
+            let speed = state(&sim, frame, LOAD).velocity.linear[1].abs();
+            assert!(speed < 0.05, "hangs still at frame {frame}: {speed} m/s");
         }
         let c = cloth(&sim, 3 * SECOND);
         assert_eq!(c.positions[0], [0.0, 5.0, 0.0], "the hook holds its end");
