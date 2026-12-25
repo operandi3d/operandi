@@ -141,13 +141,15 @@ pub(crate) struct Mix<'a> {
     pub h: f32,
 }
 
-/// Moves each particle (`rho`, its density) through the mix around it by
-/// the liquid's Separation: τ (ρ − ρ_mix) / ρ_mix g, the slip of a
-/// mixture model (Manninen, Taivassalo and Kallio, "On the mixture model
-/// for multiphase flow", 1996), with the particle's own voxel as the
-/// mix. Its velocity stays the liquid's: the drift is the part's slip
-/// through the rest, not a push on the liquid. A drift that would leave
-/// the liquid's voxels, or enter a solid one, isn't taken.
+/// Unmixes the liquid by its Separation: a lighter particle in a voxel
+/// trades places with a heavier one in the voxel above it (against
+/// gravity), at the rate of a mixture model's slip, τ (ρ_heavy −
+/// ρ_light) / ρ_mix g (Manninen, Taivassalo and Kallio, "On the mixture
+/// model for multiphase flow", 1996). Trading places keeps every voxel's
+/// count, so the liquid neither crowds nor thins where its parts sort
+/// (moving the particles alone packed the layers until reseeding thinned
+/// them). Velocities stay with the particles. Only liquid, non-solid
+/// voxels trade; each particle at most once a step.
 pub(crate) fn separate(
     d: &Dims,
     desc: &FlipDesc,
@@ -157,29 +159,82 @@ pub(crate) fn separate(
     if desc.separation <= 0.0 || rho.len() != particles.positions.len() {
         return;
     }
-    let most = MOST_DRIFT * d.dx;
-    for (p, &r) in particles.positions.iter_mut().zip(rho) {
-        let around = mix.density[cell_of(d, *p)];
+    let Some((axis, up)) = upward(mix.gravity) else {
+        return;
+    };
+    let pull = (mix.gravity[0].powi(2) + mix.gravity[1].powi(2) + mix.gravity[2].powi(2)).sqrt();
+    let mut members: Vec<Vec<usize>> = vec![Vec::new(); d.cells()];
+    for (i, p) in particles.positions.iter().enumerate() {
+        let c = cell_of(d, *p);
+        if mix.open[c] {
+            members[c].push(i);
+        }
+    }
+    let mut traded = vec![false; rho.len()];
+    for c in 0..d.cells() {
+        let Some(u) = above(d, c, axis, up) else {
+            continue;
+        };
+        if !mix.open[u] || members[c].is_empty() || members[u].is_empty() {
+            continue;
+        }
+        let around = 0.5 * (mix.density[c] + mix.density[u]);
         if around <= 0.0 {
             continue;
         }
-        let share = desc.separation * (r - around) / around;
-        let mut step = mix.gravity.map(|g| g * share * mix.h);
-        let length = (step[0] * step[0] + step[1] * step[1] + step[2] * step[2]).sqrt();
-        if length > most {
-            step = step.map(|s| s * most / length);
-        }
-        let to = [0, 1, 2].map(|a| p[a] + step[a]);
-        if inside(d, to) && mix.open[cell_of(d, to)] {
-            *p = to;
+        let mut light = members[c].clone();
+        light.sort_by(|&a, &b| rho[a].total_cmp(&rho[b]));
+        let mut heavy = members[u].clone();
+        heavy.sort_by(|&a, &b| rho[b].total_cmp(&rho[a]));
+        for (&l, &h) in light.iter().zip(&heavy) {
+            if rho[l] >= rho[h] {
+                break;
+            }
+            if traded[l] || traded[h] {
+                continue;
+            }
+            let slip = desc.separation * (rho[h] - rho[l]) / around * pull;
+            let share = (slip * mix.h / d.dx).min(MOST_DRIFT);
+            if chance(particles.ids[l], particles.ids[h], particles.positions[l]) >= share {
+                continue;
+            }
+            particles.positions.swap(l, h);
+            // The particles keep their own places in the lists: only
+            // where they are trades.
+            traded[l] = true;
+            traded[h] = true;
         }
     }
 }
 
-/// Whether `p` lies in the grid's box.
-fn inside(d: &Dims, p: [f32; 3]) -> bool {
-    (0..3).all(|a| {
-        let x = (p[a] - d.origin[a]) / d.dx;
-        x >= 0.0 && x < d.n[a] as f32
-    })
+/// The axis gravity pulls along most and the step against it, `None`
+/// without gravity.
+fn upward(g: [f32; 3]) -> Option<(usize, isize)> {
+    let axis = (0..3).max_by(|&a, &b| g[a].abs().total_cmp(&g[b].abs()))?;
+    (g[axis] != 0.0).then(|| (axis, if g[axis] < 0.0 { 1 } else { -1 }))
+}
+
+/// The voxel next to `c` along `axis` by `step`, inside the grid.
+fn above(d: &Dims, c: usize, axis: usize, step: isize) -> Option<usize> {
+    let mut ijk = d.ijk(c);
+    let to = ijk[axis] as isize + step;
+    if to < 0 || to >= d.n[axis] as isize {
+        return None;
+    }
+    ijk[axis] = to as usize;
+    Some(d.cell(ijk[0], ijk[1], ijk[2]))
+}
+
+/// A number from 0 to 1 that two particles' ids and one's place pick,
+/// the same on every run.
+fn chance(a: u64, b: u64, at: [f32; 3]) -> f32 {
+    let mut x = a.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ b.rotate_left(29)
+        ^ u64::from(at[0].to_bits()) << 32
+        ^ u64::from(at[1].to_bits())
+        ^ u64::from(at[2].to_bits()).rotate_left(17);
+    x ^= x >> 33;
+    x = x.wrapping_mul(0xFF51_AFD7_ED55_8CCD);
+    x ^= x >> 33;
+    (x >> 40) as f32 / (1u64 << 24) as f32
 }

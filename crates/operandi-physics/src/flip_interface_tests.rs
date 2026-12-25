@@ -118,3 +118,31 @@ fn interface_tension_changes_nothing_at_one_density() {
     let b = liquid(&run(crate::flip_tests::scene(tense, frames), frames), frames);
     assert_eq!(a.positions, b.positions, "no extra steps, no drift");
 }
+
+/// Stirred light and heavy liquid that reseeds itself, with
+/// `separation` seconds.
+fn stirred(separation: f32) -> SimSetup {
+    let mut setup = layers_apart(separation);
+    setup.flips[0].reseed = true;
+    setup.rules[0].to = format!("if(rand() < 0.5, {LIGHT}, {HEAVY})");
+    setup
+}
+
+#[test]
+fn separation_unmixes_a_stirred_liquid_and_keeps_its_particles() {
+    let mixed = liquid(&run(stirred(0.0), FRAMES), FRAMES).clone();
+    let apart = liquid(&run(stirred(0.1), FRAMES), FRAMES).clone();
+    assert!(
+        misplaced(&mixed) > 0.15,
+        "stays mixed without: {}",
+        misplaced(&mixed)
+    );
+    assert!(
+        misplaced(&apart) < 0.05,
+        "unmixes with: {}",
+        misplaced(&apart)
+    );
+    // Sorting trades places, so reseeding finds nothing crowded to thin.
+    let kept = apart.positions.len() as f32 / mixed.positions.len() as f32;
+    assert!(kept > 0.98, "keeps its particles: {kept}");
+}
