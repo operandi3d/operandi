@@ -125,7 +125,7 @@ const WHITEWATER_SET_ARGS: &[JsonArg] = &[
     jreq(
         "attr",
         "string",
-        "enable, source, waveCrestRate, trappedAirRate, waveCrestFrom, waveCrestTo, trappedAirFrom, trappedAirTo, speedFrom, speedTo, foamLifetimeFrom, foamLifetimeTo, buoyancy, bubbleDrag, sprayDrag, maxParticles or seed.",
+        "enable, source, waveCrestRate, trappedAirRate, waveCrestFrom, waveCrestTo, trappedAirFrom, trappedAirTo, speedFrom, speedTo, foamLifetimeFrom, foamLifetimeTo, buoyancy, bubbleDrag, sprayDrag, maxParticles, seed, colorBy, colorLow, colorHigh, colorFrom or colorTo.",
     ),
     jreq(
         "value",

@@ -194,3 +194,31 @@ fn a_liquid_shows_its_particles_values() {
         }
     }
 }
+
+#[test]
+fn a_whitewater_takes_color_by_too() {
+    let mut e = Editor::default();
+    e.dispatch(Command::NewMesh).unwrap();
+    let item = e.scene.active_mut().unwrap();
+    item.mesh = cube_geometry(DVec3::ZERO, DVec3::splat(0.4))
+        .unwrap()
+        .into();
+    let liquid = item.id;
+    ok(
+        &mut e,
+        &format!("operandi.physics.continuum.make item:{liquid} type:liquid"),
+    );
+    ok(
+        &mut e,
+        &format!("operandi.physics.whitewater.add item:{liquid}"),
+    );
+    let white = e.scene.whitewaters().next().expect("added").id;
+    for set in ["colorBy value:age", "colorTo value:2"] {
+        ok(
+            &mut e,
+            &format!("operandi.physics.whitewater.set item:{white} attr:{set}"),
+        );
+    }
+    let c = &e.scene.item(white).unwrap().whitewater().unwrap().color_by;
+    assert_eq!((c.value.as_str(), c.to), ("age", 2.0));
+}

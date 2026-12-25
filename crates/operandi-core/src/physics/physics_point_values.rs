@@ -283,6 +283,7 @@ pub(crate) fn has_color_by(scene: &crate::Scene) -> bool {
     scene.items.iter().any(|i| {
         i.particles().is_some_and(|p| !p.color_by.is_default())
             || i.continuum().is_some_and(|c| !c.color_by.is_default())
+            || i.whitewater().is_some_and(|w| !w.color_by.is_default())
     })
 }
 

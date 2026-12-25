@@ -329,6 +329,7 @@ fn shown_points(scene: &operandi_core::Scene) -> Vec<ShownBalls> {
                 .then(|| {
                     (item.particles().map(|p| &p.color_by))
                         .or(item.continuum().map(|c| &c.color_by))
+                        .or(item.whitewater().map(|w| &w.color_by))
                         .filter(|c| c.is_on())
                         .map(|c| (**c).clone())
                 })
