@@ -412,9 +412,29 @@ anchor = "action_center"
   mesh is sent once per session and cached in the worker by its stamp. Apply commits the validated result
   as one undo step and records the command line and the resolved mesh, so redo works with the kit off.
 - The same function runs as a command and from `tool_run`, so it works headless and in macros.
-- **Tier 2, event tools** (pens, placing, pulling). The lane D events stay. The reply grows from one
-  channel edit to a draw list, field values and an **edit plan**: several channel edits, item creation and
-  a mesh patch. This is Leo's 3.2 and 3.3.
+- **Tier 2, event tools** (pens, placing, pulling): the same `[[tool]]` table with `events = "<function>"`
+  in place of `evaluate`. Fields, Tool Properties, modes, start, Drop and Cancel are tier 1's. This is
+  Leo's 3.2 and 3.3. `[interaction] tool` stays as it is (section 1.7). Tier 1 is built in #2407 (open).
+  - The function is `(event, values, context)`. `event` has its kind (press, drag, release, move, key),
+    what was picked, the position (snapped, with the raw one beside it), the normal, the view ray, the
+    work plane hit for a click on nothing, the button and the modifiers. `move` is sent only to a tool
+    that asks for it, and keys only if the table declares them, so a kit tool can't swallow shortcuts.
+    One call in flight, latest wins; press and release are never dropped.
+  - It returns any of `values` (changed fields), `draw` (a draw list with handle ids), `edit` (a plan) and
+    `state`. **State goes through Operandi:** it is opaque, and comes back in the next event. That keeps
+    the function pure, lets a restarted worker carry on, and lets undo roll the kit back.
+  - **The plan is the whole result since the tool started,** not one more step. Operandi shows it on the
+    scene as it was, so a dropped reply, Cancel and undo need nothing from the kit. Entries: set a channel
+    (built-in channels, the kit's own packages, and items the plan made), make an item (any kind
+    `item.create` takes), replace an item's base mesh with a mesh packet (4.1). Entries have a key the kit
+    chooses, and a reply can say "keep" for one it didn't change, so bulk isn't sent again on every mouse
+    move. The kinds are an open set, so a mesh patch can be added later.
+  - **Undo:** one step per press-to-release that changed the plan, as the bible has it for drags and
+    applying clicks (UIC-53, UIC-78). Undo restores the previous plan and state, and the tool stays on. A
+    selection change or another command settles the plan and starts a fresh base (UIC-307). To be checked
+    against the built-in Pen, and it is the maintainer's call.
+  - Drop leaves a command line in history with the resolved plan, so redo and macros work with the kit off
+    (UIC-220), and an agent can drive the tool by sending it events.
 - Speed: P5 holds. Python previews will lag on heavy meshes, so the guide states sizes that stay smooth
   and points heavy work at the native path.
 
