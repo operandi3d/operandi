@@ -35,6 +35,7 @@ use crate::shape_cache::ShapeCache;
 use crate::simulation::FrameView;
 use crate::smoke_world::{SmokeGrid, SmokeWorld};
 use crate::solver::{ComputePath, SolvedFrame, Solver, new_solver_reusing};
+use crate::solver_world::WorldFrame;
 use crate::whitewater::WhitewaterFrame;
 use crate::whitewater_world::WhitewaterRuns;
 
@@ -44,6 +45,10 @@ use crate::whitewater_world::WhitewaterRuns;
 /// triangles) isn't worth a copy every frame; the run then goes on from
 /// the checkpoint before.
 const ROLLBACK_ROOM: usize = 8 << 20;
+
+/// The worlds on the common solver interface, as the stepper steps them.
+#[path = "stepper_worlds.rs"]
+mod worlds;
 
 /// The solver and the worlds stepped after it, with their state.
 pub(crate) struct Stepper {
@@ -95,6 +100,16 @@ pub(crate) struct Stepper {
     /// The whitewater where the solver is now (`at`); a cached frame
     /// holds all of it.
     pub whitewater_state: Vec<WhitewaterFrame>,
+    /// The worlds on the common solver interface (solver_world.rs), in
+    /// the order they step, after every built-in world; kit worlds last.
+    pub(crate) worlds: Vec<crate::solver_registry::Made>,
+    /// Their frames where the solver is now (`at`), one per world.
+    pub world_state: Vec<WorldFrame>,
+    /// The setup's clock: how long each step is, for the worlds.
+    clock: Clock,
+    /// The user's step hook (hooks.rs); the solver gets it together with
+    /// the worlds' own each frame.
+    user_hook: Option<Arc<dyn crate::hooks::StepHook>>,
     /// The setup's rules, run on the particles and material points at the
     /// start frame and after each frame's step.
     pub rules: Rules,
@@ -153,6 +168,10 @@ impl Stepper {
             flip_state: Vec::new(),
             whitewaters: WhitewaterRuns::new(setup, shapes),
             whitewater_state: Vec::new(),
+            worlds: crate::solver_registry::make_all(setup, shapes)?,
+            world_state: Vec::new(),
+            clock: Clock::new(&setup.settings),
+            user_hook: None,
             rules,
             hits,
             bodies,
@@ -191,7 +210,7 @@ impl Stepper {
 
     /// Puts everything at its untouched start and returns that as frame
     /// `start`.
-    pub fn start_frame(&mut self, start: i32) -> SolvedFrame {
+    pub fn start_frame(&mut self, start: i32) -> Result<SolvedFrame> {
         let mut solved = self.solver.current(start);
         // First: the rules below read the smoke, empty at the start.
         self.smoke_state = self.smokes.as_ref().map_or_else(Vec::new, |w| w.start());
@@ -280,8 +299,9 @@ impl Stepper {
         solved.state.whitewaters = self.whitewater_state.clone();
         self.shape_state = self.start_shapes.clone();
         solved.state.shapes = self.shape_state.clone();
+        self.start_worlds(&mut solved, start)?;
         self.at = Some(start);
-        solved
+        Ok(solved)
     }
 
     /// The body values a cached frame's `state` holds, when they fit this
@@ -391,6 +411,9 @@ impl Stepper {
         if let Some(path) = self.flips.as_ref().and_then(|w| w.compute_path()) {
             return path;
         }
+        if let Some(path) = self.worlds.iter().find_map(|w| w.world.compute_path()) {
+            return path;
+        }
         self.solver.compute_path()
     }
 
@@ -411,6 +434,7 @@ impl Stepper {
             || self.mpms.is_some()
             || self.smokes.is_some()
             || self.flips.is_some()
+            || self.worlds.iter().any(|w| w.world.can_give_up())
     }
 
     /// The solver's snapshot, with the smoke's whole state after it.
@@ -419,6 +443,15 @@ impl Stepper {
         if self.smokes.is_some() {
             crate::smoke_world::append_state(&mut bytes, &self.smoke_state)?;
         }
+        // Kit worlds resume from their cached frames alone, so a
+        // checkpoint holds the same with the kit there or missing.
+        let built_in: Vec<_> = self.worlds.iter().filter(|w| !w.kit).collect();
+        if !built_in.is_empty() {
+            let worlds = (built_in.iter())
+                .map(|w| w.world.snapshot())
+                .collect::<Result<Vec<_>>>()?;
+            crate::solver_world::append_snapshots(&mut bytes, &worlds)?;
+        }
         Ok(bytes)
     }
 
@@ -426,6 +459,14 @@ impl Stepper {
     /// smoke. The particles, cloth, material points and liquid come from
     /// the cached frame (`Simulation::load_lists`).
     pub fn restore(&mut self, snapshot: &[u8]) -> Result<()> {
+        let mut built_in: Vec<_> = self.worlds.iter_mut().filter(|w| !w.kit).collect();
+        let (snapshot, worlds) = match built_in.len() {
+            0 => (snapshot, Vec::new()),
+            n => crate::solver_world::split_snapshots(snapshot, n)?,
+        };
+        for (made, bytes) in built_in.iter_mut().zip(&worlds) {
+            made.world.restore(bytes)?;
+        }
         let (snapshot, smoke) = match &self.smokes {
             Some(_) => crate::smoke_world::split_state(snapshot)?,
             None => (snapshot, Vec::new()),
@@ -458,6 +499,7 @@ impl Stepper {
         let takes = self.liquid_takes(setup);
         self.give_bodies_air();
         self.give_points_air();
+        self.give_bodies_hooks(frame);
         let mut solved = self.solver.step_frame(frame)?;
         self.step_shapes(&mut solved, frame)?;
         self.step_body_rules(&mut solved, frame);
@@ -472,6 +514,7 @@ impl Stepper {
         // the frame before, like every rule.
         self.step_whitewaters(&mut solved, frame, abort);
         self.step_smokes(&mut solved, before, frame, abort);
+        self.step_worlds(&mut solved, before, frame, abort)?;
         Ok((!abort.gave_up()).then_some(solved))
     }
 
@@ -509,6 +552,7 @@ impl Stepper {
             mpms: std::mem::take(&mut self.mpm_state),
             smokes: Vec::new(),
             whitewaters: Vec::new(),
+            worlds: Vec::new(),
             shapes: Vec::new(),
             body_values: Default::default(),
             constraint_values: Default::default(),
@@ -1025,6 +1069,7 @@ pub(crate) fn bodies_of(frame: &SolvedFrame) -> SolvedFrame {
             mpms: Vec::new(),
             smokes: Vec::new(),
             whitewaters: Vec::new(),
+            worlds: Vec::new(),
             shapes: Vec::new(),
             body_values: Default::default(),
             constraint_values: Default::default(),
@@ -1036,20 +1081,44 @@ pub(crate) fn bodies_of(frame: &SolvedFrame) -> SolvedFrame {
 /// What a frame that is stale in its whitewater alone is made valid
 /// from: nothing of it is stepped (`Simulation::update_setup`).
 pub(crate) struct Remake {
-    /// The whitewater of the frame before.
-    pub state: Vec<WhitewaterFrame>,
+    /// The whitewater of the frame before, when the whitewater is to be
+    /// made again.
+    pub state: Option<Vec<WhitewaterFrame>>,
     /// The frame as it is cached, down to what its whitewater reads:
     /// the liquid and the bodies.
     pub held: FrameState,
+    /// What the kit worlds read, when there are any.
+    pub kits: Option<KitRemake>,
+}
+
+/// What a frame's kit worlds are made again from.
+pub(crate) struct KitRemake {
+    /// The frame before's bodies (`bodies_of`), as a step gets them.
+    pub before: Option<FrameState>,
+    /// The frame before's world frames, to resume from.
+    pub prev: Vec<WorldFrame>,
+    /// The whole frame as it is cached.
+    pub now: FrameState,
 }
 
 impl Remake {
     /// `state` is the frame before's whitewater, `cached` the frame.
-    pub fn new(state: Vec<WhitewaterFrame>, cached: &SolvedFrame) -> Remake {
+    pub fn new(state: Option<Vec<WhitewaterFrame>>, cached: &SolvedFrame) -> Remake {
         let mut held = bodies_of(cached).state;
         held.flips = cached.state.flips.clone();
-        Remake { state, held }
+        Remake {
+            state,
+            held,
+            kits: None,
+        }
     }
+}
+
+/// What a remake made: the whitewater and the frame's world frames, each
+/// when it was made again.
+pub(crate) struct Remade {
+    pub whitewaters: Option<Vec<WhitewaterFrame>>,
+    pub worlds: Option<Vec<WorldFrame>>,
 }
 
 /// Where a frame's checkpoint is decided without the cache: the place of
@@ -1110,9 +1179,9 @@ pub struct Stepped {
     pub(crate) took: Duration,
     /// The step was to make the frame's whitewater again, not to step
     /// it (`FrameStep::remake`).
-    pub(crate) whitewater_only: bool,
-    /// The whitewater made again; `None` when that was given up.
-    pub(crate) remade: Option<Vec<WhitewaterFrame>>,
+    pub(crate) layers_only: bool,
+    /// The layers made again; `None` when that was given up.
+    pub(crate) remade: Option<Remade>,
     /// Kept until the simulation has it back, so it can tell a step that
     /// is still out from one that was dropped.
     pub(crate) _unwanted: Arc<AtomicBool>,
@@ -1166,36 +1235,62 @@ impl FrameStep {
             checkpoint,
             rolled_back,
             took,
-            whitewater_only: false,
+            layers_only: false,
             remade: None,
             _unwanted: self.unwanted,
         }
     }
 
-    /// Makes the frame's whitewater again from the liquid and the bodies
-    /// the frame holds. A setup that has none any more leaves the frame
-    /// without.
-    fn remade(self, remake: Remake, abort: &Abort) -> Stepped {
+    /// Makes the frame's layers again: its whitewater from the liquid and
+    /// the bodies the frame holds (a setup that has none any more leaves
+    /// the frame without), then its kit worlds from the cached frames.
+    fn remade(mut self, remake: Remake, abort: &Abort) -> Stepped {
         let started = Instant::now();
-        let Remake { mut state, held } = remake;
+        let Remake { state, held, kits } = remake;
+        let mut result = Ok(None);
         let remade = (!abort.asked()).then(|| {
-            if let Some(runs) = &self.stepper.whitewaters {
-                // Its rules read no field: one that does makes the
-                // whitewater reach out, and it is never made on its own.
-                let around = (&self.stepper.rules, &Fields::default());
-                runs.step(&mut state, &held.flips, &held, self.frame, around);
+            let whitewaters = state.map(|mut state| {
+                if let Some(runs) = &self.stepper.whitewaters {
+                    // Its rules read no field: one that does makes the
+                    // whitewater reach out, and it is never made on its own.
+                    let around = (&self.stepper.rules, &Fields::default());
+                    runs.step(&mut state, &held.flips, &held, self.frame, around);
+                }
+                state
+            });
+            let worlds = kits.and_then(
+                |KitRemake {
+                     before,
+                     prev,
+                     mut now,
+                 }| {
+                    if let Some(w) = &whitewaters {
+                        now.whitewaters = w.clone();
+                    }
+                    let made = self.stepper.remake_kit_worlds(
+                        (before.as_ref(), &prev),
+                        &mut now,
+                        self.frame,
+                        abort,
+                    );
+                    made.map_err(|e| result = Err(e)).ok().map(|()| now.worlds)
+                },
+            );
+            Remade {
+                whitewaters,
+                worlds,
             }
-            state
         });
+        let remade = remade.filter(|_| !abort.gave_up() && result.is_ok());
         Stepped {
             stepper: self.stepper,
             frame: self.frame,
             ticket: self.ticket,
-            result: Ok(None),
+            result,
             checkpoint: None,
             rolled_back: false,
             took: started.elapsed(),
-            whitewater_only: true,
+            layers_only: true,
             remade,
             _unwanted: self.unwanted,
         }

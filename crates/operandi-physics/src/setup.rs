@@ -408,6 +408,11 @@ pub struct SimSetup {
     /// after them each frame. Left out while empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub whitewaters: Vec<crate::whitewater::WhitewaterDesc>,
+    /// Worlds of the kinds on the common solver interface
+    /// (solver_world.rs, solver_registry.rs), stepped after every
+    /// built-in world each frame. Left out while empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub worlds: Vec<crate::solver_world::WorldDesc>,
     /// Rules run on the particles and material points after they step,
     /// once a frame, in order. Left out while empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -435,6 +440,8 @@ impl SimSetup {
         self.mpms.sort_by_key(|m| m.id);
         self.smokes.sort_by_key(|s| s.id);
         self.whitewaters.sort_by_key(|w| w.id);
+        self.worlds
+            .sort_by(|a, b| (a.kind.as_str(), a.id).cmp(&(b.kind.as_str(), b.id)));
         self
     }
 
@@ -457,13 +464,15 @@ impl SimSetup {
         hash_json(&setup)
     }
 
-    /// The fingerprint of everything but the whitewater and the rules on
-    /// it (when they come after every other rule). When only those change, every frame keeps its bodies, liquid
-    /// and the rest, and only its whitewater is made again. A whitewater
-    /// that reaches out ([`SimSetup::whitewater_reaches_out`]) is part of
-    /// the fingerprint: everything is simulated again.
-    pub fn hash_without_whitewater(&self) -> u64 {
-        let mut setup = self.clone().normalized();
+    /// The fingerprint of everything but the one-way layers: the
+    /// whitewater (and the rules on it, when they come after every other
+    /// rule) and the kit worlds, which read the frame and push nothing
+    /// back. When only those change, every frame keeps its bodies, liquid
+    /// and the rest, and only the layers that changed are made again. A
+    /// whitewater that reaches out ([`SimSetup::whitewater_reaches_out`])
+    /// is part of the fingerprint: everything is simulated again.
+    pub fn hash_without_layers(&self) -> u64 {
+        let mut setup = self.without_kit_worlds().normalized();
         let on_white = |r: &crate::rules::RuleDesc| {
             matches!(r.target, crate::rules::RuleTarget::Whitewater(_))
         };
@@ -473,13 +482,30 @@ impl SimSetup {
         let trailing = (setup.rules.iter())
             .skip_while(|r| !on_white(r))
             .all(on_white);
-        if !setup.whitewater_reaches_out() {
+        // A built-in world may read the whitewater and push the bodies:
+        // with one, a change to it is a change to everything.
+        if setup.worlds.is_empty() && !setup.whitewater_reaches_out() {
             setup.whitewaters.clear();
             if trailing {
                 setup.rules.retain(|r| !on_white(r));
             }
         }
         hash_json(&setup)
+    }
+
+    /// The setup without its kit worlds (`WorldDesc::kit`): everything
+    /// they read, and all that simulates with the kits missing.
+    pub fn without_kit_worlds(&self) -> SimSetup {
+        let mut setup = self.clone();
+        setup.worlds.retain(|w| !w.is_kit());
+        setup
+    }
+
+    /// The key of world `desc` (`WorldFrame::key`): its description, its
+    /// kit and version, and the rest of the setup it reads. A frame made
+    /// with another key is stale.
+    pub fn world_key(&self, desc: &crate::solver_world::WorldDesc) -> u64 {
+        hash_json(&(desc, self.without_kit_worlds().setup_hash()))
     }
 
     /// Whether anything but the whitewater itself reads it, or it reads
@@ -560,6 +586,7 @@ impl SimSetup {
         self.validate_mpms(&ids)?;
         self.validate_smokes(&ids)?;
         self.validate_whitewaters(&ids)?;
+        crate::solver_registry::validate(&self.worlds)?;
         crate::rules::validate(&self.rules, |t| self.has_target(t))?;
         crate::rule_fields::validate(&self.rules, |f| match f {
             crate::rule_fields::FieldSource::Smoke(id) => self.smokes.iter().any(|s| s.id == id),
@@ -833,6 +860,7 @@ impl SimSetup {
         for cloth in &self.cloths {
             crate::cloth::validate_cloth(cloth, pose_ok)?;
             crate::cloth::validate_attachments(cloth, bodies)?;
+            crate::cloth_extension::make_all(cloth)?;
         }
         Ok(())
     }

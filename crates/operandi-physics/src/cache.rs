@@ -34,6 +34,7 @@ use crate::particles::ParticleFrame;
 use crate::results::FrameState;
 use crate::smoke::SmokeFrame;
 use crate::solver::SolvedFrame;
+use crate::solver_world::WorldFrame;
 use crate::spill::{Extent, SpillFile};
 use crate::whitewater::WhitewaterFrame;
 
@@ -75,16 +76,19 @@ pub(crate) enum Kind {
     Mpms,
     Smokes,
     Whitewaters,
+    /// The worlds on the common solver interface (solver_world.rs).
+    Worlds,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 6] = [
+    pub const ALL: [Kind; 7] = [
         Kind::Particles,
         Kind::Cloths,
         Kind::Flips,
         Kind::Mpms,
         Kind::Smokes,
         Kind::Whitewaters,
+        Kind::Worlds,
     ];
 
     fn bit(self) -> u8 {
@@ -101,16 +105,21 @@ fn kinds_of(state: &FrameState) -> u8 {
         | bit(Kind::Mpms, state.mpms.is_empty())
         | bit(Kind::Smokes, state.smokes.is_empty())
         | bit(Kind::Whitewaters, state.whitewaters.is_empty())
+        | bit(Kind::Worlds, state.worlds.is_empty())
 }
 
 /// One frame in the cache.
 pub(crate) struct CachedFrame {
     /// Simulated with an older setup.
     pub stale: bool,
-    /// Stale only in its whitewater: its bodies, liquid and the rest are
-    /// of this setup, so the whitewater can be made again from them
-    /// without stepping. Only ever set on a stale frame.
-    pub only_whitewater: bool,
+    /// Stale only in its one-way layers, the whitewater and the kit
+    /// worlds: its bodies, liquid and the rest are of this setup, so those
+    /// can be made again from them without stepping. Only ever set on a
+    /// stale frame.
+    pub only_layers: bool,
+    /// With `only_layers`: the whitewater is stale too (else only kit
+    /// worlds, which tell by their keys).
+    pub whitewater_stale: bool,
     /// The whole frame, while it is in memory.
     full: OnceLock<Arc<SolvedFrame>>,
     /// Once written to the spill file: where its big lists are, and the
@@ -142,6 +151,7 @@ type Lists = (
     Vec<MpmFrame>,
     Vec<SmokeFrame>,
     Vec<WhitewaterFrame>,
+    Vec<WorldFrame>,
 );
 
 /// The same lists, borrowed: they serialise to the same bytes.
@@ -152,6 +162,7 @@ type ListsRef<'a> = (
     &'a Vec<MpmFrame>,
     &'a Vec<SmokeFrame>,
     &'a Vec<WhitewaterFrame>,
+    &'a Vec<WorldFrame>,
 );
 
 fn lists_of(state: &FrameState) -> ListsRef<'_> {
@@ -162,6 +173,7 @@ fn lists_of(state: &FrameState) -> ListsRef<'_> {
         &state.mpms,
         &state.smokes,
         &state.whitewaters,
+        &state.worlds,
     )
 }
 
@@ -178,6 +190,7 @@ fn small_copy(solved: &SolvedFrame) -> SolvedFrame {
             mpms: Vec::new(),
             smokes: Vec::new(),
             whitewaters: Vec::new(),
+            worlds: Vec::new(),
             // Small: they stay with the bodies.
             shapes: solved.state.shapes.clone(),
             body_values: solved.state.body_values.clone(),
@@ -231,6 +244,12 @@ impl Peeked<'_> {
             Peeked::Read(lists) => &lists.5,
         }
     }
+    pub fn worlds(&self) -> &Vec<WorldFrame> {
+        match self {
+            Peeked::Held(state) => &state.worlds,
+            Peeked::Read(lists) => &lists.6,
+        }
+    }
 }
 
 fn put_lists(state: &mut FrameState, lists: Lists) {
@@ -241,6 +260,7 @@ fn put_lists(state: &mut FrameState, lists: Lists) {
         state.mpms,
         state.smokes,
         state.whitewaters,
+        state.worlds,
     ) = lists;
 }
 
@@ -320,13 +340,15 @@ pub(crate) fn list_bytes(state: &FrameState) -> usize {
         + mpms.sum::<usize>()
         + smokes.sum::<usize>()
         + whitewaters.sum::<usize>()
+        + state.worlds.iter().map(WorldFrame::bytes).sum::<usize>()
 }
 
 impl CachedFrame {
     pub fn new(solved: SolvedFrame, stale: bool) -> Self {
         CachedFrame {
             stale,
-            only_whitewater: false,
+            only_layers: false,
+            whitewater_stale: false,
             bytes: list_bytes(&solved.state),
             kinds: kinds_of(&solved.state),
             full: OnceLock::from(Arc::new(solved)),
@@ -368,17 +390,30 @@ impl CachedFrame {
         Arc::make_mut(self.full.get_mut().expect("just read"))
     }
 
-    /// Gives the frame the whitewater made again for it, which makes a
-    /// frame that was stale only in its whitewater valid. A frame that
+    /// Gives the frame the whitewater made again for it.  A frame that
     /// holds none and gets none isn't read for it.
     pub fn put_whitewaters(&mut self, whitewaters: Vec<WhitewaterFrame>) {
         if !whitewaters.is_empty() || self.has(Kind::Whitewaters) {
             self.solved_mut().state.whitewaters = whitewaters;
             self.recount();
         }
-        if self.only_whitewater {
+    }
+
+    /// Gives the frame its world frames made again (kit worlds').
+    pub fn put_worlds(&mut self, worlds: Vec<WorldFrame>) {
+        if !worlds.is_empty() || self.has(Kind::Worlds) {
+            self.solved_mut().state.worlds = worlds;
+            self.recount();
+        }
+    }
+
+    /// The layers are made again: a frame that was stale only in them is
+    /// valid.
+    pub fn layers_made(&mut self) {
+        if self.only_layers {
             self.stale = false;
-            self.only_whitewater = false;
+            self.only_layers = false;
+            self.whitewater_stale = false;
         }
     }
 
@@ -493,7 +528,8 @@ impl Clone for CachedFrame {
     fn clone(&self) -> Self {
         CachedFrame {
             stale: self.stale,
-            only_whitewater: self.only_whitewater,
+            only_layers: self.only_layers,
+            whitewater_stale: self.whitewater_stale,
             full: self.full.clone(),
             spilled: self.spilled.clone(),
             bytes: self.bytes,
@@ -664,26 +700,42 @@ impl SimCache {
     pub fn mark_stale_from(&mut self, frame: i32) {
         for cached in self.frames.range_mut(frame..).map(|(_, f)| f) {
             cached.stale = true;
-            cached.only_whitewater = false;
+            cached.only_layers = false;
+            cached.whitewater_stale = false;
         }
         self.checkpoints.retain(|&f, _| f < frame);
     }
 
-    /// Frames from `frame` on that are valid turn stale in their
-    /// whitewater only: it is made again from what they hold. The
-    /// checkpoints stay, as the solver's state is the same.
-    pub fn mark_whitewater_stale_from(&mut self, frame: i32) {
+    /// Frames from `frame` on that are valid, or stale in their layers
+    /// only, turn stale in their layers only: the kit worlds (by their
+    /// keys) and, with `whitewater`, the whitewater are made again from
+    /// what they hold. The checkpoints stay, as the solver's state is the
+    /// same.
+    pub fn mark_layers_stale_from(&mut self, frame: i32, whitewater: bool) {
         for cached in self.frames.range_mut(frame..).map(|(_, f)| f) {
             if !cached.stale {
                 cached.stale = true;
-                cached.only_whitewater = true;
+                cached.only_layers = true;
+                cached.whitewater_stale = whitewater;
+            } else if cached.only_layers {
+                cached.whitewater_stale |= whitewater;
             }
         }
     }
 
-    /// Whether `frame` is stale only in its whitewater.
-    pub fn only_whitewater(&self, frame: i32) -> bool {
-        (self.frames.get(&frame)).is_some_and(|f| f.stale && f.only_whitewater)
+    /// Frame `frame`, when valid, turns stale in its kit worlds only.
+    pub fn mark_layers_stale_at(&mut self, frame: i32) {
+        if let Some(cached) = self.frames.get_mut(&frame)
+            && !cached.stale
+        {
+            cached.stale = true;
+            cached.only_layers = true;
+        }
+    }
+
+    /// Whether `frame` is stale only in its layers.
+    pub fn only_layers(&self, frame: i32) -> bool {
+        (self.frames.get(&frame)).is_some_and(|f| f.stale && f.only_layers)
     }
 
     /// Drops everything outside `first..=last` (the range changed).
