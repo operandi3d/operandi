@@ -152,6 +152,10 @@ fn emitter_desc(
     if last < first {
         return Err("its start frame is after its end frame".into());
     }
+    // The solver's start frame is the scene as it is, never stepped: an
+    // emitter that starts there (the automatic start) emits from the
+    // frame after, so its burst isn't lost.
+    let first = first.max(settings.frame_start.saturating_add(1).min(last));
     let mut d = op::EmitterDesc::new(op::EmitterId(item.id), frame, first, last);
     d.source = source;
     d.track_first_frame = settings.frame_start;

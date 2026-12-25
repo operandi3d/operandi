@@ -1070,6 +1070,8 @@ mod physics_continua_values;
 mod physics_core;
 #[path = "physics_element_emit.rs"]
 mod physics_element_emit;
+#[path = "physics_emitter_burst.rs"]
+mod physics_emitter_burst;
 #[path = "physics_events.rs"]
 mod physics_events;
 #[path = "physics_fire_air.rs"]
