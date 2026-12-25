@@ -24,6 +24,9 @@ mod cloth_attach;
 #[cfg(test)]
 mod cloth_attach_tests;
 mod cloth_drive;
+pub mod cloth_extension;
+#[cfg(test)]
+mod cloth_extension_tests;
 #[cfg(feature = "gpu")]
 mod cloth_gpu;
 #[cfg(feature = "gpu")]
@@ -119,9 +122,15 @@ mod smoke_pressure;
 mod smoke_window;
 mod smoke_world;
 pub mod solver;
+pub(crate) mod solver_registry;
+pub mod solver_world;
+#[cfg(test)]
+mod solver_world_tests;
 mod spill;
 mod stepper;
 mod stepper_slices;
+#[cfg(any(test, feature = "test-worlds"))]
+pub mod test_worlds;
 mod usd_samples;
 pub mod values;
 mod whitewater;
