@@ -10,8 +10,12 @@
 //! kept positive semi-definite), so it can't blow up. Points are visited
 //! in index order, Gauss-Seidel, so a run is the same bit for bit every
 //! time; the paper's graph colouring only matters for running in
-//! parallel. Collisions, pins and the other constraints stay as with XPBD
-//! (`cloth_world.rs`) and run after the descent each substep.
+//! parallel. The bodies' surfaces near the points (as planes) and the
+//! cloth's touches with itself (a point against a triangle) are stiff
+//! penalties inside the descent, as in the paper, so a heap's layers
+//! don't fight the springs from one pass to the next. Collisions, pins
+//! and the other constraints stay as with XPBD (`cloth_world.rs`) and
+//! run after the descent each substep, to catch what it leaves.
 //!
 //! Operandi's own code, written from the paper; the springs are the same
 //! stretch and bend pairs XPBD uses, with stiffness 1 / compliance.
@@ -41,11 +45,14 @@ const TINY: f32 = 1.0e-9;
 
 /// A body's surface near a point, as a plane the point keeps on the
 /// outer side of (its thickness already taken off): VBD's contact
-/// energy, a stiff penalty on the gap below zero.
+/// energy, a stiff penalty on the gap below zero. `surface` is how far
+/// the body's surface there moves this substep, which the point's slide
+/// along it is measured against.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Plane {
     pub normal: Vector,
     pub offset: f32,
+    pub surface: Vector,
 }
 
 impl Plane {
@@ -59,6 +66,50 @@ impl Plane {
 /// contact wins over inertia and the springs pull it in by little.
 /// Provisional.
 pub(crate) const CONTACT: f32 = 1.0e3;
+/// Below this slide speed (m/s) friction eases off smoothly instead of
+/// flipping with the slide's direction (IPC's lagged, smoothed
+/// friction, as the VBD paper uses it). Provisional.
+pub(crate) const STICK_SPEED: f32 = 1.0e-3;
+
+/// Two parts of the cloth that touch, held apart inside the solve: a
+/// point and a triangle, by the point's weight 1 and the corners' minus
+/// their barycentric weights along `normal` (`n · Σ k x`, the point's
+/// height over the triangle), which stays at least `gap`. Its energy is
+/// the stiff penalty on the shortfall, as against a body's plane.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Touch {
+    pub ids: [u32; 4],
+    pub k: [f32; 4],
+    pub normal: Vector,
+    pub gap: f32,
+    pub stiffness: f32,
+}
+
+impl Touch {
+    /// The shortfall below the gap (negative when short) with point `i`
+    /// at `at`.
+    fn short(&self, x: &[Vector], i: usize, at: Vector) -> f32 {
+        let mut height = 0.0;
+        for (&j, &k) in self.ids.iter().zip(&self.k) {
+            let p = if j as usize == i { at } else { x[j as usize] };
+            height += k * self.normal.dot(p);
+        }
+        height - self.gap
+    }
+
+    /// The penalty's force where the points are (N, none when apart).
+    pub(crate) fn force_at(&self, x: &[Vector]) -> f32 {
+        self.stiffness * (-self.short(x, usize::MAX, Vector::ZERO)).max(0.0)
+    }
+
+    /// Point `i`'s weight in it.
+    fn weight(&self, i: usize) -> f32 {
+        (self.ids.iter().zip(&self.k))
+            .filter(|(j, _)| **j as usize == i)
+            .map(|(_, k)| *k)
+            .sum()
+    }
+}
 
 /// Two points and their rest length.
 pub(crate) type Pair = (u32, u32, f32);
@@ -131,6 +182,12 @@ pub(crate) struct Step<'a> {
     pub predicted: &'a [Vector],
     /// The body surface near each point, if any.
     pub planes: &'a [Option<Plane>],
+    /// Where each point started the substep: friction holds its slide
+    /// from there.
+    pub start: &'a [Vector],
+    pub friction: f32,
+    /// The cloth's contacts with itself this substep.
+    pub touches: &'a [Touch],
     pub h: f32,
     pub passes: usize,
 }
@@ -144,11 +201,51 @@ pub(crate) fn descend(springs: &Springs, step: &Step, x: &mut [Vector]) {
         inv_mass,
         predicted: y,
         planes,
+        start,
+        friction,
+        touches,
         h,
         passes,
     } = *step;
+    let mut by_point: Vec<Vec<u32>> = vec![Vec::new(); x.len()];
+    for (t, touch) in touches.iter().enumerate() {
+        for &j in &touch.ids {
+            let list = &mut by_point[j as usize];
+            if list.last() != Some(&(t as u32)) {
+                list.push(t as u32);
+            }
+        }
+    }
+    let stick = STICK_SPEED * h;
     let over_h2 = 1.0 / (h * h);
-
+    // Each point's grip on a plane the step carries it into, held through
+    // the sweeps (IPC lags the normal force a step): what presses it in
+    // where the substep starts, its springs and its momentum with
+    // gravity. Read off the plane's stiff penalty inside the sweeps
+    // instead, the small misses of a sweep made the friction flicker.
+    let grips: Vec<Option<Grip>> = (0..x.len())
+        .map(|i| {
+            let plane = planes.get(i).copied().flatten()?;
+            if inv_mass[i] <= 0.0 || friction <= 0.0 || plane.gap(y[i]) > 0.0 {
+                return None;
+            }
+            let mut push = (y[i] - start[i]) * (mass[i] * over_h2);
+            for &(j, rest, k) in &springs.around[i] {
+                let d = x[i] - x[j as usize];
+                let length = d.length();
+                if length > TINY {
+                    push -= d / length * (k * (length - rest));
+                }
+            }
+            let pressed = (-plane.normal.dot(push)).max(0.0);
+            (pressed > 0.0).then_some(Grip {
+                normal: plane.normal,
+                anchor: start[i] + plane.surface,
+                weight: friction * pressed,
+                stick,
+            })
+        })
+        .collect();
     let n = x.len();
     for pass in 0..passes {
         // Every other sweep runs backwards (symmetric Gauss-Seidel), so
@@ -164,24 +261,120 @@ pub(crate) fn descend(springs: &Springs, step: &Step, x: &mut [Vector]) {
                 .copied()
                 .flatten()
                 .map(|p| (p, inertia * CONTACT));
+            let contact = Contact {
+                plane: contact,
+                grip: grips[i],
+                touches: (touches, &by_point[i]),
+            };
             let around = &springs.around[i];
-            let (force, hessian, before) = block(around, x, i, inertia, y[i], contact);
+            let weigh =
+                |at: Vector, x: &[Vector]| energy(around, x, (i, at), inertia, y[i], contact);
+            let (force, hessian, before) = block(around, x, i, inertia, y[i], (contact, false));
             if hessian.determinant().abs() <= SINGULAR {
                 continue;
             }
             let newton = clamp(hessian.inverse() * force, springs.reach[i]);
             // Backtracking: the projected Hessian is a model, and on a
             // strongly compressed spring a full Newton step can climb.
+            let (mut best, mut least) = (x[i], before);
             let mut scale = 1.0;
             for _ in 0..BACKTRACKS {
                 let tried = x[i] + newton * scale;
-                if energy(around, x, tried, inertia, y[i], contact) <= before {
-                    x[i] = tried;
+                let e = weigh(tried, x);
+                if e <= before {
+                    (best, least) = (tried, e);
                     break;
                 }
                 scale *= 0.5;
             }
+            // From a slide, Newton on friction's kinked energy reaches the
+            // stick only over many sweeps (its curvature along the slide
+            // is none): try the step that holds the point, too, and keep
+            // the lower.
+            if contact.grips() {
+                let (force, hessian, _) = block(around, x, i, inertia, y[i], (contact, true));
+                if hessian.determinant().abs() > SINGULAR {
+                    let held = x[i] + clamp(hessian.inverse() * force, springs.reach[i]);
+                    let e = weigh(held, x);
+                    if e < least {
+                        best = held;
+                    }
+                }
+            }
+            x[i] = best;
         }
+    }
+}
+
+/// f1(y)/y of the smoothed slide (f1 = f0'), finite at y = 0; `held`,
+/// its value at no slide, as a spring back to the stick.
+fn f1_over(y: f32, e: f32, held: bool) -> f32 {
+    if held {
+        2.0 / e
+    } else if y < e {
+        2.0 / e - y / (e * e)
+    } else {
+        1.0 / y
+    }
+}
+
+impl Contact<'_> {
+    /// Whether friction holds the point anywhere.
+    fn grips(&self) -> bool {
+        self.grip.is_some()
+    }
+}
+
+/// A point's contact this substep: its plane with the penalty's
+/// stiffness, the friction holding it on the plane, and its touches with
+/// the rest of the cloth.
+#[derive(Clone, Copy)]
+struct Contact<'a> {
+    plane: Option<(Plane, f32)>,
+    grip: Option<Grip>,
+    /// The cloth's touches, and the ones of this point.
+    touches: (&'a [Touch], &'a [u32]),
+}
+
+/// Friction on a point pressed onto a plane: the plane's normal, where
+/// the slide is measured from (the point's start moved with the surface),
+/// friction × the normal force (held for the point's step, as IPC lags
+/// it), and the slide below which it eases off.
+#[derive(Clone, Copy)]
+struct Grip {
+    normal: Vector,
+    anchor: Vector,
+    weight: f32,
+    stick: f32,
+}
+
+impl Grip {
+    /// The slide along the plane with the point at `at`.
+    fn slide(&self, at: Vector) -> Vector {
+        let moved = at - self.anchor;
+        moved - self.normal * moved.dot(self.normal)
+    }
+
+    /// Friction's energy at `at`: weight × f0(slide), f0 IPC's smoothed
+    /// slide length (y²/ε - y³/(3ε²) + ε/3 under ε, then y).
+    fn energy(&self, at: Vector) -> f32 {
+        let y = self.slide(at).length();
+        let e = self.stick;
+        let f0 = if y < e {
+            y * y / e - y * y * y / (3.0 * e * e) + e / 3.0
+        } else {
+            y
+        };
+        self.weight * f0
+    }
+
+    /// Friction's force and its Hessian along the plane at `at`:
+    /// weight × f1(y)/y against the slide, f1 = 2y/ε - y²/ε² under ε.
+    fn force(&self, at: Vector, held: bool) -> (Vector, Matrix) {
+        let slide = self.slide(at);
+        let per = f1_over(slide.length(), self.stick, held);
+        let along = Matrix::IDENTITY - outer(self.normal);
+        (-slide * (self.weight * per), along * (self.weight * per))
     }
 }
 
@@ -194,12 +387,12 @@ fn block(
     i: usize,
     inertia: f32,
     y: Vector,
-    contact: Option<(Plane, f32)>,
+    (contact, held): (Contact<'_>, bool),
 ) -> (Vector, Matrix, f32) {
     let mut force = (y - x[i]) * inertia;
     let mut hessian = Matrix::IDENTITY * inertia;
     let mut e = 0.5 * inertia * (x[i] - y).length_squared();
-    if let Some((plane, k)) = contact {
+    if let Some((plane, k)) = contact.plane {
         let gap = plane.gap(x[i]);
         if gap < 0.0 {
             force -= plane.normal * (k * gap);
@@ -207,6 +400,23 @@ fn block(
         }
         let gap = gap.min(0.0);
         e += 0.5 * k * gap * gap;
+    }
+    if let Some(grip) = contact.grip {
+        let (f, h) = grip.force(x[i], held);
+        force += f;
+        hessian += h;
+        e += grip.energy(x[i]);
+    }
+    let (all, mine) = contact.touches;
+    for &t in mine {
+        let touch = &all[t as usize];
+        let short = touch.short(x, i, x[i]);
+        if short < 0.0 {
+            let w = touch.weight(i);
+            force -= touch.normal * (touch.stiffness * short * w);
+            hessian += outer(touch.normal) * (touch.stiffness * w * w);
+            e += 0.5 * touch.stiffness * short * short;
+        }
     }
     for &(j, rest, k) in around {
         let d = x[i] - x[j as usize];
@@ -233,15 +443,24 @@ fn block(
 fn energy(
     around: &[(u32, f32, f32)],
     x: &[Vector],
-    at: Vector,
+    (i, at): (usize, Vector),
     inertia: f32,
     y: Vector,
-    contact: Option<(Plane, f32)>,
+    contact: Contact<'_>,
 ) -> f32 {
     let mut e = 0.5 * inertia * (at - y).length_squared();
-    if let Some((plane, k)) = contact {
+    if let Some((plane, k)) = contact.plane {
         let gap = plane.gap(at).min(0.0);
         e += 0.5 * k * gap * gap;
+    }
+    if let Some(grip) = contact.grip {
+        e += grip.energy(at);
+    }
+    let (all, mine) = contact.touches;
+    for &t in mine {
+        let touch = &all[t as usize];
+        let short = touch.short(x, i, at).min(0.0);
+        e += 0.5 * touch.stiffness * short * short;
     }
     for &(j, rest, k) in around {
         let stretch = (at - x[j as usize]).length() - rest;

@@ -253,7 +253,8 @@ fn a_sheet_whose_gap_is_its_edge_drapes_without_tearing_apart() {
 /// self-collision, three seconds, for each solver (`cargo test --release
 /// cloth_heap_speed -- --ignored --nocapture`). On 4 cloud cores: VBD
 /// 12.7 fps and XPBD 14.6 before the self-collision passes were sped up,
-/// about 21 and 20 after.
+/// about 21 and 20 after; VBD about 10 since it holds the layers apart
+/// inside its solve (with the friction step that holds a sliding point).
 #[test]
 #[ignore]
 fn cloth_heap_speed() {
