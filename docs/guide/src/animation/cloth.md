@@ -127,7 +127,7 @@ A tear checks the cloth at the end of each frame and opens a gap one polygon wid
 ## Good to know
 
 - With **Push Bodies** off, cloth pushes nothing: bodies move it, it doesn't move bodies, and liquid and sand run through it.
-- With liquid, the cloth meets the water as it was a frame before: a sheet that moves fast against water can let a few drops through. The cloth's own buoyancy comes from its Thickness. Ropes don't meet liquid, sand or particles yet. Particles meet the cloth as it was a frame before, too, and don't bounce off it.
+- With liquid, the cloth meets the water as it was a frame before: a sheet that moves fast against water can let a few drops through. The cloth's own buoyancy comes from its Thickness. Ropes don't meet liquid or sand yet. Particles meet the cloth and ropes as they were a frame before, too, and don't stick to ropes.
 - A closed cloth with liquid inside (**Push Bodies** on both) holds it: the liquid can't be squeezed, so the cloth keeps room for it, and the liquid's weight hangs on whatever holds the cloth. A water balloon tied at the top keeps its water and its size. Once the cloth tears or burns open, the liquid runs out through the gap. The weight is spread over the whole cloth, not pressed hardest at the bottom, and air in a half-full cloth doesn't push back.
 - A pinned point doesn't push: only the cloth that moves freely does. Cloth doesn't push smoke yet.
 - Two cloths keep twice the moving cloth's Thickness apart. One feels the other's weight a frame late, and ropes don't meet cloth yet. While one cloth pushes another, its points carry the push in the values **pushedX**, **pushedY** and **pushedZ** (N·s) until the next frame.

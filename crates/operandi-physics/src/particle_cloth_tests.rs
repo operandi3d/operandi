@@ -287,3 +287,30 @@ fn a_rule_reads_hit_on_cloth() {
     let normal = p.values.value(crate::values::HIT_NORMAL[1], 0);
     assert!(normal > 0.9, "the way out is up: {normal}");
 }
+
+/// A taut rope 1 m up along x, 2 m long, held at both ends.
+fn rope() -> ClothDesc {
+    let n = 41usize;
+    let at: Vec<Vec3> = (0..n)
+        .map(|k| [-1.0 + 2.0 * k as f32 / (n - 1) as f32, 1.0, 0.0])
+        .collect();
+    let mut desc = ClothDesc::new(ClothId(crate::cloth_tests::CLOTH), at, Vec::new());
+    desc.lines = (0..n as u32 - 1).map(|k| [k, k + 1]).collect();
+    desc.pinned = vec![0, n as u32 - 1];
+    desc.thickness = 0.01;
+    desc.push_bodies = true;
+    desc
+}
+
+#[test]
+fn a_ball_rests_on_a_rope_and_weighs_it_down() {
+    let drop = |push: bool| {
+        let sim = run(scene(drop_at([0.02, 1.4, 0.0], 1, &[]), push, Some(rope())));
+        (particles(&sim).positions[0], lowest(&cloth(&sim, FRAMES)))
+    };
+    let (ball, sag) = drop(true);
+    assert!(ball[1] > sag, "on the rope: {ball:?} vs {sag}");
+    assert!(ball[1] > 0.5, "{ball:?}");
+    let (_, still) = drop(false);
+    assert!(sag < still - 0.005, "weighed down: {sag} vs {still}");
+}
