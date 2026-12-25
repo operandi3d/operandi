@@ -227,7 +227,7 @@ impl Stepper {
         }
         self.particle_state = self.particles.as_ref().map_or_else(Vec::new, |w| w.start());
         if let Some(h) = &self.hits {
-            h.mark_particles(&mut self.particle_state, &solved.state);
+            h.mark_particles(&mut self.particle_state, &solved.state, &self.cloth_state);
         }
         let fields = Fields::new(
             self.smokes.as_ref(),
@@ -705,7 +705,7 @@ impl Stepper {
             solved.state.bodies = self.solver.current(frame).state.bodies;
         }
         if let Some(h) = &self.hits {
-            h.mark_particles(&mut self.particle_state, &solved.state);
+            h.mark_particles(&mut self.particle_state, &solved.state, &self.cloth_state);
         }
         // Made again: the particles may have pushed the bodies.
         let fields = Fields::new(

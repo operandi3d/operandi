@@ -188,3 +188,102 @@ fn a_ball_lands_on_a_soft_body_and_pushes_it() {
     let (_, alone) = drop(5.0);
     assert!(face < alone - 0.05, "pushed down: {face} vs {alone}");
 }
+
+/// The highest a single dropped ball gets after it first came down to the
+/// sheet, and where it ends.
+fn rebound(sheet: ClothDesc, bounce: f32, values: &[(&str, f32)]) -> (f32, ParticleFrame) {
+    let mut setup = scene(drop_at([0.02, 1.6, 0.01], 1, values), false, Some(sheet));
+    setup.particles[0].bounce = bounce;
+    let sim = run(setup);
+    let mut low = f32::MAX;
+    let mut high_after = f32::MIN;
+    for f in 3..=FRAMES {
+        let p = &sim.frame(f).unwrap().state.particles[0];
+        let Some(y) = p.positions.first().map(|q| q[1]) else {
+            return (high_after, p.clone());
+        };
+        if y < low {
+            low = y;
+        } else if low < 1.2 {
+            high_after = high_after.max(y);
+        }
+    }
+    (high_after, particles(&sim))
+}
+
+#[test]
+fn a_bouncy_ball_bounces_off_cloth_and_a_dull_one_stays() {
+    let (bouncy, _) = rebound(hammock(1.0, ClothSolver::VBD), 0.8, &[]);
+    let (dull, p) = rebound(hammock(1.0, ClothSolver::VBD), 0.0, &[]);
+    assert!(bouncy > 1.2, "it bounces back up: {bouncy}");
+    assert!(dull < 1.15, "no bounce: {dull}");
+    assert!(p.positions[0][1] > 0.9, "and lies on the sheet");
+}
+
+#[test]
+fn a_ball_rests_its_radius_off_a_thick_cloth() {
+    let rest = |thickness: f32| {
+        let mut sheet = hammock(1.0, ClothSolver::VBD);
+        sheet.gravity_scale = 0.0;
+        sheet.thickness = thickness;
+        sheet.pinned = (0..sheet.points.len() as u32).collect();
+        let (_, p) = rebound(sheet, 0.0, &[]);
+        p.positions[0][1]
+    };
+    let thin = rest(0.01);
+    let thick = rest(0.06);
+    assert!((thin - (1.0 + RADIUS + 0.01)).abs() < 0.01, "{thin}");
+    assert!((thick - thin - 0.05).abs() < 0.01, "{thick} vs {thin}");
+}
+
+#[test]
+fn a_ball_that_dies_on_hit_is_gone_after_landing_on_cloth() {
+    let sheet = hammock(1.0, ClothSolver::VBD);
+    let mut setup = scene(drop_at([0.02, 1.6, 0.01], 1, &[]), false, Some(sheet));
+    setup.particles[0].die_on_hit = true;
+    assert!(particles(&run(setup)).is_empty());
+}
+
+#[test]
+fn a_ball_that_sticks_rides_the_cloth() {
+    // The sheet swings sideways after the ball has landed on it.
+    let mut sheet = hammock(1.0, ClothSolver::VBD);
+    sheet.track_first_frame = 1;
+    sheet.track = (0..=FRAMES)
+        .map(|f| Pose::at([(f - 12).max(0) as f32 * 0.02, 0.0, 0.0]))
+        .collect();
+    let (_, p) = rebound(sheet, 0.0, &[(crate::values::STICK, 1.0)]);
+    let x = p.positions[0][0];
+    let moved = (FRAMES - 12) as f32 * 0.02;
+    assert!(
+        (x - 0.02 - moved).abs() < 0.1,
+        "rides along: {x} vs {}",
+        0.02 + moved
+    );
+    assert!(p.values.value(crate::values::STUCK, 0) > 0.0);
+}
+
+#[test]
+fn a_rule_reads_hit_on_cloth() {
+    let sheet = hammock(1.0, ClothSolver::VBD);
+    let mut setup = scene(drop_at([0.02, 1.6, 0.01], 1, &[]), false, Some(sheet));
+    setup.rules = vec![crate::rules::RuleDesc {
+        name: "mark".into(),
+        target: crate::rules::RuleTarget::Particles(ParticleSystemId(100)),
+        when: "@hit > 0.5".into(),
+        set: "wet".into(),
+        to: "1".into(),
+        points: Vec::new(),
+        fields: Vec::new(),
+        every_substep: false,
+    }];
+    let p = particles(&run(setup));
+    assert_eq!(
+        p.values.value(crate::values::HIT, 0),
+        1.0,
+        "touches the cloth"
+    );
+    assert_eq!(p.values.value("wet", 0), 1.0);
+    let normal = p.values.value(crate::values::HIT_NORMAL[1], 0);
+    assert!(normal > 0.9, "the way out is up: {normal}");
+}

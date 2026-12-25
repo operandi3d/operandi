@@ -88,6 +88,8 @@ pub(crate) struct ParticleWorld {
     sheets: Vec<crate::flip_cloth::ClothSheet>,
     cloths: Vec<crate::cloth::ClothFrame>,
     cloth_pushes: std::sync::Mutex<Vec<(u32, u32, Vector)>>,
+    /// The largest Thickness of those cloths: particles keep it off them.
+    cloth_thickness: f32,
     /// The graphics card, when the solver computes there (stage 7).
     #[cfg(feature = "gpu")]
     gpu: Option<std::sync::Arc<crate::particle_gpu::Gpu>>,
@@ -171,7 +173,7 @@ impl ParticleWorld {
         }
         let s = &setup.settings;
         let forces = ForceField::new(&setup.forces, &[], &Clock::new(s));
-        let sheets = cloth::sheets_of(&setup.cloths);
+        let (sheets, cloth_thickness) = cloth::sheets_of(&setup.cloths);
         #[cfg(feature = "gpu")]
         let (gpu, on_gpu) = {
             let gpu = (s.compute == crate::setup::Compute::Gpu)
@@ -213,6 +215,7 @@ impl ParticleWorld {
             sheets,
             cloths: Vec::new(),
             cloth_pushes: Default::default(),
+            cloth_thickness,
             #[cfg(feature = "gpu")]
             gpu,
             #[cfg(feature = "gpu")]
@@ -824,6 +827,10 @@ fn ride(p: &mut ParticleFrame, i: usize, colliders: &[(usize, RPose, Vector, Vec
     let stuck = p.values.value(STUCK, i);
     if stuck <= 0.0 {
         return false;
+    }
+    if stuck >= cloth::ON_CLOTH {
+        // It rides a cloth (`particle_cloth.rs`).
+        return true;
     }
     let ci = stuck as usize - 1;
     let on = colliders.iter().find(|c| c.0 == ci);
