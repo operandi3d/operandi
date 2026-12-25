@@ -63,6 +63,13 @@ pub fn plan(scene: &Scene, source: u64, picked: &[u64]) -> Result<(u64, Vec<u64>
     Ok((shown, targets))
 }
 
+/// Why Replace with Instance can't run on the selection, if it can't (the
+/// Duplicate tab greys its button with it, UIC-223).
+pub fn check_selection(scene: &Scene) -> Result<()> {
+    let (source, picked) = source_and_targets(scene, None)?;
+    plan(scene, source, &picked).map(|_| ())
+}
+
 /// Replace with Instance on `scene`: returns the new instances' ids, in
 /// target order.
 pub fn replace(

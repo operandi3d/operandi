@@ -6,10 +6,12 @@ mod base_memo;
 mod center_drag;
 pub(crate) mod center_grip;
 pub(crate) mod center_hover;
+mod copy_pick_click;
 pub(crate) mod creation_repeat;
 mod ctrl_shift_drags;
 mod dense_box;
 mod drag_feel;
+mod edge_weight_labels;
 mod extend_handles;
 mod falloff_drag;
 mod frozen_view;
@@ -18,6 +20,8 @@ mod handle_drag;
 mod handles;
 pub(crate) mod instance_batches;
 mod item_frame_markers;
+pub(crate) mod kit_event_tool;
+mod kit_falloff_view;
 pub(crate) mod kit_tool;
 mod lasso_select;
 pub(crate) mod nav_cursor;
@@ -61,8 +65,12 @@ use dense_box::{
 use operandi_core::click_select::{self, Click, ClickHow};
 use operandi_core::tool_card::{HandleAnchor, HandleAxes, HandleKind};
 use plane_handles::is_plane_handle;
+pub(crate) use select_through::SelectThroughTool;
+#[cfg(test)]
+pub(crate) use view_components::weighted_edge_color;
 #[cfg(test)]
 pub(crate) use view_tool_handles::scale_look_handle;
+pub(crate) use view_world::{KitItemDrawings, KitItemView};
 #[cfg(test)]
 mod add_loop_gesture_tests;
 #[cfg(test)]
@@ -71,6 +79,8 @@ pub(crate) mod bend_view;
 #[cfg(test)]
 mod center_hover_tests;
 pub(crate) mod click_start_view;
+#[cfg(test)]
+mod copy_pick_click_tests;
 #[cfg(test)]
 mod copy_walks_tests;
 pub(crate) mod falloff_screen_view;
@@ -83,6 +93,9 @@ mod instancer_move_tests;
 pub(crate) mod item_outline_tests;
 #[cfg(test)]
 pub(crate) mod item_rollover_tests;
+#[cfg(test)]
+mod kit_event_tool_tests;
+pub(crate) mod kit_tool_handles;
 #[cfg(test)]
 mod lasso_select_tests;
 pub(crate) mod meshop_handles;
@@ -358,8 +371,8 @@ pub(crate) const WEIGHT_POSITIVE: [f64; 3] = [255., 0., 0.];
 pub(crate) const WEIGHT_NEGATIVE: [f64; 3] = [0., 0., 255.];
 
 /// VMT-30 weight shading: grey-green at 0, blending to red at +1 and blue
-/// at −1, clamped beyond ±1 (measured, VM-CASE-16).
-#[cfg(test)]
+/// at −1, clamped beyond ±1 (measured, VM-CASE-16). The Vertex Map
+/// shading style bakes these too (gpu_scene.rs `weight_color`).
 pub(crate) fn weight_colour(w: f64) -> Color32 {
     let zero = WEIGHT_ZERO;
     let end = if w >= 0. {

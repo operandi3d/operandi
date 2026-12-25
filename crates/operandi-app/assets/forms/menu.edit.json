@@ -38,9 +38,6 @@
       "form": "menu.edit.pivotToBounds"
     },
     {
-      "form": "menu.edit.setItemCenter"
-    },
-    {
       "divider": ""
     },
     {

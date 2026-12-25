@@ -58,11 +58,32 @@ you start moving before the list opens, you scroll the tool list instead.
 Their list closes as soon as the pointer leaves both the button and the
 list.
 
+Some buttons have a second version on a key. Hold **Alt** (**Option** on a
+Mac) and the button changes to it: **Array** becomes **Instance Array**.
+Let go and it changes back. A click runs the version the button showed when
+you pressed the mouse button. Rest the pointer on a button to see its keys.
+If you picked another tool from a stacked button's list, the button keeps
+that tool while the key is held.
+
 The thin, darker bar down the tool bar's right edge, beside the tabs and
 **Tool Properties**, is the tool bar's grip: it lightens under the
 pointer. Drag it to resize the tool bar in **Open**, or to switch between
 **Open**, **Compact** and **Collapsed**. In **Collapsed** it runs down the
 right edge of the tabs.
+
+## Tools at the pointer
+
+Press a key to open a set of tools beside the pointer, with their tabs and
+the active tool's settings under them. Press it again, click outside or
+press **Esc** to close it. The circle in its title pins it open. Each one
+opens on the tab you used last, and the tool bar on the left doesn't
+change.
+
+| Key | Tools |
+|---|---|
+| **F2** | Modeling |
+| **F3** | Brushes |
+| **F4** | Setup |
 
 ## Recognizing Paint Tools
 
@@ -103,6 +124,10 @@ remembers its own mode, and layouts saved before the modes existed open in
 **Open**. To switch with a key, give **operandi.toolbox.mode** with
 **open**, **compact** or **collapsed** a shortcut in the input map; the
 command on its own steps to the next mode.
+
+The mode belongs to the docked tool bar only. A Toolbox you pop out from
+the **Panels** pie, or open as an extra copy from **Layout > Windows/Palettes**,
+always shows the full **Open** view, whatever mode the docked one is in.
 
 ### Use a tool from the Collapsed tool bar
 
@@ -188,13 +213,14 @@ own Tool Properties back.
 
 ### Change the timings and scroll bars
 
-**Preferences > Defaults > UI** has three settings for the tool bar:
+**Preferences > Defaults > UI** has four settings for the tool bar:
 
 | Setting | What it does | Default |
 | --- | --- | --- |
 | **Compact Tool Name Delay** | How soon a tool in the **Compact** tool bar shows its name. | 250 ms |
 | **Button Stack Hold Time** | How long to hold a stacked button before its list opens. | 350 ms |
 | **Tool Bar Scroll Bars** | Shows a thin scroll bar beside the tools (and in the **Collapsed** pop-out) when they don't all fit. Drag it to scroll. The wheel, dragging, flicking and the arrows still work. The bar gets its own room, so **Compact** and the pop-out get a little wider. | Off |
+| **Auto-Show Tool Properties** | Opens the floating **Tool Properties** panel when you pick a tool in **Compact** or **Collapsed**. Turn it off to open the panel only with **Space** ([Mini Properties](../panels/tool-properties.md#mini-properties)). | On |
 
 ## Related
 

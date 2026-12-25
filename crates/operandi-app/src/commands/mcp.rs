@@ -28,8 +28,14 @@ const CAPTURE_TIMEOUT: Duration = Duration::from_secs(10);
 /// The longest a `command_run` of `operandi.physics.simulate` waits for
 /// the run before it answers "still simulating".
 const SIMULATE_WAIT: Duration = Duration::from_secs(3600);
+/// The longest an `app_command` that runs a script waits for another script
+/// to end, as `python_run` does (`operandi_python::run_blocking`).
+const SCRIPT_TURN_TIMEOUT: Duration = Duration::from_secs(60);
 /// A render call's wait when it names none, seconds.
 const RENDER_WAIT: f64 = 120.;
+/// How many of the newest command records scene_info lists: enough for one
+/// key press that runs several commands, plus the setup calls before it.
+const RECENT_COMMANDS: usize = 12;
 
 #[derive(Default)]
 pub(crate) struct McpState {
@@ -54,6 +60,12 @@ impl McpState {
             .iter()
             .any(|w| matches!(w.kind, Wait::Capture(_)))
     }
+    /// A line that runs a script waits its turn; later ones go after it.
+    pub(super) fn script_waits(&self) -> bool {
+        self.waiting
+            .iter()
+            .any(|w| matches!(w.kind, Wait::ScriptTurn { .. }))
+    }
 }
 
 /// A call whose answer comes on a later frame.
@@ -76,6 +88,12 @@ pub(crate) enum Wait {
     },
     /// Answered once a `pointer_stroke`'s last frame has been handled.
     Stroke,
+    /// An `app_command` that runs a script while another one still does:
+    /// run when that has ended, or refused at `deadline`.
+    ScriptTurn {
+        args: Value,
+        deadline: Instant,
+    },
     /// `operandi.physics.simulate` through `command_run`: answered when
     /// the Simulate it started on the worker ends (physics_ui.rs
     /// `SimulateAsk`), or at `deadline` with "still simulating".
@@ -90,6 +108,9 @@ pub(crate) struct Capture {
     /// The view's camera before the capture changed it, put back once the
     /// frame is drawn.
     restore: Option<Camera>,
+    /// Display settings the capture changed (full_copies), put back with
+    /// the camera.
+    restore_display: super::mcp_capture_frame::CaptureRestore,
     /// The frame showing the requested view has been drawn.
     drawn: bool,
     /// The view's area in points, as drawn.
@@ -288,6 +309,7 @@ impl Operandi {
             self.camera = camera.clone();
             self.cameras.insert(self.active_view, camera);
         }
+        self.mcp_capture_restore(&mut c.restore_display);
         let answer = capture_answer(&w.message, c, image, ppp);
         if let Ok(path) = &answer.1 {
             self.status = format!("Viewport captured (MCP) · {}", path.display());
@@ -302,6 +324,15 @@ impl Operandi {
         let mut i = 0;
         while i < self.mcp.waiting.len() {
             let answer = match &self.mcp.waiting[i].kind {
+                Wait::ScriptTurn { args, deadline }
+                    if !self.python.running() || now >= *deadline =>
+                {
+                    let args = args.clone();
+                    Some(match self.mcp_refusal("app_command", &args) {
+                        Some(refusal) => Err(refusal),
+                        None => self.mcp_app_command(&args),
+                    })
+                }
                 Wait::Render {
                     finished, image, ..
                 } if self.render.finished > *finished => {
@@ -314,7 +345,7 @@ impl Operandi {
                     "status": "rendering",
                     "path": self.render.rendering_to,
                     "progress": self.render_progress(),
-                    "note": "still rendering; render_status reports it when done",
+                    "note": "Still rendering: the wait ended, not the render. The file at path isn't this picture until render_status says rendering is false (an older file there is still the old one). Don't start it again; call render_status, or give render a longer timeout next time",
                 }))),
                 Wait::Stroke if !self.mcp_stroke_running() => Some(Ok(self.mcp_stroke_answer())),
                 Wait::Simulate { .. }
@@ -338,11 +369,12 @@ impl Operandi {
             match answer {
                 Some(result) => {
                     let w = self.mcp.waiting.remove(i);
-                    if let Wait::Capture(c) = w.kind
-                        && let Some(camera) = c.restore
-                    {
-                        self.camera = camera.clone();
-                        self.cameras.insert(self.active_view, camera);
+                    if let Wait::Capture(mut c) = w.kind {
+                        if let Some(camera) = c.restore.take() {
+                            self.camera = camera.clone();
+                            self.cameras.insert(self.active_view, camera);
+                        }
+                        self.mcp_capture_restore(&mut c.restore_display);
                     }
                     (w.respond)(Some(protocol::answer(&w.message, result)));
                 }
@@ -351,7 +383,7 @@ impl Operandi {
         }
     }
 
-    fn render_progress(&self) -> Value {
+    pub(super) fn render_progress(&self) -> Value {
         match self.render.control() {
             Some(c) => {
                 let p = c.progress();
@@ -407,6 +439,7 @@ impl Operandi {
                 ..Default::default()
             },
             attached: true,
+            kits: self.kit_pythons.workers.calls(),
         };
         let response = protocol::handle(&mut bridge, &message);
         self.editor = bridge.editor;
@@ -466,13 +499,29 @@ impl Operandi {
                     "New scene (MCP)".into()
                 };
                 let mut reply = self.mcp_scene_reply(&message);
-                reply["result"]["structuredContent"]["discarded_unsaved_changes"] =
-                    json!(discarded);
-                let text = reply["result"]["structuredContent"].to_string();
-                reply["result"]["content"][0]["text"] = json!(text);
+                say_discarded(&mut reply, discarded);
                 Now(Some(reply))
             }
-            "scene_load" => Now(Some(self.mcp_scene_load(&message, args))),
+            "scene_load" => {
+                let mut dirty = self.dirty_exactly();
+                if let Some(path) = args.get("path").and_then(Value::as_str)
+                    && !self
+                        .path
+                        .as_deref()
+                        .is_some_and(|p| same_file(p, path.as_ref()))
+                    && self
+                        .parked_tab_with(|p| same_file(p, path.as_ref()))
+                        .is_some()
+                {
+                    // Going to another scene tab leaves this one's changes.
+                    dirty = false;
+                }
+                let mut reply = self.mcp_scene_load(&message, args);
+                if reply["result"]["isError"] != true {
+                    say_discarded(&mut reply, dirty);
+                }
+                Now(Some(reply))
+            }
             "scene_save" if args.get("copy").and_then(Value::as_bool) != Some(true) => {
                 Now(Some(self.mcp_save(&message, args)))
             }
@@ -485,6 +534,13 @@ impl Operandi {
                 let result = self.mcp_online_library(args);
                 Now(Some(protocol::answer(&message, result)))
             }
+            "app_command" if self.mcp_script_must_wait(args) => McpAnswer::Later(
+                message,
+                Wait::ScriptTurn {
+                    args: args.clone(),
+                    deadline: Instant::now() + SCRIPT_TURN_TIMEOUT,
+                },
+            ),
             "app_command" => {
                 let result = self.mcp_app_command(args);
                 Now(Some(protocol::answer(&message, result)))
@@ -586,18 +642,7 @@ impl Operandi {
             Ok(image) => image,
             Err(e) => return protocol::refusal(message, &e),
         };
-        let mut status = json!({
-            "rendering": self.render.busy(),
-            "path": self.render.rendering_to.as_ref().filter(|_| self.render.busy()),
-            "progress": self.render_progress(),
-            "last": match &self.render.last {
-                None => Value::Null,
-                Some(_) => match render_outcome(&self.render) {
-                    Ok(v) => v,
-                    Err(e) => json!({"error": e}),
-                },
-            },
-        });
+        let mut status = self.render_status_answer();
         if let Some(max) = image
             && let Some(Ok(done)) = &self.render.last
         {
@@ -628,6 +673,7 @@ impl Operandi {
         let mut bridge = operandi_mcp::Bridge {
             editor: std::mem::take(&mut self.editor),
             attached: true,
+            kits: self.kit_pythons.workers.calls(),
             ..Default::default()
         };
         let response = protocol::handle(&mut bridge, message);
@@ -647,6 +693,7 @@ impl Operandi {
                     r["result"]["structuredContent"]["document"] = doc;
                     // An open dialog blocks edits; say which one.
                     r["result"]["structuredContent"]["dialog"] = json!(self.open_dialog());
+                    r["result"]["structuredContent"]["recent_commands"] = self.recent_commands();
                     let text = r["result"]["structuredContent"].to_string();
                     r["result"]["content"][0]["text"] = json!(text);
                 }
@@ -664,6 +711,29 @@ impl Operandi {
             }
         }
         response
+    }
+
+    /// The newest command records, oldest first, with where each came from
+    /// (`key`, `menu`, `bridge` ...). scripts/real-keys.py reads them to
+    /// see what a real key press ran: the app's own key rules, or the Mac
+    /// menu bar (#1990).
+    fn recent_commands(&self) -> Value {
+        let records = &self.history.log.records;
+        let skip = records.len().saturating_sub(RECENT_COMMANDS);
+        Value::Array(
+            records
+                .iter()
+                .skip(skip)
+                .map(|r| {
+                    json!({
+                        "line": r.line,
+                        "source": r.source.label(),
+                        "ok": r.ok,
+                        "time": r.time,
+                    })
+                })
+                .collect(),
+        )
     }
 
     /// Why an editing call can't run now, if it can't. The person at the
@@ -693,13 +763,13 @@ impl Operandi {
         {
             return Some("A tool is active in Operandi; drop or cancel it in the app first".into());
         }
-        // scene_new with discard:true throws unsaved changes away; only
+        // scene_new and scene_load with discard:true throw unsaved changes away; only
         // when asked, never by itself.
-        let discard =
-            tool == "scene_new" && args.get("discard").and_then(Value::as_bool) == Some(true);
+        let discard = matches!(tool, "scene_new" | "scene_load")
+            && args.get("discard").and_then(Value::as_bool) == Some(true);
         if matches!(tool, "scene_new" | "scene_load") && !discard && self.dirty_exactly() {
             return Some(
-                "Operandi has unsaved changes; scene_save or scene_revert first (or save or revert in the app), or scene_new with discard:true to throw them away"
+                "Operandi has unsaved changes; scene_save or scene_revert first (or save or revert in the app), or give discard:true to throw them away"
                     .into(),
             );
         }
@@ -946,7 +1016,16 @@ impl Operandi {
         check_keys(
             "viewport_capture",
             args,
-            &["view", "camera", "path", "include_image", "max_size"],
+            &[
+                "view",
+                "camera",
+                "path",
+                "include_image",
+                "max_size",
+                "frame_item",
+                "full_copies",
+                "clean",
+            ],
         )?;
         if !self.corner.areas.contains_key(&self.active_view) && !self.corner.areas.is_empty() {
             return Err("The active view is in a floating window; captures work on views in the main window".into());
@@ -955,7 +1034,8 @@ impl Operandi {
             .get("view")
             .and_then(Value::as_str)
             .is_some_and(|v| v != "current")
-            || args.get("camera").is_some_and(|v| !v.is_null());
+            || args.get("camera").is_some_and(|v| !v.is_null())
+            || super::mcp_capture_frame::frame_items(args)?.is_some();
         if changes_view && (self.navigation.is_some() || self.pointer_held) {
             return Err("Operandi is in the middle of a mouse drag; try again".into());
         }
@@ -975,12 +1055,25 @@ impl Operandi {
         let (include_image, max_size) = (image.is_some(), image.unwrap_or(DEFAULT_IMAGE_SIZE));
         let before = self.camera.clone();
         let view = self.mcp_point_view(args)?;
+        if changes_view {
+            // Borrowing the view for a picture moves no locked view.
+            self.camera.lock = None;
+        }
+        let restore_display = match self.mcp_capture_setup(args) {
+            Ok(r) => r,
+            Err(err) => {
+                self.camera = before;
+                self.cameras.insert(self.active_view, self.camera.clone());
+                return Err(err);
+            }
+        };
         self.mcp.next_tag += 1;
         let tag = self.mcp.next_tag;
         self.mcp.screenshot = Some(tag);
         Ok(Capture {
             tag,
             restore: changes_view.then_some(before),
+            restore_display,
             drawn: false,
             rect: self.viewport_rect,
             path,
@@ -1027,7 +1120,11 @@ impl Operandi {
             (None, None) => None,
             _ => return Err("Give both width and height, or neither".into()),
         };
-        let path = args.get("path").and_then(Value::as_str).map(PathBuf::from);
+        let path = args
+            .get("path")
+            .and_then(Value::as_str)
+            .map(|p| operandi_mcp::render::absolute_path(std::path::Path::new(p)))
+            .transpose()?;
         if let Some(p) = &path
             && !p.extension().is_some_and(|e| {
                 ["png", "jpg", "jpeg"]
@@ -1083,6 +1180,14 @@ impl Operandi {
         }
         String::new()
     }
+}
+
+/// Adds to a tool's answer whether unsaved changes were thrown away.
+#[cfg(any(unix, windows))]
+fn say_discarded(reply: &mut Value, discarded: bool) {
+    let result = &mut reply["result"];
+    result["structuredContent"]["discarded_unsaved_changes"] = json!(discarded);
+    result["content"][0]["text"] = json!(result["structuredContent"].to_string());
 }
 
 #[cfg(any(unix, windows))]
@@ -1179,7 +1284,8 @@ fn panel_name(kind: panel_registry::PanelKind) -> &'static str {
         PanelKind::VertexNormalTools => "vertex_normal_tools",
         PanelKind::Statistics => "statistics",
         PanelKind::RenderPasses => "render_passes",
-        PanelKind::NodeView => "node_view",
+        PanelKind::BakeItems => "bake_items",
+        PanelKind::Shots => "shots",
         PanelKind::ImportStructure => "import_structure",
         PanelKind::ToolProperties => "tool_properties",
         PanelKind::Schematic => "schematic",
@@ -1189,6 +1295,7 @@ fn panel_name(kind: panel_registry::PanelKind) -> &'static str {
         PanelKind::ToolPresets => "tool_presets",
         PanelKind::Images => "images",
         // A layout's tab of a kind this build lacks (LAY-49).
+        PanelKind::Kit(_) => panel_registry::panel_type(kind).name,
         PanelKind::Missing(_) => "missing",
     }
 }
@@ -1205,6 +1312,10 @@ fn panel_kind(name: &str) -> std::result::Result<panel_registry::PanelKind, Stri
     // "mesh_ops", the panel's bridge name before 2026-11-23.
     if wanted == "meshops" {
         return Ok(panel_registry::PanelKind::MeshStack);
+    }
+    // "node_view": the Schematic panel since One Schematic step 6 (#1953).
+    if wanted == "nodeview" {
+        return Ok(panel_registry::PanelKind::Schematic);
     }
     panel_registry::REGISTRY
         .iter()
@@ -1231,8 +1342,17 @@ fn check_keys(tool: &str, args: &Value, known: &[&str]) -> std::result::Result<(
     }
 }
 
+/// The samples the last render was set to take, kept with its picture in the
+/// render history.
+fn samples_asked(render: &crate::render_ui::RenderState) -> Option<u32> {
+    let slot = render.picture.as_ref()?.slot?;
+    Some(render.history.get(slot)?.stats.samples_total)
+}
+
 /// The last render as an MCP result.
-fn render_outcome(render: &crate::render_ui::RenderState) -> std::result::Result<Value, String> {
+pub(super) fn render_outcome(
+    render: &crate::render_ui::RenderState,
+) -> std::result::Result<Value, String> {
     match &render.last {
         Some(Ok(done)) => Ok(json!({
             "status": "done",
@@ -1240,6 +1360,7 @@ fn render_outcome(render: &crate::render_ui::RenderState) -> std::result::Result
             "width": done.width,
             "height": done.height,
             "samples": done.samples,
+            "samples_note": operandi_mcp::render::samples_note(samples_asked(render), done.samples),
             "seconds": done.seconds,
             "device": done.device,
             "denoised": done.denoised,
@@ -1471,6 +1592,17 @@ mod tests {
     }
 
     #[test]
+    fn scene_info_lists_recent_commands_with_their_source() {
+        let mut a = app();
+        a.execute_from(operandi_core::Source::Key, "app.undo");
+        let info = call(&mut a, "scene_info", json!({})).unwrap();
+        let recent = info["recent_commands"].as_array().unwrap();
+        let last = recent.last().unwrap();
+        assert_eq!(last["line"], "app.undo");
+        assert_eq!(last["source"], "key");
+    }
+
+    #[test]
     fn the_person_at_the_keyboard_wins() {
         let mut a = app();
         call(&mut a, "tool_run", json!({"tool": "prim.cube"})).unwrap();
@@ -1516,6 +1648,64 @@ mod tests {
         assert_eq!(a.path.as_deref(), Some(path.as_path()));
         assert!(!a.dirty());
         assert!(call(&mut a, "scene_load", json!({"path": "x.lxo"})).is_err());
+    }
+
+    /// scene_load takes discard as scene_new does: refused without it,
+    /// and the answer says that unsaved changes went.
+    #[test]
+    fn scene_load_throws_changes_away_only_when_told() {
+        let mut a = app();
+        call(&mut a, "primitive_add", json!({"shape": "cube"})).unwrap();
+        let path = a
+            .environment
+            .paths()
+            .data_root()
+            .join("mcp-discard.opscene");
+        call(&mut a, "scene_save", json!({"path": path})).unwrap();
+        call(&mut a, "primitive_add", json!({"shape": "sphere"})).unwrap();
+        assert!(a.dirty_exactly());
+        let refused = call(&mut a, "scene_load", json!({"path": path})).unwrap_err();
+        assert!(refused.contains("discard:true"), "says how: {refused}");
+        let load = json!({"path": path, "discard": true});
+        // The open file again, then the same file from another scene.
+        let back = call(&mut a, "scene_load", load.clone()).unwrap();
+        assert_eq!(back["discarded_unsaved_changes"], true, "{back}");
+        assert_eq!(back["active"]["faces"], 6, "{back}");
+        call(&mut a, "scene_new", json!({})).unwrap();
+        call(&mut a, "primitive_add", json!({"shape": "sphere"})).unwrap();
+        let back = call(&mut a, "scene_load", load.clone()).unwrap();
+        assert_eq!(back["discarded_unsaved_changes"], true, "{back}");
+        assert_eq!(back["active"]["faces"], 6, "{back}");
+        assert!(!a.dirty_exactly());
+        let again = call(&mut a, "scene_load", load).unwrap();
+        assert_eq!(again["discarded_unsaved_changes"], false, "{again}");
+    }
+
+    /// A view setting given a value it doesn't take is an error on the
+    /// bridge too, not a normal answer, and changes nothing.
+    #[test]
+    fn a_wrong_view_setting_value_is_an_error() {
+        let mut a = app();
+        let before = a.display.settings;
+        for line in [
+            "view3d.showGrid sometimes",
+            "view3d.showWorkPlane 7x",
+            "view3d.showGrid",
+            "operandi.view3d.toggle setting:noSuchThing",
+            "operandi.view3d.matcap name:noSuchMatcap",
+            "operandi.view3d.advancedPreset nonsense",
+        ] {
+            let answer = call(&mut a, "app_command", json!({"line": line}));
+            assert!(answer.is_err(), "{line}: {answer:?}");
+        }
+        assert_eq!(a.display.settings, before);
+        call(
+            &mut a,
+            "app_command",
+            json!({"line": "view3d.showGrid never"}),
+        )
+        .unwrap();
+        assert!(!a.display.settings.drawing.grid);
     }
 
     /// Hero-render gap 3: scene_load of the file already open read nothing
@@ -1745,6 +1935,61 @@ mod tests {
             json!({"path": dir.join("x.jpg")}),
         );
         assert_eq!(result(&bad).unwrap()["isError"], true);
+    }
+
+    /// #1966: frame_item fits the view to an item for the picture and
+    /// full_copies shades Instancer copies; both go back afterwards.
+    #[test]
+    fn viewport_capture_frames_an_item_and_shows_copies_in_full() {
+        use crate::view_display::ReplicatorDisplay;
+        let mut a = crate::tests::box_app();
+        a.camera.view = View::Perspective;
+        let ctx = egui::Context::default();
+        crate::tests::draw(&mut a, &ctx, vec2(1000., 700.), vec![]);
+        let cube = a.editor.scene.active().unwrap().id;
+        a.editor.scene.item_mut(cube).unwrap().transform.translation =
+            glam::DVec3::new(30., 0., 0.);
+        let before = (a.camera.target, a.camera.distance);
+        let copies = a.display.settings.drawing.replicators;
+        let dir = temp("capture-frame");
+        let cell = queue(
+            &mut a,
+            "viewport_capture",
+            json!({"frame_item": cube, "full_copies": true, "path": dir.join("cube.png"), "max_size": 32}),
+        );
+        assert!(result(&cell).is_none(), "answered after the frame");
+        let tag = a.mcp.screenshot.take().expect("a screenshot was asked for");
+        assert!(
+            (a.camera.target.x - 30.).abs() < 1.,
+            "{:?}",
+            a.camera.target
+        );
+        assert_eq!(
+            a.display.settings.drawing.replicators,
+            ReplicatorDisplay::All
+        );
+        crate::tests::draw(&mut a, &ctx, vec2(1000., 700.), vec![]);
+        a.mcp_after_compose();
+        let image = egui::ColorImage::filled([1000, 700], Color32::BLUE);
+        a.mcp_screenshot(tag, &image, 1.0);
+        assert_eq!(result(&cell).expect("answered")["isError"], false);
+        assert_eq!(
+            (a.camera.target, a.camera.distance),
+            before,
+            "the view is put back"
+        );
+        assert_eq!(a.display.settings.drawing.replicators, copies);
+        // A missing item or a bad value is refused, the view untouched.
+        for bad in [
+            json!({"frame_item": 999_999}),
+            json!({"frame_item": "cube"}),
+            json!({"full_copies": "yes"}),
+        ] {
+            let cell = queue(&mut a, "viewport_capture", bad.clone());
+            assert_eq!(result(&cell).unwrap()["isError"], true, "{bad}");
+            assert_eq!((a.camera.target, a.camera.distance), before, "{bad}");
+            assert_eq!(a.display.settings.drawing.replicators, copies, "{bad}");
+        }
     }
 
     fn fake_render(

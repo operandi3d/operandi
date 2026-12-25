@@ -22,9 +22,14 @@ pub(crate) mod lpe_rows;
 pub(crate) mod pass_group_tree_ui;
 #[cfg(test)]
 pub(crate) mod pass_group_tree_ui_tests;
+pub(crate) mod pass_list_ui;
+#[cfg(test)]
+pub(crate) mod pass_list_ui_tests;
 pub(crate) mod post_effects_ui;
 pub(crate) mod render_finish;
 pub(crate) mod render_item_cycles_ui;
+pub(crate) mod render_item_fast_gi_ui;
+pub(crate) mod render_item_geometry_ui;
 pub(crate) mod render_item_gi_ui;
 pub(crate) mod render_item_ui;
 #[cfg(all(test, feature = "cycles", feature = "usd"))]
@@ -33,6 +38,10 @@ pub(crate) mod usd_render_tests;
 #[cfg(test)]
 pub(crate) mod background_ui_tests;
 pub(crate) mod bake_dialogs;
+pub(crate) mod bake_items_form;
+pub(crate) mod bake_items_panel;
+#[cfg(test)]
+pub(crate) mod bake_items_panel_tests;
 #[cfg(test)]
 pub(crate) mod camera_props_tests;
 #[cfg(test)]
@@ -60,6 +69,11 @@ pub(crate) mod preview_kit;
 #[cfg(test)]
 pub(crate) mod preview_kit_tests;
 pub(crate) mod preview_ui;
+pub(crate) mod render_bake_items;
+#[cfg(test)]
+pub(crate) mod render_bake_items_tests;
+#[cfg(test)]
+pub(crate) mod render_camera_highlight_tests;
 #[cfg(test)]
 pub(crate) mod render_item_ui_tests;
 #[cfg(test)]
@@ -70,7 +84,14 @@ pub(crate) mod render_outputs_save_tests;
 pub(crate) mod render_passes_ui;
 #[cfg(test)]
 pub(crate) mod render_passes_ui_tests;
+pub(crate) mod render_selected;
+#[cfg(test)]
+pub(crate) mod render_selected_tests;
+pub(crate) mod render_texture_bakes;
+#[cfg(test)]
+pub(crate) mod render_texture_bakes_tests;
 pub(crate) mod render_ui;
+pub(crate) mod shots_ui;
 pub(crate) mod storm_pose;
 pub(crate) mod storm_view;
 #[cfg(test)]

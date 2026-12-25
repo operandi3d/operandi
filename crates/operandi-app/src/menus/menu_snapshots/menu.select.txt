@@ -47,7 +47,6 @@ Boundary
 Select More	ArrowUp
 Select Less	ArrowDown
 Select Between	Shift+G
-Select by Name Index
 ## mesh: Select
 Vertices
 Edges
@@ -97,7 +96,6 @@ Boundary
 Select More	ArrowUp
 Select Less	ArrowDown
 Select Between	Shift+G
-Select by Name Index
 ## scenes: Select
 Vertices
 Edges
@@ -147,7 +145,6 @@ Boundary
 Select More	ArrowUp
 Select Less	ArrowDown
 Select Between	Shift+G
-Select by Name Index
 ## tool: Select
 Vertices
 Edges
@@ -197,7 +194,6 @@ Boundary
 Select More	ArrowUp
 Select Less	ArrowDown
 Select Between	Shift+G
-Select by Name Index
 ## item: Select
 Vertices
 Edges
@@ -247,7 +243,6 @@ Boundary
 Select More	ArrowUp
 Select Less	ArrowDown
 Select Between	Shift+G
-Select by Name Index
 ## session: Select
 Vertices
 Edges
@@ -297,7 +292,6 @@ Boundary (greyed: Drop or Cancel the active tool first)
 Select More	ArrowUp (greyed: Drop or Cancel the active tool first)
 Select Less	ArrowDown (greyed: Drop or Cancel the active tool first)
 Select Between	Shift+G (greyed: Drop or Cancel the active tool first)
-Select by Name Index
 ## modal: Select
 Vertices (greyed: Finish the open dialog, menu or drag first)
 Edges (greyed: Finish the open dialog, menu or drag first)
@@ -347,7 +341,6 @@ Boundary (greyed: Finish the open dialog, menu or drag first)
 Select More	ArrowUp (greyed: Finish the open dialog, menu or drag first)
 Select Less	ArrowDown (greyed: Finish the open dialog, menu or drag first)
 Select Between	Shift+G (greyed: Finish the open dialog, menu or drag first)
-Select by Name Index (greyed: Finish the open dialog, menu or drag first)
 ## bound: Select
 Vertices
 Edges
@@ -397,4 +390,3 @@ Boundary
 Select More	ArrowUp
 Select Less	ArrowDown
 Select Between	Shift+G
-Select by Name Index

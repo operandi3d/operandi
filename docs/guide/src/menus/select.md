@@ -51,7 +51,6 @@ The entries of the **Select** menu, in order. A **▸** opens a submenu. Keys in
 - **Select More** (**Up Arrow**) · `Select More`
 - **Select Less** (**Down Arrow**) · `Select Less`
 - **Select Between** (**Shift+G**) · `Select Between`
-- **Select by Name Index** · `select.itemNameIndex`
 
 ## Related
 

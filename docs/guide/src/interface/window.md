@@ -18,11 +18,11 @@ The window's title names the build you are running, as the version and a
 short code in brackets, then the scene's file. Quote that code when you
 report a problem.
 
-1. **Zone buttons**: at the end of the **Mode bar**'s top row, one button each
+1. **Zone buttons**: at the right end of the **Mode bar**, one button each
    for the left, lower and right zones around the views. They are always
    there, so a hidden zone comes back with one click. See
    [Windows pie](windows-pie.md).
-2. **Tool sets**: the set buttons on the **Mode bar**'s second row,
+2. **Tool sets**: the set buttons at the left end of the **Mode bar**,
    right above the **Toolbox**, one small picture each: a cube for
    **Model**, an unfolded cube for **UV**, a brush for **Brush**, a bone
    for **Setup**, a stopwatch for **Animation**, a wrench for
@@ -55,7 +55,10 @@ report a problem.
    active. See [The tool bar](tool-bar.md).
 4. **Panel-group tabs**: click a tab (**Items**, **Shader Tree**,
    **Groups**, **Mesh Stack**) to choose which list fills this panel; the
-   **+** adds another one.
+   **+** adds another one. From the keyboard, hold **Control+Shift** with
+   the pointer over a panel: **Page Up** opens its next tab, **Page Down**
+   the one before, **Home** the first and **End** the last. A 3D or UV view
+   docked with others as tabs works the same way.
 5. **Transform tools**: **Transform**, **Move**, **Rotate** and **Scale**,
    the tools you use most. Their keys are **Y**, **W**, **E** and **R**,
    and they work in every tool bar mode, though this row shows only in
@@ -117,8 +120,15 @@ report a problem.
     back to the automatic plane. Each edit shows the grid and gives you
     one **Work Plane** undo step. A fixed plane is saved with the scene.
 
-    Option-click or right-click **Work Plane** to open **Work Plane Settings**.
-    You can navigate the 3D view and use tools while the settings stay open.
+    Option-click or right-click **Work Plane**, or press **Shift+End**, to
+    open **Work Plane Settings**. The panel closes when you click outside
+    it. Click the circle at its top right to pin it: it then stays open
+    while you navigate and use tools, moves when you drag its top strip,
+    and comes back the next time you start Operandi. Click the circle
+    again to close it.
+    **Work Plane Opacity**, at the bottom of the panel, sets how strongly
+    the work plane's grid draws, from 0% to 100%. **Show Work Plane** above
+    it turns the grid on or off. Both are also in Preferences > Display.
     Use **Position and Rotation** to enter the centre and angles in world
     coordinates. The angles apply in Y, X, Z order. Set all six fields to
     zero to return to Automatic. In **Rotate and Offset**, choose one of
@@ -135,8 +145,12 @@ report a problem.
     | Shift+Page Up / Shift+Page Down | Rotate 90° about the plane's X / Z axis. |
     | Alt+O | Move the centre to the surface under the pointer and keep the orientation. |
 
-    With a tilted work plane, placement tools use the nearest major plane
-    through its centre. The grid follows the full tilt.
+    New shapes and **Create** points lie along the work plane once you fix
+    it, moved or tilted: **Position**, size and **Axis** count along the
+    plane's own X, Y and Z, from its centre. Only the points are turned, so
+    the item keeps its own rotation. With Automatic they are world values.
+    The curve and pen tools still draw on the nearest upright or flat plane
+    through the centre. The grid follows the full tilt.
 16. **Axis marker**: shows which way X, Y and Z point. The line under it
     names the work plane (here **XY**, picked automatically).
 17. **Readout**: what is selected, how much the screen is drawing (**GL**),
@@ -145,10 +159,11 @@ report a problem.
     same way scripts do.
 19. **Message line**: short messages from Operandi, such as what just
     happened.
-20. **Mode bar**: the two rows along the top of the window. The top row
-    holds parts 21 to 23 and the zone buttons (part 1), centred in the
-    window; the row under it holds the tool sets (part 2), over the
-    **Toolbox**, with room to spare for more buttons. Drag its grip to
+20. **Mode bar**: the bar along the top of the window. The tool sets
+    (part 2) sit at its left end, over the **Toolbox**, and the timeline
+    button and zone buttons (part 1) at its right end. Parts 21 to 23 are
+    centred in the window between them; in a narrower window they come no
+    further left than the **Toolbox**'s edge. Drag its grip to
     dock it at the bottom of the window instead; the tool sets and zone
     buttons go with it. You can also right-click an empty stretch of the
     bar and choose **Dock at Top** or **Dock at Bottom**; a right-click on
@@ -181,8 +196,17 @@ report a problem.
     Constraint** to turn it on or off (**Symmetry** comes back on with
     its last axis, **X** the first time). Hold **Option**: they read
     **Options**, and a click opens their options (right-click does too).
+    **Symmetry**'s options open as a panel under the button: choose the
+    **Axis**, its **Offset** and the rest there, or run a command such as
+    **Symmetrize Positive**. A click outside closes the panel. To keep it
+    open, click the circle at its top right; it then comes back in the
+    same place the next time you start Operandi.
 23. **Render and Preview**: make a finished picture of your scene
-    (**F9**), or open a live preview of it (**F8**).
+    (**F9**), or open a live preview of it (**F8**). **Shift+F9** renders
+    only the selected meshes and Instancers, hidden ones too: the other
+    meshes are left out, with their shadows and reflections, while the
+    lights and the environment stay. **Cmd+F9** renders everything visible,
+    as **F9** does.
 
 ## Place a locator on the work plane
 
@@ -225,7 +249,9 @@ bar**, which a Mac keeps elsewhere:
   On a Mac they are in the macOS menu bar at the top of the screen.
 - **Save, Undo and Redo** are in the menus on every system: **File >
   Save**, **Edit > Undo** and **Edit > Redo**, or their keys. **Undo**
-  names the change it will take back.
+  names the change it will take back. The undo history holds a limited
+  amount of memory: after a very large change, the oldest steps are
+  dropped, and the message line says how many.
 
 When a tool is active, two more parts appear: the **Tool handles** in the
 3D view (drag an arrow, ring or square to change the selection) and the
@@ -254,7 +280,7 @@ and the tool starts again on what is selected now. The Render,
 environment, camera, light and backdrop settings work this way too, and so
 do an item's transform fields, parenting, **Tab**, and the Smoothing and
 Subdivision settings, the UV tab's buttons, the UV map lists and the
-**Symmetry** options' Symmetrize rows. Clicks in the 3D view
+**Symmetry** panel's Symmetrize buttons. Clicks in the 3D view
 still don't select while a tool is on: select first, then pick the tool.
 
 ## Common tasks
@@ -324,7 +350,7 @@ of the main window.
 
 ### Use a bottom panel row
 
-Dock panels (for example **Schematic**, **Node View** or **Preset
+Dock panels (for example **Schematic** or **Preset
 Browser**) along the bottom edge of the views to make a bottom row. It
 works like the side columns: its tabs' **+** adds more panels, you drag
 its top edge to make it taller or shorter, and a double-click on that

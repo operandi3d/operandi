@@ -146,11 +146,6 @@
       "command": "Select Between",
       "label": "Select Between",
       "shortcut": "Select Between"
-    },
-    {
-      "command": "select.itemNameIndex",
-      "label": "Select by Name Index",
-      "tooltip": "Select by Name Index · adds every item named like a selected one without its trailing number (Chair, Chair 2, Chair_03)"
     }
   ]
 }

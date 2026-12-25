@@ -19,7 +19,9 @@ fn main() {
     stamp_git_commit();
     embed_shipped_layouts();
     embed_rendered_icons();
+    embed_tips();
     set_windows_main_stack();
+    embed_windows_icon();
     find_linux_libpython();
     println!("cargo:rerun-if-env-changed=DEP_OPERANDI_CYCLES_ROOT");
     println!("cargo:rerun-if-env-changed=DEP_OPERANDI_USD_ROOT");
@@ -71,6 +73,21 @@ fn set_windows_main_stack() {
         Ok("msvc") => println!("cargo:rustc-link-arg-bins=/STACK:8388608"),
         Ok("gnu") => println!("cargo:rustc-link-arg-bins=-Wl,--stack,8388608"),
         _ => {}
+    }
+}
+
+/// The icon Explorer shows for Operandi.exe. The window and taskbar icon
+/// is set at run time (main.rs), but the file itself only has one if it
+/// carries an icon resource. Needs a Windows host (rc.exe); a build for
+/// Windows from another system goes without it.
+fn embed_windows_icon() {
+    println!("cargo:rerun-if-changed=windows/operandi.rc");
+    println!("cargo:rerun-if-changed=windows/operandi.ico");
+    #[cfg(windows)]
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        embed_resource::compile("windows/operandi.rc", embed_resource::NONE)
+            .manifest_required()
+            .expect("embedding the Windows program icon (windows/operandi.rc)");
     }
 }
 
@@ -221,4 +238,39 @@ fn embed_rendered_icons() {
     let path =
         std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("rendered_icons_table.rs");
     std::fs::write(path, out).unwrap();
+}
+
+/// The Tips window's tips (tips_window/tip.rs): every `*.json` in
+/// `assets/tips` with the picture of the same name, in file name order.
+fn embed_tips() {
+    let dir =
+        std::path::Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("assets/tips");
+    println!("cargo:rerun-if-changed={}", dir.display());
+    let entries = std::fs::read_dir(&dir).expect("assets/tips");
+    let mut texts: Vec<std::path::PathBuf> = entries
+        .map(|e| e.expect("assets/tips").path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    texts.sort();
+    let mut out = String::from("&[\n");
+    for text in &texts {
+        let picture = text.with_extension("png");
+        assert!(
+            picture.exists(),
+            "assets/tips: no picture {}",
+            picture.display()
+        );
+        for file in [text, &picture] {
+            println!("cargo:rerun-if-changed={}", file.display());
+        }
+        let id = text.file_stem().unwrap().to_string_lossy();
+        out.push_str(&format!(
+            "    ({id:?}, include_str!({:?}), include_bytes!({:?})),\n",
+            text.display().to_string(),
+            picture.display().to_string()
+        ));
+    }
+    out.push(']');
+    let target = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("tips.rs");
+    std::fs::write(target, out).expect("write the list of tips");
 }

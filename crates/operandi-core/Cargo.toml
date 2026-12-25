@@ -50,6 +50,9 @@ usvg = { version = "=0.48.1", default-features = false, features = ["svgz"] }
 rustybuzz = "0.20"
 epaint_default_fonts = "0.33"
 earcut = "0.4"
+# Tangent basis maps (uv/tangent_basis.rs): Mikkelsen's published MikkTSpace
+# method in safe Rust; Zlib AND (MIT OR Apache-2.0), no dependencies.
+bevy_mikktspace = "1.0"
 # UV unwrap and pack maths, adapted from Blender (GPL-2.0-or-later / MPL-2.0).
 operandi-uv = { path = "../operandi-uv" }
 # Sparse Cholesky for the heat-method geodesics (heat_geodesic.rs); MIT,
@@ -67,9 +70,6 @@ robust = "1"
 # MeshBlend tidy (meshblend/tidy.rs): constrained Delaunay triangulation
 # with refinement for the faces cut beside strips; MIT OR Apache-2.0.
 spade = "2.15"
-# Select by Name Index (selections/name_index_select.rs): the name pattern;
-# MIT OR Apache-2.0, already in the tree through other crates.
-regex = "1.13"
 # 3D painting's images (PNT stage 1); always built in (2026-12-11).
 operandi-paint = { path = "../operandi-paint" }
 

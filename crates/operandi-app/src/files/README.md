@@ -18,6 +18,8 @@ crash reports.
   `usd_import_dialog.rs`, `kit_import_ui.rs`, `kit_structure_ui.rs`:
   importing. Loading happens away from the `Editor`; only
   `commit_import` publishes the result.
+- `export_selected_ui.rs`: Export Selected Layers (Items list row menu);
+  the rules are core's `interchange/export_selected.rs`.
 - `file_chooser.rs`: native Open/Save panels (through `rfd`).
 - `open_documents.rs`: files the OS asks us to open (double-click, Dock).
 - `project_ui.rs`, `project_files.rs`: projects in the app.
@@ -29,6 +31,8 @@ crash reports.
   crash before the first frame; `startup_log.rs` writes the hidden
   console's output to a log file per launch (`windows_console.rs`);
   `mac_crash_report.rs` pulls the key lines out of a macOS crash report.
+  `stdio_guard.rs` keeps macOS/Linux running when the launcher stops
+  reading stdout/stderr (prints would otherwise crash with "Broken pipe").
 - `system_open.rs`: opens a link or file with the default app. Use it
   rather than `cmd /C start`, which breaks links with `&` on Windows.
 - `update_check.rs` (+ `_ui.rs`): update check and its prompts.

@@ -73,6 +73,11 @@ struct State {
     anim: Option<AnimRow>,
     /// Command lines the rows asked for this frame (the app runs them).
     requests: Vec<String>,
+    /// NG-178c: the channels of the row whose right-click menu is open
+    /// this frame, so the app can say why its node port entries are
+    /// greyed; and what it said last, for those channels.
+    port_menu: Option<Vec<String>>,
+    port_why: Option<(Vec<String>, [Option<String>; 2])>,
     /// #133: the channel rows (first `item:name` of each) in the order
     /// drawn this pass and the last, for Shift-click ranges.
     order: Vec<String>,
@@ -173,6 +178,24 @@ pub(crate) fn take_anim_requests() -> Vec<String> {
 
 fn take_anim() -> Option<AnimRow> {
     STATE.with(|s| s.borrow_mut().anim.take())
+}
+
+/// NG-178c: the channels of the row whose menu is open, if any, taken
+/// once a frame by the app, which answers with `set_port_why`.
+pub(crate) fn take_port_menu() -> Option<Vec<String>> {
+    STATE.with(|s| s.borrow_mut().port_menu.take())
+}
+
+/// NG-178c: why Add Node Port In and Out can't run for `channels`
+/// (`None` when they can), shown on the menu's next frame.
+pub(crate) fn set_port_why(channels: Vec<String>, why: [Option<String>; 2]) {
+    STATE.with(|s| s.borrow_mut().port_why = Some((channels, why)));
+}
+
+/// What `set_port_why` last stored, for the tests.
+#[cfg(test)]
+pub(super) fn port_why() -> Option<(Vec<String>, [Option<String>; 2])> {
+    STATE.with(|s| s.borrow().port_why.clone())
 }
 
 fn request(line: String) {
@@ -411,7 +434,36 @@ fn anim_controls(ui: &mut Ui, label: &Response, circle: Pos2, row: &AnimRow) {
                     ui.close();
                 }
             }
+            node_port_entries(ui, &row.channels);
         });
+    }
+}
+
+/// NG-178c: Add Node Port In / Out for the row's channels, greyed with the
+/// app's reason (`set_port_why`) while the map command would refuse.
+pub(super) fn node_port_entries(ui: &mut Ui, channels: &[String]) {
+    use super::node_ports::ENTRIES;
+    let keys: Vec<operandi_core::animation::ChannelKey> = channels
+        .iter()
+        .filter_map(|c| operandi_core::animation::ChannelKey::parse(c).ok())
+        .collect();
+    let why = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.port_menu = Some(channels.to_vec());
+        s.port_why
+            .as_ref()
+            .filter(|(c, _)| c == channels)
+            .map(|(_, w)| w.clone())
+    });
+    ui.separator();
+    for (i, (text, input)) in ENTRIES.into_iter().enumerate() {
+        let gate = why.as_ref().and_then(|w| w[i].as_deref());
+        if ui.gated(gate, egui::Button::new(text)).clicked() {
+            if let Some(line) = super::node_ports::node_port_line(&keys, input) {
+                request(line);
+            }
+            ui.close();
+        }
     }
 }
 
@@ -796,6 +848,11 @@ fn paint_status(ui: &Ui, at: Pos2, status: Option<ChannelStatus>) {
 /// rows with no left label (checkboxes, buttons; UIC-115/116).
 pub(crate) fn frame(ui: &mut Ui, label: Option<&str>, tooltip: &str) -> (RowRects, Response) {
     let status = take_status();
+    if super::captions::on() {
+        let rects = super::captions::frame(ui, label.unwrap_or_default());
+        let id = ui.unique_id().with("captioned");
+        return (rects, ui.interact(rects.label, id, Sense::hover()));
+    }
     let width = label.map_or(0., |l| widgets::text_width(ui, l).ceil());
     // #611: a vector's first row keeps its axis letter beside its field.
     let head = label
@@ -1311,9 +1368,22 @@ pub(crate) fn text_d(
     default: &str,
     tip: &str,
 ) -> Response {
+    text_pick_d(ui, label, value, default, Vec::new(), tip)
+}
+
+/// A text row like [`text_d`] with a list of existing `names` to pick
+/// from beside the field (UIC-91).
+pub(crate) fn text_pick_d(
+    ui: &mut Ui,
+    label: &str,
+    value: &mut String,
+    default: &str,
+    names: Vec<String>,
+    tip: &str,
+) -> Response {
     status(value != default);
     let (rects, _) = frame(ui, Some(label), tip);
-    let row = Row::text(label, label, default).tip(tip);
+    let row = Row::text(label, label, default).suggestions(names).tip(tip);
     let mut v = Value::Text(value.clone());
     let mut response = field(ui, rects.field, &row, &mut v, false);
     if let Value::Text(t) = v

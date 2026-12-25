@@ -31,14 +31,33 @@ impl Operandi {
             self.execute(operandi_core::workplane_fit::ALIGN_TO_SELECTION);
         }
     }
+    /// Toggle Work Plane Display (SC-073): shows the work plane's grid in
+    /// this view, or hides it here when the view draws it. Other views keep
+    /// theirs, and the plane itself stays where it is.
+    pub(crate) fn toggle_workplane_display(&mut self) {
+        let plane = &self.editor.scene.workplane;
+        let moved = plane.fixed || plane.center != DVec3::ZERO;
+        let drawing = &mut self.display.settings.drawing;
+        if self.viewport_preferences.workplane_display && drawing.work_plane_grid(moved) {
+            drawing.work_plane = crate::view::view_display::WorkPlaneShow::Never;
+        } else {
+            drawing.work_plane = crate::view::view_display::WorkPlaneShow::Always;
+            self.enable_workplane_display();
+        }
+    }
     /// Turn on the work plane's grid: Show Work Plane in the display
     /// preferences and in the current view.
     pub(crate) fn show_workplane(&mut self) {
-        let plane = &self.editor.scene.workplane;
+        use crate::view::view_display::WorkPlaneShow;
+        // Active hides the automatic plane by design (#2337).
         let drawing = &mut self.display.settings.drawing;
-        if !drawing.work_plane_grid(plane.fixed || plane.center != DVec3::ZERO) {
-            drawing.work_plane = crate::view::view_display::WorkPlaneShow::Always;
+        if drawing.work_plane == WorkPlaneShow::Never {
+            drawing.work_plane = WorkPlaneShow::Always;
         }
+        self.enable_workplane_display();
+    }
+
+    fn enable_workplane_display(&mut self) {
         if self.viewport_preferences.workplane_display {
             return;
         }

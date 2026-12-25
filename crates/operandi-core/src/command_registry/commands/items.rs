@@ -124,11 +124,22 @@ pub(super) const COMMANDS: &[Entry] = &[
         .quiet()
         .operandi()
         .example("operandi.item.list tag:PLID"),
-    script("operandi.scene.snapshot", Items, "Reads the evaluated scene for a bridge to an outside renderer as JSON: render size, render camera, shown meshes with world matrix and revision, materials by tag, environment, lights, Replicators as scatters, Render Outputs; geometry: adds points, polygons, tags, UVs and normals.")
+    script("operandi.scene.raycast", Items, "Reads the nearest visible polygon a world ray crosses as JSON; null for a miss.")
         .on_editor(
-            "Read the evaluated scene as JSON (kit API 2, docs/KITS.md): time {current, fps, start, end} (seconds), render {width, height, samples}, camera {world rows, fov (horizontal degrees), projection, lens_shift, focus_distance, dof, aperture_radius}, materials {tag: values, image files and OSL texture shaders (albedo_osl, roughness_osl, metallic_osl, specular_osl, opacity_osl, bump_osl) for inputs that change across a surface}, environment {image, intensity} or {kind, zenith, sky, ground, nadir, horizon, sky_exponent, ground_exponent, sun, sun_light, haze, disc_size, disc_color, disc_in_scatter, sky_gamma, clamp_sky_brightness, ground_albedo, intensity, visible_to_camera} or null, lights [{id, name, kind, world, intensity, color, shadows, sizes and angles}], scatters [{id, replicator, source, count, revision, matrices}], outputs [{id, name, effect, max_depth, occlusion_range, cryptomatte, filename, format}], meshes [{id, name, parent, visible, world, revision, instance_of, render {camera, shadows, reflection, refraction}}]. It reads the scene renders read (mesh stacks, animation at the current time). geometry adds points, polygons, tags, uvs and normals (per polygon corner) for those meshes. matrices: none (or scatter ids) leaves the copies' rows out of the other scatters, so a bridge that polls asks for them only when a scatter's revision changed. lxo:true adds the records an LXO import kept for kits. transforms:true answers only where things are, without evaluating materials, geometry or the environment: camera, lights and meshes {id, visible, world}, cheap enough for every tick.",
+            "Read what a ray hits as JSON, or null: item, face, distance (metres), position and normal (world). It tests the polygons of the visible meshes as modelled: not a Mesh Stack's or a subdivision's result, and hidden polygons don't stop it.",
+            &[jreq("origin", "[x, y, z]", "Where the ray starts, world metres."), jreq("direction", "[x, y, z]", "Which way it goes (any length)."), jopt("near", "number", "Skip hits nearer than this, metres; default 0."), jopt("far", "number", "Skip hits farther than this, metres; default no limit."), jopt("items", "array of integers", "Test only these items.")],
+            crate::state_query::run,
+        )
+        .query()
+        .quiet()
+        .operandi()
+        .example("operandi.scene.raycast origin:[0,5,0] direction:[0,-1,0]"),
+    script("operandi.scene.snapshot", Items, "Reads the evaluated scene for a bridge to an outside renderer as JSON: render size, render camera, shown meshes with world matrix and revision, materials by tag, environment, lights, Replicators as scatters, Render Outputs; geometry: adds points, polygons, tags, UVs and normals; maps: all (or map names) adds those meshes' vertex maps.")
+        .on_editor(
+            "Read the evaluated scene as JSON (kit API 2, docs/KITS.md): time {current, fps, start, end} (seconds), render {width, height, samples}, camera {world rows, fov (horizontal degrees), projection, lens_shift, focus_distance, dof, aperture_radius}, materials {tag: values, image files and OSL texture shaders (albedo_osl, roughness_osl, metallic_osl, specular_osl, opacity_osl, bump_osl) for inputs that change across a surface}, environment {image, intensity} or {kind, zenith, sky, ground, nadir, horizon, sky_exponent, ground_exponent, sun, sun_light, haze, disc_size, disc_color, disc_in_scatter, sky_gamma, clamp_sky_brightness, ground_albedo, intensity, visible_to_camera} or null, lights [{id, name, kind, world, intensity, color, shadows, sizes and angles}], scatters [{id, replicator, source, count, revision, matrices}], outputs [{id, name, effect, max_depth, occlusion_range, cryptomatte, filename, format}], meshes [{id, name, parent, visible, world, revision, instance_of, render {camera, shadows, reflection, refraction}}]. It reads the scene renders read (mesh stacks, animation at the current time). geometry adds points, polygons, tags, uvs and normals (per polygon corner) for those meshes. maps:all (or map names) adds maps [{name, kind (uv, weight, color), domain (point or corner), values (null where unset), selected (UV maps)}] to those meshes, in the mesh's vertex map order, following the render subdivision; maps it can't send are listed in notes [{name, kind, reason}]. matrices: none (or scatter ids) leaves the copies' rows out of the other scatters, so a bridge that polls asks for them only when a scatter's revision changed. lxo:true adds the records an LXO import kept for kits. transforms:true answers only where things are, without evaluating materials, geometry or the environment: camera, lights and meshes {id, visible, world}, cheap enough for every tick.",
             &[
                 jopt("geometry", "string", "Mesh item ids, comma-separated, or all: their evaluated geometry too."),
+                jopt("maps", "string", "all, or vertex map names, comma-separated: the geometry meshes' vertex maps too, in their map order (uv, weight, color; per point or corner; null where unset)."),
                 jopt("time", "number", "Seconds: the scene at that moment (posed and evaluated) rather than the current time; the document doesn't move."),
                 jopt("matrices", "string", "Which scatters carry their copies' world rows: all (default), none, or scatter ids (\"<replicator>|<source>\"), comma-separated."),
                 jopt("lxo", "boolean", "Also the records an LXO import kept for kits (plug-in materials, node graphs and settings): lxo {source, items [{id, kind, name, item, channels, links, channel_links, gradients, keys}]}."),
@@ -248,19 +259,6 @@ pub(super) const COMMANDS: &[Entry] = &[
         )
         .undo()
         .example("select.itemSourceSelected"),
-    // Propagate kit port (PKT-Q06): items named alike.
-    script("select.itemNameIndex", Selection, "Select by Name Index: adds every item whose name without its trailing number matches a selected item's (\"Chair\", \"Chair 2\", \"Chair_03\"); pattern: sets what the shared part is.")
-        .on_editor(
-            "Add to the selection every item named like a selected one once the trailing index is taken off. The shared part is the pattern's first group (the whole match without a group). Hidden items are left out unless hidden is true. Works in any selection mode.",
-            &[
-            jopt("pattern", "string", "A regular expression whose first group is the shared part of a name (default: the name without trailing separators, brackets and digits)."),
-            jopt("hidden", "boolean", "Include hidden items (default false)."),
-        ],
-            crate::selections::name_index_select::run,
-        )
-        .undo()
-        .operandi()
-        .example("select.itemNameIndex"),
     // Change Source of Instance: Operandi's own, no counterpart (agreed
     // with the maintainer, 2026-12-21).
     script("item.instanceSource", Items, "Change Source of Instance: points the selected instances at a new source mesh, the last-picked item (or item:); each keeps its transform, name and parent; one undo step.")
@@ -277,20 +275,6 @@ pub(super) const COMMANDS: &[Entry] = &[
         .example("item.instanceSource item:7"),
     // Propagate kit port (h3d_propagate_tools, MIT; DEPENDENCIES.md):
     // Operandi's own commands, no reference counterpart (PKT-Q01..Q09).
-    script("item.centerTo", Items, "Set Item Center: moves and/or turns the selected meshes' centers onto the component selection, the last-picked item, the world origin or a bounding box side; geometry, children and Mesh Instances stay where they are; one undo step.")
-        .on_editor(
-            "Move the selected meshes' centers without moving their geometry. to: selection (component selection of the active mesh; in Item mode each mesh's own polygons), item (the last-picked item's center), world, or top, center, bottom (the world bounding box; position only). Instances of a changed mesh are moved so they still show the geometry where it was.",
-            &[
-            jopt("to", "string", "selection (default), item, world, top, center or bottom."),
-            jopt("position", "boolean", "Move the center (default true)."),
-            jopt("rotation", "boolean", "Turn the center (default true; ignored for the bounding box)."),
-            jopt("keepInstances", "boolean", "Move Mesh Instances so they stay in place (default true); false refuses a mesh with instances."),
-        ],
-            crate::transforms::center_to::run,
-        )
-        .undo()
-        .operandi()
-        .example("item.centerTo to:world rotation:false"),
     script("item.propagate", Items, "Propagate Item: a copy of the last-picked item at every other selected item, with its position and rotation; Mesh Instances of a mesh by default; one undo step.")
         .on_editor(
             "Copy the source (item: or the last-picked item) to every other selected item: each copy takes that item's world position and rotation, keeps the source's scale, and goes under that item's parent right after it. mode instance makes Mesh Instances of a mesh source (other items are copied); mode copy copies the source with all its children. group true puts the copies under a new Group Locator.",
@@ -369,6 +353,16 @@ pub(super) const COMMANDS: &[Entry] = &[
     action("Select Output Items", Items, "Selects the items the selected channels drive (O over the Channels panel).")
         .ui()
         .operandi(),
+    action("Add Item", Items, "Opens a searchable list of everything you can add, at the pointer: items, forces, particles and mesh operations. Again closes it.")
+        .operandi().ui(),
+    action("Swap Active and Background", Items, "Selects the visible meshes that aren't selected and deselects the selected ones.")
+        .ui()
+        .operandi(),
+    action("Select Mesh Number", Items, "Selects the mesh with this number, counting only meshes in the order they were made, in place of the selected meshes.")
+        .ui()
+        .operandi()
+        .args(&[arg("number", ArgType::Int, N)])
+        .example("select mesh number 2"),
     // KD-03: L adds a locator (Group Locator, Operandi's only locator).
     action("Add Locator", Items, "Adds a Locator after the selected item (L).")
         .undo()
@@ -393,7 +387,7 @@ pub(super) const COMMANDS: &[Entry] = &[
     script("item.name", Items, "Renames the active item.")
         .undo()
         .headless(
-            "Rename the active item, a shader-tree layer, or a Mesh Stack or selection operation.",
+            "Rename the active item or another one, a shader-tree layer, or a Mesh Stack or selection operation.",
             &[
             jreq("name", "string", "New name, 1–1024 bytes."),
             jopt(
@@ -401,7 +395,7 @@ pub(super) const COMMANDS: &[Entry] = &[
                 "integer",
                 "A shader-tree layer id to rename instead (Operandi's own argument).",
             ),
-            jopt("item", "string", "A mesh operation op:<item>:<op> or selection operation selop:<id>."),
+            jopt("item", "item reference", "An item id, a mesh operation op:<item>:<op> or a selection operation selop:<id>; default the active item."),
         ],
         )
         .example("item.name Base"),
@@ -473,7 +467,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         .headless(
             "Add a new falloff item (Linear, Radial, Cylinder or Noise) placed where the mesh is and fitted to the operation's shape, and link it into the operation's Falloffs as a new row on top. The falloff shapes only the operations it is linked to.",
             &[
-            jreq("type", "string", "linear, radial, cylinder or noise; weightmap adds a Weight Map Falloff (set its map with meshop.falloffSet map:); group adds a new, empty falloff group."),
+            jreq("type", "string", "linear, radial, cylinder or noise; weightmap adds a Weight Map Falloff (set its map with meshop.falloffSet map:); the name of a kit's falloff (falloff.kit.loom.box) adds that one while its kit is on; group adds a new, empty falloff group."),
             jopt("op", "string", "The op, op:<item>:<op>; default the selected one."),
             jopt("group", "integer", "A falloff group's item id: work on that group's rows instead of the op's own."),
         ],
@@ -531,19 +525,21 @@ pub(super) const COMMANDS: &[Entry] = &[
         ],
         )
         .example("meshop.falloffMove falloff:7 position:0"),
-    script("meshop.falloffSet", Modeling, "Sets a falloff item's layers, or a Weight Map Falloff's map and strength.")
+    script("meshop.falloffSet", Modeling, "Sets a falloff item's layers, a Weight Map Falloff's map and strength, or a kit falloff's values.")
         .operandi()
         .undo()
         .headless(
-            "Set a falloff item's layers: {\"first\": <falloff>, \"added\": [[<falloff>, <mix>], ...]}, as scene files save them. Only Linear, Radial, Cylinder and Noise layers (and Invert) are taken. For a Weight Map Falloff, give map and/or strength instead.",
+            "Set a falloff item's layers: {\"first\": <falloff>, \"added\": [[<falloff>, <mix>], ...]}, as scene files save them. Only Linear, Radial, Cylinder and Noise layers (and Invert) are taken. For a Weight Map Falloff, give map and/or strength instead; for a falloff from a kit, give values.",
             &[
             jreq("falloff", "integer", "The falloff item's id."),
             jopt("layers", "object", "The layers, as JSON."),
             jopt("map", "string", "A Weight Map Falloff's weight map, by name; none reads no map (every point weighs 1)."),
             jopt("strength", "number", "A Weight Map Falloff's Strength, percent (100 = full)."),
+            jopt("values", "object", "Values of a kit's falloff, by key; the others stay."),
         ],
         )
-        .example("meshop.falloffSet falloff:7 map:Weight strength:50"),
+        .example("meshop.falloffSet falloff:7 map:Weight strength:50")
+        .example("meshop.falloffSet falloff:7 values:{{\"height\": 2}}"),
     script("meshop.falloffUnlink", Modeling, "Takes a falloff item out of a mesh operation's Falloffs; the falloff item stays.")
         .operandi()
         .undo()
@@ -921,7 +917,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         .operandi()
         .undo()
         .headless(
-            "Add a selection operation (index.selop.item, selbyrange.selop.item, pattern.selop.item, previous.selop, operandi.selset.selop, or operandi.group.selop for a new, empty selection group) on top of a mesh operation's Selection input, or of a selection group's rows.",
+            "Add a selection operation (index.selop.item, selbyrange.selop.item, pattern.selop.item, previous.selop, operandi.selset.selop, or operandi.group.selop for a new, empty selection group) on top of a mesh operation's Selection input, or of a selection group's rows. command_help selop.create lists every type (types), and command_help with a type's id gives its values. A rule's angles are in degrees.",
             &[
                 jopt("type", "string", "The selection operation's type; required unless existing is given."),
                 jopt("existing", "integer", "Link this selection item, already in the scene, instead of making a new one."),
@@ -936,7 +932,7 @@ pub(super) const COMMANDS: &[Entry] = &[
             "Change values of, or remove, a mesh operation's selection operation (0 = bottom).",
             &[
                 jreq("index", "integer", "Which selection operation, from the bottom (0)."),
-                jopt("values", "object", "Values to set: enable, invert, blendmode (override, add, subtract, multiply), convertfrom, tightconvert, space (model or world on geometric rules), and the kind's own (index, start, end, step, pattern, source, name)."),
+                jopt("values", "object", "Values to set: enable, invert, blendmode (override, add, subtract, multiply), convertfrom, tightconvert, space (model or world on geometric rules), and the kind's own (index, start, end, step, pattern, source, name; command_help with the type's id lists them). A rule's angles are in degrees, its distances in metres."),
                 jopt("remove", "boolean", "Remove it instead."),
                 jopt("position", "integer", "Move it to this place instead, 0 = bottom."),
                 jopt("item", "string", "The op, op:<item>:<op>; default the selected one."),

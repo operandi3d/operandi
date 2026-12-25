@@ -1,6 +1,6 @@
 //! The Propagate kit port (h3d_propagate_tools, MIT; DEPENDENCIES.md):
 //! Propagate Item (and its group and copy forms), Propagate Children,
-//! Replace with Instance, Select by Name Index and Set Item Center.
+//! Replace with Instance, and the Center commands on instanced meshes.
 //! Acceptance criteria (provisional, SPECIFICATION_QUESTIONS.md PKT):
 //!
 //! 1. Propagate Item puts a Mesh Instance of the last-picked mesh at every
@@ -12,13 +12,11 @@
 //!    keeping their local transforms; mesh children become instances.
 //! 4. Replace with Instance swaps items for instances that take their name,
 //!    parent, children and world transform; Group Locators are left alone.
-//! 5. Select by Name Index adds the items named alike, hidden ones only on
-//!    request, with the kit's pattern or a custom one.
-//! 6. Set Item Center moves the center onto the selection, an item, the
-//!    world or a bounding box side; the geometry and the mesh's instances
-//!    stay where they are in the world.
-//! 7. Refusals (nothing to do, bad arguments, a center already there) leave
-//!    the scene and the undo history alone.
+//! 5. Center to Bounding Box and Center to Pivot work on a mesh that has
+//!    Mesh Instances: the geometry, the instances' look and their children
+//!    stay where they are in the world; one undo step, undone in one.
+//! 6. An instance's own center stays refused; refusals (nothing to do, bad
+//!    arguments) leave the scene and the undo history alone.
 use glam::{DMat4, DVec3};
 use operandi_core::item_list::AddItemKind;
 use operandi_core::*;
@@ -283,44 +281,10 @@ fn replace_leaves_group_locators_alone() {
     assert!(f.e.scene.item(f.t1).is_none());
 }
 
-// ------------------------------------------------ Select by Name Index
+// ------------------------------- Center commands on instanced meshes
 
-#[test]
-fn select_by_name_index_adds_the_items_named_alike() {
-    let mut e = Editor::default();
-    e.dispatch(Command::Mode(Mode::Item)).unwrap();
-    let ids: Vec<u64> = [
-        "Chair",
-        "Chair 2",
-        "Chair_03",
-        "Chair (4)",
-        "Table",
-        "Chair 5",
-    ]
-    .iter()
-    .map(|n| mesh(&mut e, n, DVec3::ZERO))
-    .collect();
-    e.scene.item_mut(ids[5]).unwrap().visible = false;
-    select(&mut e, &[ids[1]]);
-    run(&mut e, "select.itemNameIndex").unwrap();
-    let mut got = e.scene.selected_items();
-    assert_eq!(got[0], ids[1], "the picked item stays primary");
-    got.sort_unstable();
-    assert_eq!(got, ids[..4].to_vec());
-    select(&mut e, &[ids[1]]);
-    run(&mut e, "select.itemNameIndex hidden:true").unwrap();
-    assert_eq!(e.scene.selected_items().len(), 5);
-    // A custom pattern: the first letter is the shared part.
-    select(&mut e, &[ids[4]]);
-    run(&mut e, "select.itemNameIndex pattern:^(.)").unwrap();
-    assert_eq!(e.scene.selected_items(), vec![ids[4]]);
-    assert!(run(&mut e, "select.itemNameIndex pattern:(").is_err());
-}
-
-// --------------------------------------------------- Set Item Center
-
-/// The fixture's source with an instance turned and moved elsewhere.
-fn centered() -> (Fixture, u64) {
+/// The fixture's source, moved and turned, with an instance elsewhere.
+fn instanced() -> (Fixture, u64) {
     let mut f = fixture();
     let s = f.e.scene.item_mut(f.source).unwrap();
     s.transform.translation = DVec3::new(1.0, 2.0, 3.0);
@@ -336,97 +300,49 @@ fn centered() -> (Fixture, u64) {
 }
 
 #[test]
-fn center_to_world_keeps_geometry_and_instances() {
-    let (mut f, inst) = centered();
+fn center_to_bounds_moves_a_source_and_keeps_its_instances() {
+    let (mut f, inst) = instanced();
+    let child = locator(&mut f.e, AddItemKind::Locator);
+    f.e.scene.set_parent(child, Some(inst), false).unwrap();
+    let child_was = world(&f.e, child);
     let (mesh_was, inst_was) = (world_points(&f.e, f.source), world_points(&f.e, inst));
+    let center_was = world(&f.e, f.source).w_axis;
     select(&mut f.e, &[f.source]);
     let steps = f.e.history.undo.len();
-    run(&mut f.e, "item.centerTo to:world").unwrap();
-    assert_eq!(f.e.history.undo.len(), steps + 1);
-    let w = world(&f.e, f.source);
-    assert!(w.w_axis.truncate().abs_diff_eq(DVec3::ZERO, 1e-9));
-    assert!(
-        run(&mut f.e, "item.centerTo to:world").is_err(),
-        "already there: no empty undo step"
-    );
-    assert_eq!(f.e.history.undo.len(), steps + 1);
+    run(&mut f.e, "operandi.center.toBounds side:top").unwrap();
+    assert_eq!(f.e.history.undo.len(), steps + 1, "one undo step");
+    assert!(!world(&f.e, f.source).w_axis.abs_diff_eq(center_was, 1e-6));
     assert!(same_points(&world_points(&f.e, f.source), &mesh_was));
     assert!(
         same_points(&world_points(&f.e, inst), &inst_was),
-        "instance stays"
+        "the instance shows the points where they were"
+    );
+    assert!(
+        world(&f.e, child).abs_diff_eq(child_was, 1e-9),
+        "its child stays"
     );
     f.e.dispatch(Command::Undo).unwrap();
+    assert!(world(&f.e, f.source).w_axis.abs_diff_eq(center_was, 1e-9));
     assert!(same_points(&world_points(&f.e, inst), &inst_was));
 }
 
 #[test]
-fn center_refuses_instanced_meshes_without_keep_instances() {
-    let (mut f, _) = centered();
+fn center_to_pivot_keeps_the_instances_of_a_source() {
+    let (mut f, inst) = instanced();
     select(&mut f.e, &[f.source]);
+    run(&mut f.e, "operandi.pivot.toBounds side:bottom").unwrap();
+    let inst_was = world_points(&f.e, inst);
+    run(&mut f.e, "operandi.center.toPivot").unwrap();
+    assert!(same_points(&world_points(&f.e, inst), &inst_was));
+}
+
+#[test]
+fn an_instance_itself_still_refuses_a_center_edit() {
+    let (mut f, inst) = instanced();
+    select(&mut f.e, &[inst]);
+    let before = f.e.scene.clone();
     let steps = f.e.history.undo.len();
-    assert!(run(&mut f.e, "item.centerTo to:world keepInstances:false").is_err());
-    assert!(
-        run(
-            &mut f.e,
-            "item.centerTo to:world position:false rotation:false"
-        )
-        .is_err()
-    );
+    assert!(run(&mut f.e, "operandi.center.toBounds side:top").is_err());
     assert_eq!(f.e.history.undo.len(), steps);
-}
-
-#[test]
-fn center_to_bounding_box_top_moves_only_the_position() {
-    let mut f = fixture();
-    let was = world(&f.e, f.t1);
-    let points = world_points(&f.e, f.t1);
-    select(&mut f.e, &[f.t1]);
-    run(&mut f.e, "item.centerTo to:top").unwrap();
-    let top = points.iter().map(|p| p.y).fold(f64::MIN, f64::max);
-    let w = world(&f.e, f.t1);
-    assert!((w.w_axis.y - top).abs() < 1e-9);
-    assert!(w.x_axis.abs_diff_eq(was.x_axis, 1e-9), "rotation kept");
-    assert!(same_points(&world_points(&f.e, f.t1), &points));
-}
-
-#[test]
-fn center_to_item_takes_the_last_picked_items_place() {
-    let mut f = fixture();
-    let points = world_points(&f.e, f.t1);
-    select(&mut f.e, &[f.t1, f.t2]);
-    run(&mut f.e, "item.centerTo to:item rotation:false").unwrap();
-    let (w, t) = (world(&f.e, f.t1), world(&f.e, f.t2));
-    assert!(w.w_axis.abs_diff_eq(t.w_axis, 1e-9));
-    assert!(
-        w.x_axis.abs_diff_eq(DVec3::X.extend(0.0), 1e-9),
-        "not turned"
-    );
-    assert!(same_points(&world_points(&f.e, f.t1), &points));
-}
-
-#[test]
-fn center_to_selection_sits_on_the_selected_polygon() {
-    let mut f = fixture();
-    let points = world_points(&f.e, f.t1);
-    select(&mut f.e, &[f.t1]);
-    let top = {
-        let m = &f.e.scene.item(f.t1).unwrap().mesh;
-        (0..m.faces.len())
-            .max_by(|&a, &b| m.normal(a).y.total_cmp(&m.normal(b).y))
-            .unwrap() as u32
-    };
-    f.e.dispatch(Command::Mode(Mode::Polygon)).unwrap();
-    f.e.scene.selection.faces = vec![top].into();
-    run(&mut f.e, "item.centerTo").unwrap();
-    let w = world(&f.e, f.t1);
-    assert!(
-        w.w_axis
-            .truncate()
-            .abs_diff_eq(DVec3::new(3.0, 0.5, 0.0), 1e-9)
-    );
-    assert!(
-        w.y_axis.truncate().normalize().abs_diff_eq(DVec3::Y, 1e-9),
-        "Y on the normal"
-    );
-    assert!(same_points(&world_points(&f.e, f.t1), &points));
+    assert!(world(&f.e, inst).abs_diff_eq(before.world_matrix(inst).unwrap(), 0.0));
 }

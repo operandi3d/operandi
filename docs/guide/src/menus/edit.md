@@ -6,7 +6,7 @@ The entries of the **Edit** menu, in order. A **▸** opens a submenu. Keys in b
 
 - **Undo** (**Ctrl+Z**) · `app.undo`
 - **Redo** (**Shift+Ctrl+Z**) · `app.redo`
-- **Reset Tool Attributes** (**Ctrl+D**) · `Reset Tool Attributes`
+- **Reset Tool Attributes** (**Control+D**) · `Reset Tool Attributes`
 - **Snapping ▸**
   - **Snaps and Precision** · `Snaps and Precision`
   - **Snapping Options…** (**F11**) · `Snapping Options`
@@ -37,18 +37,6 @@ The entries of the **Edit** menu, in order. A **▸** opens a submenu. Keys in b
   - **Right** · `operandi.pivot.toBounds side:right`
   - **Front** · `operandi.pivot.toBounds side:front`
   - **Back** · `operandi.pivot.toBounds side:back`
-- **Set Item Center ▸**
-  - **Aligned to Selection** · `item.centerTo to:selection`
-  - **Position to Selection** · `item.centerTo to:selection rotation:false`
-  - **Rotation to Selection** · `item.centerTo to:selection position:false`
-  - **Aligned to Item** · `item.centerTo to:item`
-  - **Position to Item** · `item.centerTo to:item rotation:false`
-  - **Rotation to Item** · `item.centerTo to:item position:false`
-  - **Aligned to World Origin** · `item.centerTo to:world`
-  - **Position to World Origin** · `item.centerTo to:world rotation:false`
-  - **Position to Bounding Box Top** · `item.centerTo to:top`
-  - **Position to Bounding Box Center** · `item.centerTo to:center`
-  - **Position to Bounding Box Bottom** · `item.centerTo to:bottom`
 - **Lock Selected** (**J**) · `Lock Selected`
 - **Lock Unselected** (**Shift+J**) · `Lock Unselected`
 - **Lock Invert** (**Ctrl+J**) · `Lock Invert`

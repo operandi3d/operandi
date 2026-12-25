@@ -17,10 +17,11 @@ distance units.
 - `center_placement.rs`: the placement press (C-AUTO, C-SCREEN): where a
   press puts the centre, the depth it keeps, Automatic's main axis and
   the 5 mm step.
-- `center_to.rs`: Edit > Set Item Center (`item.centerTo`), which keeps a
-  mesh's instances in place (ported from the h3d_propagate_tools kit, MIT).
 - `symmetry.rs` (+ `symmetry_sides.rs`, `symmetry_support.rs`,
   `symmetry_fix.rs`, `symmetrize_tool.rs`): Symmetry and its tools.
+- `morph_mirror.rs`: Mirror Morph (copies morph values across the
+  Symmetry plane; it lives here because it needs Symmetry).
+- `weight_map_mirror.rs`: the same for weight maps.
 - `multi_transform.rs`, `multi_tools.rs`: tools on several active meshes.
 - `absolute_scaling.rs`, `set_position.rs`, `align_tools.rs`,
   `workplane_fit.rs` (Align to Selection), `workplane_frame.rs` (the

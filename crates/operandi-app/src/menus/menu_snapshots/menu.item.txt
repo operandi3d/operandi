@@ -3,6 +3,8 @@ Create Environment
 Create Locator
 Add Reference…
 Freeze Instancer
+Detach Picked Copies
+Stitch Mesh…
 > Transform
   Reset Position (greyed: Select an item)
   Reset Rotation (greyed: Select an item)
@@ -15,6 +17,11 @@ Freeze Instancer
   Freeze Scale (greyed: Freeze bakes a mesh item's transform; select a mesh item)
   Freeze Shear (greyed: Freeze bakes a mesh item's transform; select a mesh item)
   Freeze All (greyed: Freeze bakes a mesh item's transform; select a mesh item)
+  ---
+  Zero Position (greyed: Select an item)
+  Zero Rotation (greyed: Select an item)
+  Zero Scale (greyed: Select an item)
+  Zero All (greyed: Select an item)
 > Primitive
   Cube
   Sphere
@@ -31,18 +38,13 @@ Freeze Instancer
   Teapot
   Teapot in New Mesh
   Plane in New Mesh
-> Propagate
-  Propagate Item
-  Propagate Item then Group
-  Propagate Clone
-  Propagate Children
-  ---
-  Replace with Instance
 ## mesh: Item
 Create Environment
 Create Locator
 Add Reference…
 Freeze Instancer
+Detach Picked Copies
+Stitch Mesh…
 > Transform
   Reset Position
   Reset Rotation
@@ -55,6 +57,11 @@ Freeze Instancer
   Freeze Scale
   Freeze Shear
   Freeze All
+  ---
+  Zero Position
+  Zero Rotation
+  Zero Scale
+  Zero All
 > Primitive
   Cube
   Sphere
@@ -71,18 +78,13 @@ Freeze Instancer
   Teapot
   Teapot in New Mesh
   Plane in New Mesh
-> Propagate
-  Propagate Item
-  Propagate Item then Group
-  Propagate Clone
-  Propagate Children
-  ---
-  Replace with Instance
 ## scenes: Item
 Create Environment
 Create Locator
 Add Reference…
 Freeze Instancer
+Detach Picked Copies
+Stitch Mesh…
 > Transform
   Reset Position
   Reset Rotation
@@ -95,6 +97,11 @@ Freeze Instancer
   Freeze Scale
   Freeze Shear
   Freeze All
+  ---
+  Zero Position
+  Zero Rotation
+  Zero Scale
+  Zero All
 > Primitive
   Cube
   Sphere
@@ -111,18 +118,13 @@ Freeze Instancer
   Teapot
   Teapot in New Mesh
   Plane in New Mesh
-> Propagate
-  Propagate Item
-  Propagate Item then Group
-  Propagate Clone
-  Propagate Children
-  ---
-  Replace with Instance
 ## tool: Item
 Create Environment
 Create Locator
 Add Reference…
 Freeze Instancer
+Detach Picked Copies
+Stitch Mesh…
 > Transform
   Reset Position (greyed: Drop or Cancel the active tool first)
   Reset Rotation (greyed: Drop or Cancel the active tool first)
@@ -135,6 +137,11 @@ Freeze Instancer
   Freeze Scale (greyed: Drop or Cancel the active tool first)
   Freeze Shear (greyed: Drop or Cancel the active tool first)
   Freeze All (greyed: Drop or Cancel the active tool first)
+  ---
+  Zero Position (greyed: Drop or Cancel the active tool first)
+  Zero Rotation (greyed: Drop or Cancel the active tool first)
+  Zero Scale (greyed: Drop or Cancel the active tool first)
+  Zero All (greyed: Drop or Cancel the active tool first)
 > Primitive
   Cube
   Sphere
@@ -151,18 +158,13 @@ Freeze Instancer
   Teapot
   Teapot in New Mesh
   Plane in New Mesh
-> Propagate
-  Propagate Item
-  Propagate Item then Group
-  Propagate Clone
-  Propagate Children
-  ---
-  Replace with Instance
 ## item: Item
 Create Environment
 Create Locator
 Add Reference…
 Freeze Instancer
+Detach Picked Copies
+Stitch Mesh…
 > Transform
   Reset Position
   Reset Rotation
@@ -175,6 +177,11 @@ Freeze Instancer
   Freeze Scale
   Freeze Shear
   Freeze All
+  ---
+  Zero Position
+  Zero Rotation
+  Zero Scale
+  Zero All
 > Primitive
   Cube
   Sphere
@@ -191,18 +198,13 @@ Freeze Instancer
   Teapot
   Teapot in New Mesh
   Plane in New Mesh
-> Propagate
-  Propagate Item
-  Propagate Item then Group
-  Propagate Clone
-  Propagate Children
-  ---
-  Replace with Instance
 ## session: Item
 Create Environment
 Create Locator
 Add Reference…
 Freeze Instancer
+Detach Picked Copies
+Stitch Mesh…
 > Transform
   Reset Position
   Reset Rotation
@@ -215,6 +217,11 @@ Freeze Instancer
   Freeze Scale
   Freeze Shear
   Freeze All
+  ---
+  Zero Position
+  Zero Rotation
+  Zero Scale
+  Zero All
 > Primitive
   Cube
   Sphere
@@ -231,18 +238,13 @@ Freeze Instancer
   Teapot
   Teapot in New Mesh
   Plane in New Mesh
-> Propagate
-  Propagate Item
-  Propagate Item then Group
-  Propagate Clone
-  Propagate Children
-  ---
-  Replace with Instance
 ## modal: Item
 Create Environment (greyed: Finish the open dialog, menu or drag first)
 Create Locator (greyed: Finish the open dialog, menu or drag first)
 Add Reference… (greyed: Finish the open dialog, menu or drag first)
 Freeze Instancer (greyed: Finish the open dialog, menu or drag first)
+Detach Picked Copies (greyed: Finish the open dialog, menu or drag first)
+Stitch Mesh… (greyed: Finish the open dialog, menu or drag first)
 > Transform
   Reset Position (greyed: Finish the open dialog, menu or drag first)
   Reset Rotation (greyed: Finish the open dialog, menu or drag first)
@@ -255,6 +257,11 @@ Freeze Instancer (greyed: Finish the open dialog, menu or drag first)
   Freeze Scale (greyed: Finish the open dialog, menu or drag first)
   Freeze Shear (greyed: Finish the open dialog, menu or drag first)
   Freeze All (greyed: Finish the open dialog, menu or drag first)
+  ---
+  Zero Position (greyed: Finish the open dialog, menu or drag first)
+  Zero Rotation (greyed: Finish the open dialog, menu or drag first)
+  Zero Scale (greyed: Finish the open dialog, menu or drag first)
+  Zero All (greyed: Finish the open dialog, menu or drag first)
 > Primitive
   Cube (greyed: Finish the open dialog, menu or drag first)
   Sphere (greyed: Finish the open dialog, menu or drag first)
@@ -271,18 +278,13 @@ Freeze Instancer (greyed: Finish the open dialog, menu or drag first)
   Teapot (greyed: Finish the open dialog, menu or drag first)
   Teapot in New Mesh (greyed: Finish the open dialog, menu or drag first)
   Plane in New Mesh (greyed: Finish the open dialog, menu or drag first)
-> Propagate
-  Propagate Item (greyed: Finish the open dialog, menu or drag first)
-  Propagate Item then Group (greyed: Finish the open dialog, menu or drag first)
-  Propagate Clone (greyed: Finish the open dialog, menu or drag first)
-  Propagate Children (greyed: Finish the open dialog, menu or drag first)
-  ---
-  Replace with Instance (greyed: Finish the open dialog, menu or drag first)
 ## bound: Item
 Create Environment
 Create Locator
 Add Reference…
 Freeze Instancer
+Detach Picked Copies
+Stitch Mesh…
 > Transform
   Reset Position
   Reset Rotation
@@ -295,6 +297,11 @@ Freeze Instancer
   Freeze Scale
   Freeze Shear
   Freeze All
+  ---
+  Zero Position
+  Zero Rotation
+  Zero Scale
+  Zero All
 > Primitive
   Cube
   Sphere
@@ -311,10 +318,3 @@ Freeze Instancer
   Teapot
   Teapot in New Mesh
   Plane in New Mesh
-> Propagate
-  Propagate Item
-  Propagate Item then Group
-  Propagate Clone
-  Propagate Children
-  ---
-  Replace with Instance

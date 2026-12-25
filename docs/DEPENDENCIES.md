@@ -56,6 +56,12 @@ XInput2 raw events. No new crate. The Windows and Linux pen support follows
 the approach of TextureCraft's pen input (github.com/storytold/texturecraft,
 MIT OR Apache-2.0); no code was copied.
 
+Mesh checks for agents (2026-12-19, `geometry/mesh_report.rs`,
+`geometry/near_miss.rs`, the MCP tool `mesh_check`) follow the approach of
+Bob's per-part checks and its warning for parts that almost touch (Bob,
+github.com/bndrwe/bob, MIT, Copyright (c) 2026 Andrew); no code was copied.
+No new crate.
+
 Keypad keys on Linux and Windows (2026-11-07): egui-winit 0.33.3 (MIT OR
 Apache-2.0, Emil Ernerfeldt and the egui contributors) is vendored in
 `vendor/egui-winit` with a small patch (`operandi.patch`, explained in
@@ -212,6 +218,7 @@ compatibility warning; the current build passes. Milestone 1 had no authored uns
 | atspi-connection | 0.9.0 | Apache-2.0 OR MIT | [source](https://github.com/odilia-app/atspi/) |
 | atspi-proxies | 0.9.0 | Apache-2.0 OR MIT | [source](https://github.com/odilia-app/atspi) |
 | autocfg | 1.5.1 | Apache-2.0 OR MIT | [source](https://github.com/cuviper/autocfg) |
+| bevy_mikktspace | 1.0.0 | Zlib AND (MIT OR Apache-2.0) | [source](https://github.com/bevyengine/bevy_mikktspace) |
 | bit-set | 0.8.0 | Apache-2.0 OR MIT | [source](https://github.com/contain-rs/bit-set) |
 | bit-vec | 0.8.0 | Apache-2.0 OR MIT | [source](https://github.com/contain-rs/bit-vec) |
 | bit_field | 0.10.3 | Apache-2.0 OR MIT | [source](https://github.com/phil-opp/rust-bit-field) |
@@ -958,15 +965,20 @@ dev-dependency of operandi-cycles for its example renderer.
 | fmt | 12.1.0 | MIT | inside OpenImageIO | [source](https://github.com/fmtlib/fmt) |
 | robin-map | 1.3.0 | MIT | inside OpenImageIO | [source](https://github.com/Tessil/robin-map) |
 | libdeflate | 1.18 | MIT | inside OpenImageIO, OpenEXRCore | [source](https://github.com/ebiggers/libdeflate) |
-| zlib | 1.3.1 | Zlib | inside OpenImageIO, OpenColorIO | [source](https://zlib.net) |
+| zlib | 1.3.1 | Zlib | inside OpenImageIO, OpenColorIO, libopenvdb | [source](https://zlib.net) |
 | zstd | 1.5.7 | BSD-3-Clause | inside OpenImageIO, OpenColorIO, liboperandi_cycles | [source](https://github.com/facebook/zstd) |
 | yaml-cpp | 0.8.0 | MIT | inside OpenColorIO | [source](https://github.com/jbeder/yaml-cpp) |
 | Expat | 2.7.5 | MIT | inside OpenColorIO | [source](https://github.com/libexpat/libexpat) |
 | minizip-ng | 4.2.2 | Zlib | inside OpenColorIO | [source](https://github.com/zlib-ng/minizip-ng) |
 | pystring | 1.1.3 | BSD-3-Clause | inside OpenColorIO | [source](https://github.com/imageworks/pystring) |
+| OpenVDB (with NanoVDB) | 13.0.0 | Apache-2.0 | libopenvdb (the same file the USD build ships); NanoVDB's headers inside liboperandi_cycles and Cycles' kernels | [source](https://github.com/AcademySoftwareFoundation/openvdb) |
+| c-blosc | 1.21.1 | BSD-3-Clause (with FastLZ and Bitshuffle, MIT; its LZ4, BSD-2-Clause) | inside libopenvdb | [source](https://github.com/Blosc/c-blosc) |
 
 Versions come from the pack's `deps.md`; "inside" entries were confirmed by
-the version strings in the built libraries (2026-11-05). OpenImageIO's own
+the version strings in the built libraries (2026-11-05). OpenVDB was added
+for smoke, fire and VDB Volumes in renders (physics stage 7, 2026-12-22);
+its version, and those of the c-blosc and zlib built into it, were checked
+on the first Mac build (2026-12-24). OpenImageIO's own
 list of code it borrows is in `docs/licenses/native/openimageio-3.1.16.0/THIRD-PARTY.md`.
 Re-check this table whenever `build-cycles.sh` changes its pinned commit.
 
@@ -1025,7 +1037,7 @@ Imath, OpenEXR, OpenImageIO, OpenColorIO, OpenJPH) are the same files.
 | OpenUSD | 26.08 | TOST-1.0 | libusd_ms | [source](https://github.com/PixarAnimationStudios/OpenUSD) |
 | OpenSubdiv | 3.7.0 | TOST-1.0 | libosdCPU, libosdGPU | [source](https://github.com/PixarAnimationStudios/OpenSubdiv) |
 | MaterialX | 1.39.4 | Apache-2.0 | libMaterialX* | [source](https://github.com/AcademySoftwareFoundation/MaterialX) |
-| OpenVDB | 13.0.0 | Apache-2.0 | libopenvdb | [source](https://github.com/AcademySoftwareFoundation/openvdb) |
+| OpenVDB | 13.0.0 | Apache-2.0 | libopenvdb (with c-blosc and zlib, listed under Cycles) | [source](https://github.com/AcademySoftwareFoundation/openvdb) |
 | CPython | 3.13.13 | PSF-2.0 | inside liboperandi_usd (symbols only) | [source](https://github.com/python/cpython) |
 
 ## Hydra renderer kit (2026-11-29, `kits/hydra`)
@@ -1406,7 +1418,8 @@ its source and keeps its notice.
 - Auto Part by Distance (`polygons/auto_part.rs`): AutoPartByDistance at
   b99d7e4, MPL-2.0.
 - Random falloff (`deformers/falloff_random.rs`): RandomFalloff at 25cc815,
-  MPL-2.0.
+  MPL-2.0. The example kit `examples/kits/random_falloff` is the same port
+  in Python, also MPL-2.0.
 - Heat Weight (`deformers/heat_weight.rs`) and the Geodesic Weight Advanced
   Solver (`geometry/heat_geodesic.rs`): only the idea of the heat_weight kit
   (weights from geodesic distance); the solver is written from the paper
@@ -1534,6 +1547,23 @@ Operandi's own `run(mesh, channels)` API. The MCP tools (`pymeshop_*`,
 MIT text is in `LICENSES/MIT-pyMop.txt` and at the top of
 `meshop_runtime.py`. No new crate.
 
+## Python Mesh Op presets and particles from pyMop (2026-12-24, `operandi-core/src/meshops/python_presets/`)
+
+Eight shipped presets are rewritten from pyMop's presets of the same
+names (`py_nodes/py_mop_presets` and `py_nodes/py_mop/presets` in
+https://github.com/Pixel-Fondue/modini; Copyright (c) 2020 ShawnFrueh;
+MIT): Detriangulate, Gradient Channel, Icosahedron, Particle to Vert,
+Plexus, Recaman's Sequence, ReOrient Mesh and Spin Edge. Each keeps the
+original's idea and, where it has one, its algorithm (Icosahedron's
+golden rectangles, Plexus's shuffled nearest links, Recaman's
+half-circles, Spin Edge's rotated outline), written for Operandi's
+`run(mesh, channels)` API; none of the Modo mesh API, storage objects or
+visitors is used. The particles a script reads (`particles`, also
+`particle_list`, `operandi-core/src/meshops/meshop_python_particles.rs`
+and `Particles` in `operandi-python/src/meshop_runtime.py`) follow the
+idea of pyMop's `particle_list`, with Operandi's own data. The MIT text
+is in `LICENSES/MIT-pyMop.txt`. No new crate.
+
 ## Convert to Instancer from h3d_propagate_tools (2026-11-30, `operandi-core/src/duplication/best_fit.rs`)
 
 `best_fit.rs` (the best-fit rigid transform with one uniform scale, the
@@ -1547,27 +1577,20 @@ files belong to). MIT, confirmed by Dmytro Holub on 2026-11-30. The MIT text is 
 the notice is at the top of the file and in `NOTICE`. Thank you, Dmytro.
 No new crate.
 
-## The rest of h3d_propagate_tools (2026-12-21, Propagate, Replace with Instance, Select by Name Index, Set Item Center)
+## More of h3d_propagate_tools (2026-12-21, Propagate and Replace with Instance)
 
 From the same kit, version 2.1, ported from Python to Rust: Propagate Item,
 Propagate Item then Group and Propagate Rig (Clone)
 (`scripts/propagate_item.py`, `propagate_item_then_group.py`,
 `propagate_rig.py`) as `operandi-core/src/duplication/propagate_item.rs`;
 Propagate Children (`propagate_children.py`) as `propagate_children.rs`;
-Replace Items with Instance (`replace_with_instance.py`) as
-`replace_with_instance.rs`; Select by Name Index and its regex form
-(`select_by_name.py`, `select_by_regex.py`, `is_name_similar` and the
-default pattern in `center_utilites.py`) as
-`operandi-core/src/selections/name_index_select.rs`; and the Set Item Center
-entries (`center_entries.py`, `center_core.py`, `set_center_*.py`,
-`center_to_*.py`, `*_center_to_*.py`) as
-`operandi-core/src/transforms/center_to.rs`. Only the behaviour is taken;
-none of the kit's Modo glue is used, and the center fit uses Operandi's own
-Align Work Plane fit. Copyright (c) 2025-2026 Dmytro Holub; Copyright (c)
+and Replace Items with Instance (`replace_with_instance.py`) as
+`replace_with_instance.rs`. Only the behaviour is taken; none of the kit's
+Modo glue is used. Copyright (c) 2025-2026 Dmytro Holub; Copyright (c)
 2026 Leonard Billeke (the 2026 update). MIT, as above
-(`LICENSES/MIT-h3d_propagate_tools.txt`, `NOTICE`). The kit's Voxel
-Geodesic Bind is not ported. New direct dependency: **regex** 1.13 (MIT OR
-Apache-2.0, already in the tree through other crates) for the name pattern.
+(`LICENSES/MIT-h3d_propagate_tools.txt`, `NOTICE`). The kit's Select by
+Name Index, Set Item Center entries and Voxel Geodesic Bind are not in
+core (the maintainer, 2026-12-24: a kit's job). No new crate.
 
 ## Physics stage 0 (2026-12-05, `crates/operandi-physics`)
 
@@ -1581,7 +1604,8 @@ feature after the feature freeze.
 - **parry3d 0.31.1** (Apache-2.0): Rapier's collision library; used directly
   from stage 1 (convex hulls and decomposition).
 - **postcard 1.2.0** (MIT OR Apache-2.0): the binary form of a solver
-  checkpoint.
+  checkpoint, and of a worker kit's calls into Operandi
+  (`operandi-python/src/kit_wire.rs`).
 - **zstd 0.13.6**, zstd-safe 7.4.2 (BSD-3-Clause), zstd-sys 2.2.0+zstd.1.6.0
   (BSD-3-Clause AND BSD-2-Clause; builds the zstd C library with `cc`,
   already in the tree): `.opsim` chunk compression.
@@ -1679,3 +1703,14 @@ installed. It brings **digest 0.10.7**, **block-buffer 0.10.4**,
 the tree. Downloading, unzipping and the Mac signature check use the
 system's own tools (`curl`, `ditto`, `hdiutil`, `codesign`, Windows'
 `tar.exe` and PowerShell), as the update check already does with `curl`.
+
+The Windows program icon (2026-12-22, branch windows-exe-icon) makes
+operandi-app's build script depend on **embed-resource 3.0.12** (MIT) on
+Windows hosts only, to compile `crates/operandi-app/windows/operandi.rc`
+(the icon Explorer shows for Operandi.exe) with the Windows SDK's rc.exe.
+It brings **vswhom 0.1.0** and **vswhom-sys 0.1.3** (MIT), **winreg
+0.56.0** (MIT), and **toml 1.2.3**, **serde_spanned 1.1.3** and
+**toml_writer 1.2.0** (MIT OR Apache-2.0); toml_datetime and toml_parser,
+already in the tree, move up a patch version. Nothing from it ships in the
+app; the icon is `assets/branding/operandi-dock-icon.png` cropped to its
+tile.

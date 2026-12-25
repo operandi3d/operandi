@@ -7,6 +7,8 @@ Snapping makes a dragged handle land exactly on something: a grid crossing, a ve
 
 Tick the types you want. When several are ticked, the candidate nearest the pointer on screen wins. **Grid** only wins when nothing else is within **Inner Range**, because there is always a grid crossing somewhere near.
 
+In **Wireframe**, **Ghost** and **X-Ray** views, you can snap to mesh points, edges and centers through other meshes. Opaque views, including **Hidden Line**, hide snap targets behind surfaces.
+
 | Type | Snaps to |
 |---|---|
 | **Grid** | The nearest grid crossing (see below). |
@@ -16,7 +18,7 @@ Tick the types you want. When several are ticked, the candidate nearest the poin
 | **Intersection** | Where an edge passes through a polygon. |
 | **Box** | The corners of each item's box, and of one box around them all. |
 | **Pivot** | An item's pivot. |
-| **World Axis**, **Straight Line**, **Right Angle** | Pen only: a new segment locks to a world axis, to the line of the one before, or at a right angle to it. They don't affect Move, Rotate or Scale. (Mirror has its own **Snap to World Axis** option.) |
+| **World Axis**, **Straight Line**, **Right Angle** | Pen: a new segment locks to a world axis, to the line of the one before, or at a right angle to it. They don't affect Move, Rotate or Scale. With **World Axis** ticked, the **Center** handle of [Mirror](../duplicate/mirror.md) also snaps to the work plane's axes. |
 
 ## How grid snapping works
 

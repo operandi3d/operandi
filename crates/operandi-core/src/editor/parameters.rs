@@ -107,6 +107,14 @@ pub struct Parameters {
     pub absolute_handles: Option<crate::AbsoluteHandles>,
     /// Edge Weight's Additive option (EW2-05): add to each edge's weight.
     pub edge_weight_additive: bool,
+    /// Edge Weight's Show Weight (SW-05/SW-10): each target edge's value
+    /// as text in the view. Factory off (SW-05a).
+    pub edge_weight_show: bool,
+    /// Edge Weight's Fine Steps (SW-07): drags move Weight at 1/32 of the
+    /// normal rate. Factory off (SW-05a).
+    pub edge_weight_fine: bool,
+    /// Vertex Color's settings (vertex_color.rs, CLR-20).
+    pub vertex_color: crate::vertex_color::VertexColorOptions,
     /// Tweak: the element the current drag holds; `None` between drags.
     /// One use only: not kept in tool memory (tool_memory.rs).
     #[serde(skip)]
@@ -180,6 +188,14 @@ pub struct Parameters {
     #[serde(skip)]
     pub relax_session: crate::uv_relax::RelaxControls,
     pub uv_box: crate::uv_box::BoxTransform,
+    /// A kit tool's values by key (kit_tools.rs).
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub kit: crate::kit_tools::Values,
+    /// What a kit's event tool made so far (kit_tool_events.rs). Here so
+    /// that the tool's undo steps bring it back with the values.
+    /// One use only: not kept in tool memory (tool_memory.rs).
+    #[serde(skip)]
+    pub kit_event: Option<std::sync::Arc<crate::kit_tool_events::Session>>,
 }
 impl Default for Parameters {
     fn default() -> Self {
@@ -237,6 +253,9 @@ impl Default for Parameters {
             transform_duplicate: Default::default(),
             absolute_handles: None,
             edge_weight_additive: false,
+            edge_weight_show: false,
+            edge_weight_fine: false,
+            vertex_color: Default::default(),
             tweak: None,
             tweak_options: Default::default(),
             tweak_plan: None,
@@ -268,6 +287,8 @@ impl Default for Parameters {
             uv_peel: Default::default(),
             relax_session: Default::default(),
             uv_box: Default::default(),
+            kit: Default::default(),
+            kit_event: None,
         }
     }
 }

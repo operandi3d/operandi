@@ -35,21 +35,6 @@ Reset Tool Attributes	Ctrl+D (greyed: No tool is active, so there is nothing to 
   Right
   Front
   Back
-> Set Item Center
-  Aligned to Selection
-  Position to Selection
-  Rotation to Selection
-  ---
-  Aligned to Item
-  Position to Item
-  Rotation to Item
-  ---
-  Aligned to World Origin
-  Position to World Origin
-  ---
-  Position to Bounding Box Top
-  Position to Bounding Box Center
-  Position to Bounding Box Bottom
 ---
 Lock Selected	J
 Lock Unselected	Shift+J
@@ -96,21 +81,6 @@ Reset Tool Attributes	Ctrl+D (greyed: No tool is active, so there is nothing to 
   Right
   Front
   Back
-> Set Item Center
-  Aligned to Selection
-  Position to Selection
-  Rotation to Selection
-  ---
-  Aligned to Item
-  Position to Item
-  Rotation to Item
-  ---
-  Aligned to World Origin
-  Position to World Origin
-  ---
-  Position to Bounding Box Top
-  Position to Bounding Box Center
-  Position to Bounding Box Bottom
 ---
 Lock Selected	J
 Lock Unselected	Shift+J
@@ -157,21 +127,6 @@ Reset Tool Attributes	Ctrl+D (greyed: No tool is active, so there is nothing to 
   Right
   Front
   Back
-> Set Item Center
-  Aligned to Selection
-  Position to Selection
-  Rotation to Selection
-  ---
-  Aligned to Item
-  Position to Item
-  Rotation to Item
-  ---
-  Aligned to World Origin
-  Position to World Origin
-  ---
-  Position to Bounding Box Top
-  Position to Bounding Box Center
-  Position to Bounding Box Bottom
 ---
 Lock Selected	J
 Lock Unselected	Shift+J
@@ -218,21 +173,6 @@ Reset Tool Attributes	Ctrl+D
   Right
   Front
   Back
-> Set Item Center
-  Aligned to Selection
-  Position to Selection
-  Rotation to Selection
-  ---
-  Aligned to Item
-  Position to Item
-  Rotation to Item
-  ---
-  Aligned to World Origin
-  Position to World Origin
-  ---
-  Position to Bounding Box Top
-  Position to Bounding Box Center
-  Position to Bounding Box Bottom
 ---
 Lock Selected	J
 Lock Unselected	Shift+J
@@ -243,7 +183,7 @@ Input Map…
 Preferences…	Ctrl+,
 Reset Preferences…
 ## item: Edit
-Undo New Mesh	Ctrl+Z
+Undo Selection Mode: Items	Ctrl+Z
 Redo	Shift+Ctrl+Z (greyed: Nothing to undo or redo)
 Reset Tool Attributes	Ctrl+D (greyed: No tool is active, so there is nothing to reset)
 ---
@@ -279,21 +219,6 @@ Reset Tool Attributes	Ctrl+D (greyed: No tool is active, so there is nothing to 
   Right
   Front
   Back
-> Set Item Center
-  Aligned to Selection
-  Position to Selection
-  Rotation to Selection
-  ---
-  Aligned to Item
-  Position to Item
-  Rotation to Item
-  ---
-  Aligned to World Origin
-  Position to World Origin
-  ---
-  Position to Bounding Box Top
-  Position to Bounding Box Center
-  Position to Bounding Box Bottom
 ---
 Lock Selected	J
 Lock Unselected	Shift+J
@@ -340,21 +265,6 @@ Reset Tool Attributes	Ctrl+D
   Right
   Front
   Back
-> Set Item Center
-  Aligned to Selection
-  Position to Selection
-  Rotation to Selection
-  ---
-  Aligned to Item
-  Position to Item
-  Rotation to Item
-  ---
-  Aligned to World Origin
-  Position to World Origin
-  ---
-  Position to Bounding Box Top
-  Position to Bounding Box Center
-  Position to Bounding Box Bottom
 ---
 Lock Selected	J (greyed: Drop or Cancel the active tool first)
 Lock Unselected	Shift+J (greyed: Drop or Cancel the active tool first)
@@ -401,21 +311,6 @@ Reset Tool Attributes	Ctrl+D (greyed: Finish the open dialog, menu or drag first
   Right (greyed: Finish the open dialog, menu or drag first)
   Front (greyed: Finish the open dialog, menu or drag first)
   Back (greyed: Finish the open dialog, menu or drag first)
-> Set Item Center
-  Aligned to Selection (greyed: Finish the open dialog, menu or drag first)
-  Position to Selection (greyed: Finish the open dialog, menu or drag first)
-  Rotation to Selection (greyed: Finish the open dialog, menu or drag first)
-  ---
-  Aligned to Item (greyed: Finish the open dialog, menu or drag first)
-  Position to Item (greyed: Finish the open dialog, menu or drag first)
-  Rotation to Item (greyed: Finish the open dialog, menu or drag first)
-  ---
-  Aligned to World Origin (greyed: Finish the open dialog, menu or drag first)
-  Position to World Origin (greyed: Finish the open dialog, menu or drag first)
-  ---
-  Position to Bounding Box Top (greyed: Finish the open dialog, menu or drag first)
-  Position to Bounding Box Center (greyed: Finish the open dialog, menu or drag first)
-  Position to Bounding Box Bottom (greyed: Finish the open dialog, menu or drag first)
 ---
 Lock Selected	J (greyed: Finish the open dialog, menu or drag first)
 Lock Unselected	Shift+J (greyed: Finish the open dialog, menu or drag first)
@@ -462,21 +357,6 @@ Reset Tool Attributes	Ctrl+D (greyed: No tool is active, so there is nothing to 
   Right
   Front
   Back
-> Set Item Center
-  Aligned to Selection
-  Position to Selection
-  Rotation to Selection
-  ---
-  Aligned to Item
-  Position to Item
-  Rotation to Item
-  ---
-  Aligned to World Origin
-  Position to World Origin
-  ---
-  Position to Bounding Box Top
-  Position to Bounding Box Center
-  Position to Bounding Box Bottom
 ---
 Lock Selected	J
 Lock Unselected	Shift+J

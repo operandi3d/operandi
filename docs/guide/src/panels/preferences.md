@@ -16,6 +16,10 @@ kept between sessions. On a Mac it is also in the application menu,
 | **Display** | **Colors**, **Tool Handles**, **3D Information Overlays** |
 | **Defaults** | **Application**, **Auto-Save**, **Mesh Items**, **UI**, **Tool Settings**, **Scene Save/Export**, **Default Tools** |
 | Others | **File I/O**, **Node Graph**, **Rendering**, **Images & Painting** |
+| **Kits** | One page for each kit that is on and has settings of its own. The group is missing when no kit has any. |
+
+On the **File I/O** page, **Smooth Shape** decides how exports write smoothed
+meshes. See [Exporting a smoothed mesh](../edit/subdivide.md#exporting-a-smoothed-mesh).
 
 The **Input** page sets **Mouse Navigation** (which mouse gestures orbit,
 pan and zoom; the rows under it show the current ones), opens the **Input
@@ -84,7 +88,9 @@ selection looks in the views:
   with the polygons' own colour. In the UV view, 100% gives a translucent
   tint with 40% opacity so the texture and tool handles stay visible.
   While a polygon is selected in the 3D view, its image or
-  pattern shows as its base colour. Greyed with **Wires Only**.
+  pattern shows as its base colour. Greyed with **Wires Only**. In a
+  **Wireframe** view, selected polygons fill with a fine pattern of dots
+  instead, in **Polygons** mode, so you can see the wires behind them.
 - **Item Highlight**: how a selected item shows in Item mode.
   **Outline** (the default) draws only the item's outer silhouette in the
   selection colour: no tint, and the edges inside it keep their usual
@@ -209,6 +215,18 @@ mid-grey panels and light blue-grey lists with black names. **Pewter**
 gives the views a lighter neutral grey background with the same classic
 interface. **Save to Scheme…**,
 **Export…** and **Import…** keep and share your own sets.
+
+In **Steel**, **Selection** and **Selection Fill** follow **Accent**, so
+selected parts are blue until you pick a color of your own for them.
+
+**Lit Button Transparency** sets how see-through the accent color is on
+buttons that are on, so their icons stand out. It starts at 25%. At 0% a lit
+button is filled with the solid accent; higher values let more of the normal
+button color through, up to 90%. The thin rim round a lit button always
+stays solid, and its text turns dark or light by itself when it would be
+hard to read. The setting applies to every color scheme and shows as you
+change it. If your own scheme has light buttons, a low value keeps lit ones
+easier to spot. **Reset Panel** puts it back to 25%.
 
 To find one color quickly, type in the **Filter colors** field above the
 list. The list keeps only the colors whose name or section has every word
@@ -377,7 +395,7 @@ remember their settings](tool-properties.md#tools-remember-their-settings)).
 **Preferences > Defaults > Tool Settings > Reset All Tool Settings** makes
 every tool forget them and start from its starting values again. The
 button is grey while no tool remembers anything. To reset only the tool
-you have picked, press **Ctrl+D**.
+you have picked, press **Control+D**.
 
 ## Icon packs
 

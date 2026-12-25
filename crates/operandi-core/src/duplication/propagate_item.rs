@@ -88,6 +88,12 @@ pub(crate) fn source_and_targets(scene: &Scene, source: Option<u64>) -> Result<(
     Ok((source, targets))
 }
 
+/// Why Propagate Item can't run on the selection, if it can't (the
+/// Duplicate tab greys its button with it, UIC-223).
+pub fn check_selection(scene: &Scene) -> Result<()> {
+    source_and_targets(scene, None).map(|_| ())
+}
+
 /// One copy of `source` at `target`: the new items (the copy first, then
 /// any copied children). Nothing is added to the scene yet.
 fn copy_at(

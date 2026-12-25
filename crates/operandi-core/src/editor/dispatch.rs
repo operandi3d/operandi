@@ -279,6 +279,14 @@ impl Editor {
         if let Command::KitEdit(plan) = cmd {
             return self.apply_kit_edit(plan);
         }
+        if let Command::KitToolEvents {
+            tool,
+            events,
+            record,
+        } = cmd
+        {
+            return self.run_kit_events(&tool, &events, record);
+        }
         if let Command::MeshOpRename { target, name } = cmd {
             return self.rename_operation(target, &name);
         }
@@ -304,6 +312,9 @@ impl Editor {
         }
         if let Command::Triangulate(options) = cmd {
             return self.cdt_triangulate(options);
+        }
+        if let Command::SplitEdges(options) = cmd {
+            return self.split_edges(options);
         }
         if let Command::EdgesToCurves { kind, new_mesh } = cmd {
             return self.edges_to_curves_command(kind, new_mesh);
@@ -373,6 +384,9 @@ impl Editor {
             Command::SetReplicator { item, settings } => self.set_replicator(item, *settings),
             Command::SetGenerator { item, settings } => self.set_generator(item, *settings),
             Command::DetachInstances { item, ids } => self.detach_instances(item, ids),
+            Command::PickInstanceCopies { item, ids, add } => {
+                self.pick_instance_copies(item, ids, add)
+            }
             Command::SetPushApart { item, settings } => self.set_push_apart(item, *settings),
             other => return Err(Box::new(other)),
         })

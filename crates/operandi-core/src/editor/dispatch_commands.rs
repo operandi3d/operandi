@@ -36,12 +36,11 @@ impl Editor {
             }
             Command::ToggleSubdivision(_)
             | Command::SetSubdivision(_)
+            | Command::StepSubdivisionLevel(..)
             | Command::Freeze(_)
             | Command::SetSmoothing { .. }
             | Command::SetRenderSettings(_)
-            | Command::SetSceneTime(_) => {
-                unreachable!("Subdivision and smoothing are handled before session routing")
-            }
+            | Command::SetSceneTime(_) => unreachable!("handled before session routing"),
             Command::Pen(_)
             | Command::PenStart
             | Command::PenCapture(_)
@@ -133,6 +132,7 @@ impl Editor {
             Command::ConfigureShape(p) => self.configure_shape(p)?,
             Command::ResetShape => self.reset_shape()?,
             Command::ArmCone => self.arm_cone()?,
+            Command::PrimitiveInNewItem(shape) => self.primitive_in_new_item(shape)?,
             Command::ConfigureCone(p) => self.configure_cone(p)?,
             Command::InsertUnit { tool, destination } => self.insert_unit(tool, destination)?,
             Command::ActionContext(context) => self.handle_action_context(context)?,
@@ -480,7 +480,8 @@ impl Editor {
                 if let Err(error) = self.preview(p, false) {
                     if let Some(live) = self.session.live.as_mut()
                         && (matches!(live.tool, Tool::Bevel | Tool::TwistBevel | Tool::Extrude)
-                            || live.tool.is_smooth_shift())
+                            || live.tool.is_smooth_shift()
+                            || matches!(live.tool, Tool::Kit(tool) if !tool.hears_events()))
                     {
                         live.preview_error = Some(error.clone());
                     }
@@ -541,6 +542,9 @@ impl Editor {
                 replace,
                 remove,
             } => self.select_with_symmetry(item, hit, replace, remove)?,
+            Command::SelectUvEdgeLoop { map, edge, face } => {
+                self.select_uv_edge_loop(map, edge, face)?;
+            }
             Command::SelectPolygonSet(name) => self.handle_select_polygon_set(name)?,
             Command::AssignSelectionSet(name) => self.assign_selection_set(name)?,
             Command::UseSelectionSet { name, mode } => self.use_selection_set(name, mode)?,
@@ -573,6 +577,7 @@ impl Editor {
             | Command::AddEdgePointWith { .. }
             | Command::AddEdgeLoopWith { .. }
             | Command::EdgeCommand(_)
+            | Command::SplitEdges(_)
             | Command::SubdivideEdges { .. }
             | Command::SubdividePolygons { .. }
             | Command::UnsubdividePolygons(_)
@@ -785,14 +790,7 @@ impl Editor {
             Command::SelectPolygonIslands { seeds, uv_map } => {
                 self.select_polygon_islands(&seeds, uv_map)?;
             }
-            Command::ClearSelection => {
-                self.require_idle()?;
-                let before = self.scene.clone();
-                self.scene.clear_components();
-                if self.selection_start.is_none() && self.scene != before {
-                    self.record_selection("Clear Selection".into(), before);
-                }
-            }
+            Command::ClearSelection => self.clear_selection()?,
             Command::Workplane(plane) => {
                 self.require_idle()?;
                 if !plane.is_valid() {
@@ -806,6 +804,7 @@ impl Editor {
                     self.record("Work Plane".into(), before);
                 }
             }
+            Command::DropItems { rows } => self.drop_items(rows)?,
             Command::SelectItem(id) => self.handle_select_item(id)?,
             Command::SelectGroup(group) => {
                 self.require_idle()?;
@@ -827,16 +826,21 @@ impl Editor {
                 self.scene.select_item(ids.first().copied());
                 self.scene.selection.also = ids.into_iter().skip(1).collect();
             }
-            Command::ToggleItemSelection(id) => {
-                self.require_idle()?;
-                if !self.scene.item(id).is_some() {
-                    return Err("Missing item".into());
-                }
-                self.scene.toggle_item(id);
-            }
+            Command::ToggleItemSelection(id) => self.pick_item(id, Scene::toggle_item)?,
+            Command::AddItemSelection(id) => self.pick_item(id, Scene::add_item_pick)?,
             cmd => return self.run_item_command(cmd),
         }
         self.revision = self.revision.wrapping_add(1);
+        Ok(())
+    }
+
+    /// Changes the item selection by one item, with `pick`.
+    fn pick_item(&mut self, id: u64, pick: fn(&mut Scene, u64)) -> Result<()> {
+        self.require_idle()?;
+        if self.scene.item(id).is_none() {
+            return Err("Missing item".into());
+        }
+        pick(&mut self.scene, id);
         Ok(())
     }
 

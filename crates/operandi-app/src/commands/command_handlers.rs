@@ -168,6 +168,7 @@ const DEFORM_PRESETS: &[&str] = &[
     "SoftSelectionRotate",
     "SoftSelectionScale",
     "SoftSelectionTransform",
+    "SmoothBrush",
 ];
 
 type StateHandler = operandi_core::command_runtime::StateHandler<Operandi>;
@@ -347,9 +348,12 @@ fn deform_answers(r: &mut Commands) {
 fn toggle_answers(r: &mut Commands) {
     // The view header's toggles (HT-3) light from these (UIC-223): the
     // view's own settings, the same fields as Viewport Properties.
-    let toggles: [(&str, StateHandler); 6] = [
+    let toggles: [(&str, StateHandler); 7] = [
         ("view3d.showweights", |a, _| {
             CommandState::lit(a.display.settings.drawing.weights)
+        }),
+        ("operandi.view3d.showEdgeWeights", |a, _| {
+            CommandState::lit(a.display.settings.drawing.edge_weights)
         }),
         ("view.topologyMode", |a, _| {
             CommandState::lit(a.display.settings.drawing.topology)
@@ -370,6 +374,8 @@ fn toggle_answers(r: &mut Commands) {
     for (name, state) in toggles {
         r.answer(name, state).unwrap_or_else(|e| panic!("{e}"));
     }
+    r.answer(crate::view::view_lock::COMMAND, |a, _| a.view_lock_state())
+        .unwrap_or_else(|e| panic!("{e}"));
     // Lazy Selection and Shortest Path Mode light while on (SL-03, SL-70).
     r.answer("select.lazyState", |a, _| {
         CommandState::lit(a.selection_preferences.lazy_selection)
@@ -535,7 +541,9 @@ fn create_answers(r: &mut Commands) {
     for (name, state) in lit {
         r.answer(name, state).unwrap_or_else(|e| panic!("{e}"));
     }
-    for name in ["Ruler", "Protractor", "Dimensions", "Retopo Sketch"] {
+    r.answer("Dimensions", |a, _| CommandState::lit(a.dimensions.on))
+        .unwrap_or_else(|e| panic!("{e}"));
+    for name in ["Ruler", "Protractor", "Retopo Sketch"] {
         r.answer(name, |a, c| {
             CommandState::lit(a.utility.is_some_and(|u| u.label() == c.entry.name))
         })
@@ -567,10 +575,14 @@ fn mode_slide(a: &Operandi) -> Option<Tool> {
     }
 }
 
-/// `operandi.mode.is`'s modes are on now.
+/// `operandi.mode.is`'s modes are on now. Materials mode is Polygons mode
+/// with a whole-region click, so there both `polygon` and `material` are.
 fn mode_is(a: &Operandi, modes: &str) -> bool {
     let mode = a.editor.scene.selection.mode;
     modes.split_whitespace().any(|w| {
+        if w.eq_ignore_ascii_case("material") {
+            return a.tag_mode_active();
+        }
         let named = match w.to_ascii_lowercase().as_str() {
             "item" => Some(Mode::Item),
             "center" => Some(Mode::Center),
@@ -867,13 +879,21 @@ fn build() -> Commands {
         a.gpu_unload_command(c.rest)
     });
     key_commands(&mut r);
+    crate::window_layout::panel_tab_keys::register(&mut r);
     crate::window_layout::tool_set_cycle::register(&mut r);
     crate::window_layout::tool_tab_order::register(&mut r);
+    crate::window_layout::toolbox_user_tabs::register(&mut r);
+    on_words(
+        &mut r,
+        &["operandi.kit.showInInterface", "operandi.kit.keyOn"],
+        |a, c| a.kit_interface_command(c.entry.name, c.rest),
+    );
     on_words(&mut r, &["operandi.channel.applyPreset"], |a, c| {
         a.apply_panel_preset_line(c.line)
     });
     tables(&mut r);
     tool_preset_lines(&mut r);
+    edge_subdivide_options(&mut r);
     workbench(&mut r);
     form_editor(&mut r);
     menu_commands(&mut r);
@@ -974,9 +994,11 @@ fn key_commands(r: &mut Commands) {
 /// library folders (`operandi.kit.libraryFolder`,
 /// kit_library_preferences.rs).
 fn kit_downloads_and_libraries(r: &mut Commands) {
-    on_words(r, &["operandi.kit.tool"], |a, c| {
-        a.kit_command(c.entry.name, c.rest)
-    });
+    on_words(
+        r,
+        &["operandi.kit.tool", "operandi.kit.itemDraw"],
+        |a, c| a.kit_command(c.entry.name, c.rest),
+    );
     on_words(r, &["operandi.kit.get"], |a, c| a.kit_get_command(c.rest));
     on_words(r, &["operandi.kit.libraryFolder"], |a, c| {
         a.kit_library_folder_command(c.rest)
@@ -1023,13 +1045,19 @@ const FORM_COMMANDS: &[&str] = &[
     "operandi.form.add",
     "operandi.form.addForm",
     "operandi.form.addDivider",
+    "operandi.form.addRow",
     "operandi.form.move",
     "operandi.form.set",
     "operandi.form.delete",
     "operandi.form.select",
     "operandi.form.find",
+    "operandi.form.copyButton",
+    "operandi.form.makeCopy",
+    "operandi.form.assignKey",
     "operandi.form.preview",
     "operandi.form.export",
+    "operandi.form.exportAll",
+    "operandi.form.importAll",
 ];
 
 /// Layouts stage 7: the answers the menus drawn from forms read (UIC-223;
@@ -1039,6 +1067,7 @@ fn menu_answers(r: &mut Commands) {
     file_answers(r);
     select_answers(r);
     item_answers(r);
+    super::instance_commands::answers(r);
     view_answers(r);
     layout_answers(r);
     r.answer("app.undo", |a, _| {
@@ -1058,13 +1087,7 @@ fn menu_answers(r: &mut Commands) {
         history_state(a, HistoryAction::Redo, "Redo")
     })
     .unwrap_or_else(|e| panic!("{e}"));
-    r.answer("render", |_, _| {
-        CommandState::unless(crate::unavailable::unless(
-            operandi_cycles::available(),
-            NO_CYCLES,
-        ))
-    })
-    .unwrap_or_else(|e| panic!("{e}"));
+    crate::render_selected::answers(r);
     r.answer("Preview", |a, _| CommandState {
         unavailable: crate::unavailable::unless(operandi_cycles::available(), NO_CYCLES)
             .map(str::to_owned),
@@ -1420,7 +1443,7 @@ fn file_answers(r: &mut Commands) {
 }
 
 /// Item > Transform's answers (spec freeze-transforms section 10 Q10):
-/// Reset needs a selected item, Freeze a selected mesh item, neither a
+/// Reset and Zero need a selected item, Freeze a selected mesh item, neither a
 /// live tool nor only locked items.
 fn item_answers(r: &mut Commands) {
     fn reason(a: &Operandi, freeze: bool) -> Option<String> {
@@ -1447,12 +1470,14 @@ fn item_answers(r: &mut Commands) {
             None
         }
     }
-    r.answer("transform.reset", |a, _| CommandState {
-        unavailable: reason(a, false),
-        on: false,
-        title: None,
-    })
-    .unwrap_or_else(|e| panic!("{e}"));
+    for name in ["transform.reset", "operandi.transform.zero"] {
+        r.answer(name, |a, _| CommandState {
+            unavailable: reason(a, false),
+            on: false,
+            title: None,
+        })
+        .unwrap_or_else(|e| panic!("{e}"));
+    }
     r.answer("transform.freeze", |a, _| CommandState {
         unavailable: reason(a, true),
         on: false,
@@ -1616,9 +1641,10 @@ fn layout_answers(r: &mut Commands) {
         ("operandi.layout.buildMode", |a, _| {
             CommandState::lit(a.dots.build_mode)
         }),
-        // Ticked while the Node View is open (node_view_open.rs).
+        // Ticked while the Schematic panel, the Node View since #1953, is
+        // open (node_view_open.rs).
         ("operandi.window.nodeView", |a, _| {
-            CommandState::lit(a.registry_panel_open(crate::panel_registry::PanelKind::NodeView))
+            CommandState::lit(a.registry_panel_open(crate::panel_registry::PanelKind::Schematic))
         }),
     ];
     for (name, state) in lit {
@@ -1679,7 +1705,11 @@ fn form_editor(r: &mut Commands) {
     on_words(r, FORM_COMMANDS, |a, c| {
         a.form_command(&c.entry.name.to_ascii_lowercase(), c.rest)
     });
-    for name in ["operandi.form.find", "operandi.form.preview"] {
+    for name in [
+        "operandi.form.find",
+        "operandi.form.copyButton",
+        "operandi.form.preview",
+    ] {
         r.answer(name, |a, c| a.form_state(c.entry.name, c.rest))
             .unwrap_or_else(|e| panic!("{e}"));
     }
@@ -1741,6 +1771,7 @@ fn tool_phrases(r: &mut Commands) {
         a.toggle_edge_click(edge_panel::EdgeClick::AddPoint)
     });
     crate::anim::channel_haul_ui::register(r);
+    crate::commands::new_item_primitives::register(r);
     on(r, &["spike"], |a, _| a.run(Command::ArmSpike));
     on(r, &["spike reset"], |a, _| a.run(Command::ResetSpike));
     // MN-05.3: with no tool active the key does nothing (the menu entry is
@@ -1834,7 +1865,11 @@ fn clipboard_and_curve_phrases(r: &mut Commands) {
         }
     });
     on(r, &["item unmerge", "unmerge mesh"], |a, _| {
-        a.run(Command::UnmergeItem)
+        let steps = a.editor.history.history_serial;
+        if a.run_ok(Command::UnmergeItem) && a.editor.history.history_serial == steps {
+            a.status =
+                "Unmerge: this mesh is one connected piece, so there is nothing to split".into();
+        }
     });
     on(r, &["curve"], |a, _| {
         a.activate_draw(draw_tools::DrawKind::Curve)
@@ -1953,6 +1988,21 @@ fn history_and_view_phrases(r: &mut Commands) {
     on(r, &["wireframe view"], |a, _| {
         a.display.set_style(view_display::Style::Wireframe, false)
     });
+    on(r, &["texture view"], |a, _| {
+        a.display.set_style(view_display::Style::Texture, false)
+    });
+    on(r, &["matcap view"], |a, _| {
+        a.display.set_style(view_display::Style::Reflection, false)
+    });
+    on(r, &["solid view"], |a, _| {
+        a.display.set_style(view_display::Style::Solid, false)
+    });
+    on(r, &["vertex map view"], |a, _| {
+        a.display.set_style(view_display::Style::VertexMap, false)
+    });
+    on(r, &[crate::input::WORK_PLANE_ACTION], |a, _| {
+        a.toggle_workplane_display()
+    });
     on(r, &["wireframe overlay none"], |a, _| {
         a.display.settings.active.overlay = view_display::Overlay::None;
     });
@@ -2047,9 +2097,7 @@ fn selection_phrases(r: &mut Commands) {
     on(r, &["select all"], |a, _| {
         a.run(Command::Selection(SelectionOperation::All))
     });
-    on(r, &["drop selection"], |a, _| {
-        a.run(Command::ClearSelection)
-    });
+    on(r, &["drop selection"], |a, _| a.drop_selection_layer());
     on(r, &["invert"], |a, _| {
         a.run(Command::Selection(SelectionOperation::Invert))
     });
@@ -2147,9 +2195,15 @@ fn subdivision_and_item_phrases(r: &mut Commands) {
     on(r, &["subdivide options"], |a, _| a.open_subdivide_options());
     // DX-38: one instance of each selected mesh item.
     on(r, &["instance"], |a, _| a.run(Command::InstanceItems));
+    on(r, &["instance without children"], |a, _| {
+        a.run(Command::InstanceItemsAlone)
+    });
     on(r, &["merge instance"], |a, _| a.run(Command::MergeInstance));
     on(r, &["freeze instancer"], |a, _| {
         a.run(Command::FreezeReplicator)
+    });
+    on(r, &["detach picked copies"], |a, _| {
+        a.detach_view_picked_copies()
     });
     on(r, &["convert to instancer"], |a, _| {
         a.run(Command::ConvertToReplicator)
@@ -2186,6 +2240,9 @@ fn subdivision_and_item_phrases(r: &mut Commands) {
     crate::panel_popover::register(r);
     crate::window_pie::register(r);
     crate::form_icons::register(r);
+    on_words(r, &[crate::view::view_lock::COMMAND], |a, c| {
+        a.lock_flat_view_command(c.rest)
+    });
     on_words(r, &["view.topologyMode"], |a, c| {
         a.set_topology_mode(c.rest)
     });
@@ -2316,6 +2373,7 @@ fn retopo_and_polygon_phrases(r: &mut Commands) {
     on_words(r, &[edges_to_curves_ui::VERB], |a, c| {
         a.edges_to_curves_line(c.rest)
     });
+    on(r, &[items::stitch_setup::VERB], |a, _| a.stitch_setup());
     on(r, &["select.shortestPath"], |a, _| a.shortest_path());
     on(r, &["select.conditionalLoop"], |a, _| a.conditional_loop());
     on(r, &["select.lazyState"], |a, _| {
@@ -2430,6 +2488,9 @@ fn snapping_and_view_phrases(r: &mut Commands) {
         }));
     });
     on_words(r, &["Falloff"], |a, c| {
+        if operandi_core::kit_falloffs::is_name(c.rest) {
+            return a.choose_kit_falloff(c.rest);
+        }
         let falloff = match c.rest.to_ascii_lowercase().as_str() {
             "linear" => Some(a.editor.linear_falloff_preset.into()),
             "radial" => Some(a.editor.radial_falloff_preset.into()),
@@ -2481,6 +2542,13 @@ fn tool_preset_lines(r: &mut Commands) {
         ],
         |a, c| a.tool_preset_command(&c.entry.name.to_ascii_lowercase(), c.rest),
     );
+}
+
+/// Edge Subdivide with Option held (edges/edge_subdivide_ui.rs).
+fn edge_subdivide_options(r: &mut Commands) {
+    on(r, &[edges::edge_subdivide_ui::COMMAND], |a, _| {
+        a.open_edge_subdivide_options();
+    });
 }
 
 /// Phrases that come from the app's own tables (tool names, deform
@@ -2807,6 +2875,12 @@ fn edge_row(a: &mut Operandi, c: &Call<'_>) {
         // command (its dialog); `edges.toCurve` stays the Polyline one.
         if command == EdgeCommand::ToCurves {
             a.edges_to_curves_line("");
+            return;
+        }
+        // FQ-05: Fill Quads asks first. Grow Quads (Shift+Q) doesn't; its
+        // button runs `edge.growQuads`, which does (GQ-02).
+        if command == EdgeCommand::FillQuads {
+            a.quads_line(edges::quads_ui::QuadsKind::Fill, &[]);
             return;
         }
         a.run_edge_command(command);
