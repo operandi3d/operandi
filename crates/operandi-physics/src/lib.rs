@@ -118,6 +118,9 @@ mod smoke_world;
 pub mod solver;
 mod spill;
 mod stepper;
+mod strand_run;
+mod strand_volume;
+pub mod strands;
 mod usd_samples;
 pub mod values;
 mod whitewater;
@@ -168,6 +171,7 @@ pub use smoke::{
     SmokeShape, SmokeSource,
 };
 pub use stepper::{FrameStep, Stepped};
+pub use strands::{StrandDesc, StrandVolume};
 pub use whitewater::{
     MAX_WHITEWATER_PARTICLES, WhitewaterBodies, WhitewaterDesc, WhitewaterDomain, WhitewaterFrame,
     WhitewaterId, WhitewaterKind, WhitewaterWorld, whitewater_step,
@@ -357,6 +361,8 @@ mod stage1_tests;
 mod start_contact_tests;
 #[cfg(test)]
 mod step_cap_tests;
+#[cfg(test)]
+mod strand_tests;
 #[cfg(test)]
 mod test_scenes;
 #[cfg(test)]

@@ -114,6 +114,10 @@ pub struct ClothSettings {
     /// file while there are none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<ClothAttach>,
+    /// The lines as strands: hair, fur, cables (physics_strands.rs). Left
+    /// out of the file at their defaults.
+    #[serde(skip_serializing_if = "crate::physics_strands::StrandSettings::is_default")]
+    pub strands: crate::physics_strands::StrandSettings,
 }
 
 /// How a cloth's springs are solved (`operandi_physics::ClothSolver`).
@@ -217,6 +221,7 @@ impl Default for ClothSettings {
             passes: PASSES,
             values: crate::physics_values::GivenValues::new(),
             attachments: Vec::new(),
+            strands: Default::default(),
         }
     }
 }
@@ -248,6 +253,8 @@ pub enum ClothEdit {
     Passes(u32),
     /// A simulation value, or `None` to take it away.
     Value(String, Option<f64>),
+    /// A strand setting (physics_strands.rs).
+    Strand(crate::physics_strands::StrandEdit),
 }
 
 /// The most substeps a cloth may ask for.
@@ -287,6 +294,7 @@ impl ClothEdit {
             ClothEdit::Method(_) => "Cloth Method",
             ClothEdit::Passes(_) => "Cloth Passes",
             ClothEdit::Value(..) => "Cloth Value",
+            ClothEdit::Strand(e) => e.label(),
         }
     }
 
@@ -313,6 +321,7 @@ impl ClothEdit {
                 Err(format!("Passes must be between 1 and {MAX_PASSES}"))
             }
             ClothEdit::Value(name, v) => crate::physics_values::check(name, *v),
+            ClothEdit::Strand(e) => e.check(),
             _ => Ok(()),
         }
     }
@@ -342,6 +351,7 @@ impl ClothEdit {
             ClothEdit::Method(v) => c.method = *v,
             ClothEdit::Passes(v) => c.passes = *v,
             ClothEdit::Value(name, v) => crate::physics_values::set(&mut c.values, name, *v),
+            ClothEdit::Strand(e) => e.apply(&mut c.strands),
         }
     }
 }

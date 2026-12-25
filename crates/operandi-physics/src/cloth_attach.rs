@@ -37,6 +37,9 @@ pub(crate) struct Attached {
     pub body: BodyId,
     /// Its place in the body's frame (about the body's origin).
     pub local: Vector,
+    /// The body's turn at the start (strand roots turn with the body
+    /// from it, strand_run.rs).
+    pub start_turn: parry3d::math::Rotation,
     /// Whether the body is dynamic, so the pull goes both ways.
     pub dynamic: bool,
     /// The body's mass, kg (0 when it isn't dynamic).
@@ -66,6 +69,7 @@ pub(crate) fn attached(
                 point,
                 body: a.body,
                 local: start.inverse().transform_point(Vector::from_array(*p)),
+                start_turn: start.rotation,
                 dynamic: dynamic && mass > 0.0,
                 mass,
             });
@@ -118,13 +122,7 @@ pub(crate) fn snap(
     attached
         .iter()
         .map(|a| {
-            let pose = match posed {
-                Some(state) => rapier_pose(state.body(a.body)?.pose),
-                None => {
-                    let b = now.body(a.body)?;
-                    crate::particle_world::blend(before.body(a.body).unwrap_or(b), b, t)
-                }
-            };
+            let pose = pose_at(a, posed, (before, now), t)?;
             let at = pose.transform_point(a.local);
             if let Some(p) = x.get_mut(a.point as usize) {
                 *p = at;
@@ -132,6 +130,34 @@ pub(crate) fn snap(
             Some(at)
         })
         .collect()
+}
+
+/// Where `a`'s body is `t` through the frame: as carried (`posed`), else
+/// between its poses at the frame's two ends.
+fn pose_at(
+    a: &Attached,
+    posed: Option<&FrameState>,
+    (before, now): (&FrameState, &FrameState),
+    t: f32,
+) -> Option<rapier3d::math::Pose> {
+    Some(match posed {
+        Some(state) => rapier_pose(state.body(a.body)?.pose),
+        None => {
+            let b = now.body(a.body)?;
+            crate::particle_world::blend(before.body(a.body).unwrap_or(b), b, t)
+        }
+    })
+}
+
+/// How far `a`'s body has turned since the start, `t` through the frame.
+pub(crate) fn turned(
+    a: &Attached,
+    posed: Option<&FrameState>,
+    (before, now): (&FrameState, &FrameState),
+    t: f32,
+) -> Option<parry3d::math::Rotation> {
+    let pose = pose_at(a, posed, (before, now), t)?;
+    Some(pose.rotation * a.start_turn.conjugate())
 }
 
 /// The springs and contacts have moved the points this substep of `dt`

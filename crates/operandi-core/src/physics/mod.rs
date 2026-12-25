@@ -85,6 +85,7 @@ pub mod physics_smoke_commands;
 pub mod physics_smoke_output;
 pub mod physics_solver_uses;
 pub mod physics_start_size;
+pub mod physics_strands;
 pub mod physics_surface;
 pub mod physics_surface_cache;
 pub mod physics_surface_channels;

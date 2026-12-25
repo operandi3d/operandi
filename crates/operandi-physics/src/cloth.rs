@@ -128,6 +128,10 @@ pub struct ClothDesc {
     /// it was.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub values: Vec<(String, f32)>,
+    /// What the lines do as strands: hair, fur, cables, grass
+    /// (`strands.rs`). Left out when `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strands: Option<crate::strands::StrandDesc>,
 }
 
 /// How a cloth's stretch and bend springs are solved each substep.
@@ -194,6 +198,7 @@ impl ClothDesc {
             substeps: 20,
             solver: ClothSolver::Xpbd,
             values: Vec::new(),
+            strands: None,
         }
     }
 }
@@ -328,6 +333,9 @@ pub(crate) fn validate_cloth(c: &ClothDesc, pose_ok: impl Fn(&Pose) -> bool) -> 
         return bad(format!("cloth {id} has a bad frame"));
     }
     crate::values::validate_given(&c.values, &format!("cloth {id}"))?;
+    if let Some(strands) = &c.strands {
+        crate::strands::validate(id, strands)?;
+    }
     let numbers = [
         c.mass_per_area,
         c.stretch_compliance,

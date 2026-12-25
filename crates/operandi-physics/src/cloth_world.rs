@@ -48,6 +48,7 @@ use crate::results::FrameState;
 use crate::rule_fields::Fields;
 use crate::setup::{BodyId, IDENTITY_QUAT, Pose, SimSetup};
 use crate::shape_cache::ShapeCache;
+use crate::strand_run::StrandRun;
 
 #[path = "cloth_couple.rs"]
 mod couple;
@@ -146,6 +147,9 @@ struct ClothRun {
     springs: Option<crate::cloth_vbd::Springs>,
     /// The lines as Cosserat rods (their bend and twist).
     rods: Arc<crate::cloth_rod::Rods>,
+    /// The lines as strands (strands.rs); `None` without
+    /// `ClothDesc::strands`.
+    strands: Option<Arc<StrandRun>>,
     /// The cloth with its burnt points' and torn springs' triangles and
     /// lines gone, for the points last burnt (`ClothFrame::removed`) and
     /// the springs last torn: made again only when more burn or tear, and
@@ -263,6 +267,7 @@ impl ClothRun {
             bend_scale: self.bend_scale.clone(),
             springs: self.springs.clone(),
             rods: self.rods.clone(),
+            strands: self.strands.clone(),
             cut: Mutex::new(None),
         }
     }
@@ -674,10 +679,14 @@ impl ClothWorld {
                 Vec::new()
             };
             solve_springs(run, &mut x, h, &planes);
-            if let Some(at) = turning.as_mut() {
-                let bend = (d.bend_compliance, pin_frame.rotation);
-                rods.hold(at, (&run.inv_mass, &mut x), bend, h);
-            }
+            let held = (attached, posed.as_ref(), (before, now), t);
+            hold_rods(
+                run,
+                turning.as_mut(),
+                held,
+                (pin_frame.rotation, h),
+                (&prev, &mut x),
+            );
             if touches {
                 solved.copy_from_slice(&x);
             }
@@ -1204,6 +1213,40 @@ fn hold_layers_apart(
 /// Each point's mass from the triangles and lines of `desc` that `keep`
 /// takes: a triangle's mass goes in thirds to its corners, a line's in
 /// halves to its ends (a line listed twice counts once).
+/// One substep's rods and strands, after the springs: strand roots on
+/// their bodies, the rods' bend and twist, then the strands' style and
+/// volume (strand_run.rs). `held` is the attached points with where their
+/// bodies are `t` through the frame.
+fn hold_rods(
+    run: &ClothRun,
+    turning: Option<&mut crate::cloth_rod::Turning>,
+    (attached, posed, (before, now), t): (
+        &[Attached],
+        Option<&FrameState>,
+        (&FrameState, &FrameState),
+        f32,
+    ),
+    (pin, h): (Rotation, f32),
+    (prev, x): (&[Vector], &mut [Vector]),
+) {
+    let strands = run.strands.as_deref();
+    let turning = turning.map(|at| {
+        if let Some(s) = strands {
+            let turned = |a: &Attached| cloth_attach::turned(a, posed, (before, now), t);
+            s.hold_roots(at, attached, turned);
+        }
+        let bend = (
+            StrandRun::compliance(strands, run.desc.bend_compliance),
+            pin,
+        );
+        run.rods.hold(at, (&run.inv_mass, x), bend, h);
+        &*at
+    });
+    if let Some(s) = strands {
+        s.after_rods(turning, (&run.mass, &run.inv_mass), (prev, x), h);
+    }
+}
+
 fn point_masses(desc: &ClothDesc, keep: impl Fn(&[u32]) -> bool) -> Vec<f32> {
     let p: Vec<Vector> = desc.points.iter().map(|q| vector(*q)).collect();
     let mut mass = vec![0.0f32; p.len()];
@@ -1245,6 +1288,7 @@ fn prepare(desc: ClothDesc) -> ClothRun {
         let rods = crate::cloth_rod::Rods::new(&p, &line_set, &mass, (&desc.pinned, unframe));
         Arc::new(rods)
     };
+    let strands = StrandRun::new(&desc, &rods, &mass).map(Arc::new);
     let mut along: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
     for &(i, j) in &line_set {
         along.entry(i).or_default().push(j);
@@ -1337,6 +1381,7 @@ fn prepare(desc: ClothDesc) -> ClothRun {
         closed: cloth_hold::closed(&desc.triangles),
         hold: 0.0,
         rods,
+        strands,
         desc,
         inv_mass,
         mass,

@@ -14,6 +14,7 @@ use crate::physics_cloth::{
 };
 use crate::physics_commands::{PhysicsCommand, boolean, id_arg, number, text};
 use crate::physics_items::PhysicsData;
+use crate::physics_strands::StrandEdit;
 use crate::{Command, Editor, Result};
 
 type Args = Map<String, Value>;
@@ -350,6 +351,15 @@ fn cloth_edit(a: &Args) -> Result<ClothEdit> {
         "massPerLength" => ClothEdit::MassPerLength(number(a)?),
         "substeps" => ClothEdit::Substeps(whole(a, "substeps")?),
         "passes" => ClothEdit::Passes(whole(a, "passes")?),
+        "strands" => ClothEdit::Strand(StrandEdit::Enabled(boolean(a)?)),
+        "strandTwist" => ClothEdit::Strand(StrandEdit::TwistScale(number(a)?)),
+        "rootsFollow" => ClothEdit::Strand(StrandEdit::RootsFollow(boolean(a)?)),
+        "styleHold" => ClothEdit::Strand(StrandEdit::StyleHold(number(a)?)),
+        "styleTip" => ClothEdit::Strand(StrandEdit::StyleTip(number(a)?)),
+        "strandVolume" => ClothEdit::Strand(StrandEdit::Volume(boolean(a)?)),
+        "volumeCell" => ClothEdit::Strand(StrandEdit::VolumeCell(number(a)?)),
+        "volumeFriction" => ClothEdit::Strand(StrandEdit::VolumeFriction(number(a)?)),
+        "volumeRepulsion" => ClothEdit::Strand(StrandEdit::VolumeRepulsion(number(a)?)),
         "value" => {
             let (name, v) = crate::physics_values::args(a)?;
             ClothEdit::Value(name, v)
@@ -511,6 +521,7 @@ pub fn query(e: &Editor) -> Vec<Value> {
                 "massPerLength": c.mass_per_length,
                 "method": c.method.name(),
                 "passes": c.passes,
+                "strands": c.strands,
                 "pinned": pinned_points(&item.mesh),
                 "attachments": c.attachments.iter().map(|a| json!({
                     "body": a.body,

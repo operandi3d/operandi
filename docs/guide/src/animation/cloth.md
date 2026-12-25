@@ -23,6 +23,29 @@ A mesh's lines hang as ropes: polylines (for example drawn with the [Pen](../mod
 
 For cables between parts that should stay put after one bake, [Cable Sim](../curve/cable-sim.md) in the Mesh Stack is the other way.
 
+## Hair, fur and strands
+
+Turn **Strands** on in the Cloth tab's **Strands** section and the mesh's lines act as hair, fur or cables. Grow them with [Grow Strands](../curve/grow-strands.md), or draw them yourself. Each set of joined lines is one strand. Its root is its first pinned or attached point, or else its lowest-numbered end.
+
+1. Make the strands' mesh a cloth and turn **Strands** on.
+2. Attach the roots to the head's rigid body (the **Strand Roots** weight map from Grow Strands holds them), or pin them.
+3. Raise **Style Hold** until the hair keeps its shape as the head moves, and lower **Style Tip** so the tips stay loose.
+4. Turn **Volume** on so a mass of hair keeps its volume and moves together.
+
+| Row | What it does | Default |
+|---|---|---|
+| **Strands** | The mesh's lines act as strands. | Off |
+| **Twist Softness** | How easily strands twist about themselves, as a share of **Bend**: 1 twists as easily as it bends, 0 not at all. | 1 |
+| **Roots Follow** | Roots attached to a body turn with it, so each strand leaves the body in the direction it was made. Pinned roots turn with the item when the root and the point after it are both pinned. | On |
+| **Style Hold** | How much of the way back to its rest shape around its root a strand goes each frame, at the root. 0 is off: only Bend and Twist hold it. | 0 |
+| **Style Tip** | The style hold at the tips, as a share of the root's. It fades along the strand in between. | 1 |
+| **Volume** | Strands meet each other through a grid instead of one by one: cheap, even for many strands. | Off |
+| **Volume Cell** | The grid's cell size, about the width of a lock of hair. | 10 mm |
+| **Volume Friction** | How much strands that rub on each other move together. | 0.2 |
+| **Volume Repulsion** | How firmly strands packed tighter than they were made push apart, so hair keeps its volume. | 0.5 |
+
+Each row is a channel too (`clothStrands`, `clothStyleHold`, `clothVolumeFriction`…). Strands need the XPBD **Method**: with VBD, Style Hold and Volume still work, but Twist Softness and Roots Follow do nothing.
+
 ## Soft bodies
 
 A soft body is a closed mesh that keeps its form: it falls, lands, wobbles and tumbles, but doesn't collapse like an empty sack.

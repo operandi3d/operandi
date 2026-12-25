@@ -47,6 +47,9 @@ impl Operandi {
         crate::form::rows::section(ui, "Shape", false, |ui| {
             shape_rows(ui, &mut next, &light);
         });
+        crate::form::rows::section(ui, "Strands", false, |ui| {
+            crate::physics_strand_ui::strand_rows(ui, &mut next.strands, &light);
+        });
         crate::form::rows::section(ui, "Air", false, |ui| {
             air_rows(ui, &mut next, &light);
         });
@@ -111,6 +114,10 @@ impl Operandi {
         if let Some(edit) = value
             .map(|(name, v)| ClothEdit::Value(name, v))
             .or_else(|| cloth_change(&old, &next))
+            .or_else(|| {
+                crate::physics_strand_ui::strand_change(&old.strands, &next.strands)
+                    .map(ClothEdit::Strand)
+            })
         {
             self.run(Command::Physics(PhysicsCommand::Cloth(
                 ClothCommand::Edit {

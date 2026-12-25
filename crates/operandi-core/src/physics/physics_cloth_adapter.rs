@@ -124,6 +124,7 @@ fn cloth_desc(
         crate::physics_cloth::ClothMethod::Vbd => op::ClothSolver::Vbd { passes: c.passes },
     };
     d.values = crate::physics_values::to_physics(&c.values);
+    d.strands = crate::physics_strands::StrandEdit::to_physics(&c.strands, c.bend);
     Ok(d)
 }
 
