@@ -1,0 +1,31 @@
+## What's new
+
+- **Cloth and rope tied to a body now pull it with their full force.** A
+  sheet tied over a falling box works as a parachute: with Air Drag 10 a
+  1 kg box under a 1 m sheet sinks at the 1.2 m/s the drag allows, where
+  before it fell almost freely. With no air the box falls exactly as fast
+  as it should; before it fell a little slow and the sheet sank onto it.
+
+## Build log
+
+- `cloth_attach::pull` took each attached point alone and gave the body
+  the impulse that moved it at that point, turn included: with four
+  corners on one box each corner's pull mostly turned the box and the
+  turns cancelled, so about a hundredth of the pull arrived. A body now
+  takes all its points' moves at once (`follow_points`, one 6×6 solve:
+  the least change that keeps every point with its move, so even pulls
+  move it along and one point off centre also turns it). The points on a
+  body share its mass in the spring solve (`Attached::share`).
+- The impulse used the point's speed against the body's speed at the end
+  of the substep, which gave a falling box a small lift every substep
+  (0.2 m/s slow after a second). It now uses how far the springs moved the
+  point off the body.
+- `Afloat::settle` took away the motion the body had been given in
+  earlier substeps of the frame, so a body pulled by a sheet lost that
+  speed again every substep. It now leaves it, as a position step does.
+- Tests in `cloth_attach_tests.rs`, on both rigid solvers with XPBD and
+  VBD cloth: `a_box_under_a_sheet_falls_freely_in_no_air` (within 1 %),
+  `a_sheet_in_the_air_brakes_the_box_tied_under_it` (Air Drag 2.5 and 10,
+  within 10 % of a body under linear drag). The crane rope tests still
+  hold their load at its length; its speed now jitters by about 0.3 m/s
+  from frame to frame while it hangs still within 5 mm. Not hand-checked.

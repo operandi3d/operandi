@@ -716,12 +716,12 @@ impl ClothWorld {
                 let bodies = self.colliders.iter().map(|c| c.body);
                 let mut reaction = Reaction::new(afloat, bodies, x.len());
                 self.collide(run, &mut x, moves, &colliders, h, (afloat, &mut reaction));
-                cloth_attach::pull(attached, &anchors, afloat, (h, &prev), &mut x);
+                cloth_attach::pull(attached, &anchors, afloat, h, &mut x);
                 if !afloat.is_empty() {
                     reaction.hand_over(afloat, h, &run.mass, &mut prev);
                 }
             } else if !attached.is_empty() {
-                cloth_attach::pull(attached, &anchors, afloat, (h, &prev), &mut x);
+                cloth_attach::pull(attached, &anchors, afloat, h, &mut x);
                 if !afloat.is_empty() {
                     afloat.move_on(h);
                 }

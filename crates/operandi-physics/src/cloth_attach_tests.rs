@@ -256,3 +256,68 @@ fn a_vbd_sheet_tied_to_a_falling_box_falls_with_it() {
         assert!(fastest < 2.0 * free, "frame {f}: sheet at {fastest}");
     }
 }
+
+/// A 1 m sheet at 30 m with its corners tied to a 1 kg box 0.4 m below,
+/// stepped by `solver`, with the sheet's Air Drag `air`: a parachute.
+fn parachute(solver: ClothSolver, air: f32) -> SimSetup {
+    const BOX: u64 = 10;
+    let (points, triangles) = crate::cloth_tests::grid(9, 1.0, [0.0, 30.0, 0.0], false);
+    let mut desc = ClothDesc::new(ClothId(CLOTH), points, triangles);
+    desc.solver = solver;
+    desc.drag_normal = air;
+    desc.attachments = vec![tie(BOX, vec![0, 8, 72, 80])];
+    let mut setup = scene(desc, SECOND + 1);
+    let mut gift = body(BOX, BodyKind::Dynamic, [0.0, 29.6, 0.0]);
+    gift.mass = MassSpec::Mass(1.0);
+    gift.may_sleep = false;
+    setup.bodies.push(gift);
+    setup.colliders.push(collider(
+        BodyId(BOX),
+        ColliderShape::Box {
+            half_extents: [0.1; 3],
+        },
+    ));
+    setup
+}
+
+/// How fast the parachute's box falls at frame 1 and `SECOND` frames
+/// later, and how many seconds that is.
+fn falls(solver: ClothSolver, air: f32) -> (f32, f32, f32) {
+    let setup = parachute(solver, air);
+    let seconds = SECOND as f32 / setup.settings.frame_rate.fps() as f32;
+    let sim = run(setup, SECOND + 1);
+    let fall = |f| -state(&sim, f, 10).velocity.linear[1];
+    (fall(1), fall(SECOND + 1), seconds)
+}
+
+both_solvers! {
+    fn a_box_under_a_sheet_falls_freely_in_no_air() {
+        // The tie gave the box a small lift every substep: it fell 0.2 m/s
+        // slow after a second, and the sheet sank onto it. (VBD's implicit
+        // steps still take a few cm/s off.)
+        for solver in [ClothSolver::Xpbd, ClothSolver::VBD] {
+            let (start, fall, seconds) = falls(solver, 0.0);
+            let free = start + 9.81 * seconds;
+            assert!((fall - free).abs() < 0.01 * free, "{solver:?}: falls at {fall} m/s, free {free}");
+        }
+    }
+
+    fn a_sheet_in_the_air_brakes_the_box_tied_under_it() {
+        // Sheet and box (1.2 kg) sink towards their weight over the Air
+        // Drag (area 1 m²), as a body under linear drag does. The tie used
+        // to pass on a hundredth of the drag: each corner was taken alone,
+        // and the box's turn swallowed its pull.
+        const MASS: f32 = 1.2;
+        for solver in [ClothSolver::Xpbd, ClothSolver::VBD] {
+            for air in [2.5, 10.0] {
+                let (start, fall, seconds) = falls(solver, air);
+                let terminal = MASS * 9.81 / air;
+                let expected = terminal + (start - terminal) * (-air * seconds / MASS).exp();
+                assert!(
+                    (fall - expected).abs() < 0.1 * expected,
+                    "{solver:?}, Air Drag {air}: falls at {fall} m/s, drag allows {expected}"
+                );
+            }
+        }
+    }
+}
