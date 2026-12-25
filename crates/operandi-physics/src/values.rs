@@ -66,6 +66,10 @@ pub const COHESION: &str = "cohesion";
 /// push: swollen sand, soil and snow push apart and keep going, and
 /// below 1 they don't pull together. Liquids leave it aside (PHYS-Q64).
 pub const SWELL: &str = "swell";
+/// Read by liquids (flip_density.rs): the particle's density, kg/m³; 0
+/// or less (the default) is the liquid's own Density. Lighter liquid
+/// rises through heavier liquid of the same domain (PHYS-Q66).
+pub const DENSITY: &str = "density";
 /// The sizes `swell` is held to.
 pub const SWELL_RANGE: (f32, f32) = (0.2, 5.0);
 /// Read by particles: the particle's radius in metres; above 0 it sets

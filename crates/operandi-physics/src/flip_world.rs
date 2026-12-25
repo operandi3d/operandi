@@ -764,7 +764,7 @@ impl FlipWorld {
             (&liquid, deep),
             (solids, &bulk.solid, &thin),
             (&mut placed, afloat),
-            (m.h, card.as_ref(), m.walls),
+            (m.h, card.as_ref(), m.walls, m.values),
         );
         if !run.desc.sources.is_empty() {
             hold_sources(&run.desc, d, m.frame, &mut vel);
@@ -875,7 +875,12 @@ impl FlipWorld {
         (liquid, deep): (&[bool], Option<&[bool]>),
         (solids, bulk, thin): (&Solids, &[bool], &ThinWalls),
         (placed, afloat): (&mut [PlacedCollider], &mut Afloat),
-        (h, card, walls): (f32, crate::flip_level::LevelCard, Option<&ClothWalls>),
+        (h, card, walls, values): (
+            f32,
+            crate::flip_level::LevelCard,
+            Option<&ClothWalls>,
+            Option<&StepValues>,
+        ),
     ) -> (SolidFaces, Vec<bool>, Vec<f64>) {
         let d = &run.d;
         let desc = &run.desc;
@@ -927,6 +932,8 @@ impl FlipWorld {
                 .map(|k| k * scale)
                 .collect::<Vec<f32>>()
         });
+        let own = (&level.liquid[..], desc.density);
+        let lightness = crate::flip_density::lightness(d, particles, values, own);
         let boundary = LiquidBoundary {
             liquid: &unknown,
             phi: &phi,
@@ -939,6 +946,7 @@ impl FlipWorld {
             card: if walls.is_some() { None } else { self.card() },
             keep: shut.as_ref().is_some_and(|s| !s.is_empty()),
             density: f64::from(desc.density),
+            lightness: lightness.as_ref(),
         };
         let done = project_liquid(
             d,
