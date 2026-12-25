@@ -27,8 +27,10 @@
     contact planes in it, a VBD sheet on a rope threw itself off within
     half a second.
   - A sheet over a thin springy line bounces on it and slides off after
-    about three seconds: there is no capstan friction, and the line
-    meets it where the frame before left it (on a fixed line it stays).
+    about two seconds: there is no capstan friction, and the line meets
+    it where the frame before left it (on a fixed line it stays). A light
+    sheet with air drag on a line shakes, its points up to about 15 m/s,
+    and slides off along the line.
   - A VBD sheet also slides off a thin fixed capsule body.
   - A rope piece meets another cloth's triangles only at its points.
   - Nothing stops a point that crosses a rope within one substep.
