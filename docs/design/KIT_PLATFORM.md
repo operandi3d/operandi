@@ -251,7 +251,7 @@ items added, items removed, scene loaded (`operandi-kit-api/src/event.rs`) [code
 | `scene_saved` | path |
 | `render_started`, `render_finished` | renderer and outputs, once per picture |
 | `playback` | started, stopped |
-| `settings_changed` | the keys that changed, sent only to the kit whose settings they are; cause is `edit` or `kit:<id>` (#2406, open) |
+| `settings_changed` | the keys that changed, sent only to the kit whose settings they are; cause is `edit` or `kit:<id>` (#2406, merged) |
 
 Delivery, as built in #2381: the app looks at the scene once a frame, and only while a kit listens, so
 however many edits lie between two looks they make one set of events. Handlers run on Python's own thread
@@ -263,7 +263,7 @@ The LightWave bridge's missing "transform changed" event is `item_changed`.
 
 Measured on 100,000 items (release build, the look alone): 0.0006 ms when nothing changed and 0.78 ms a
 frame while the Move tool previews (#2381). After an edit that moved one item it was 6.7 ms, because a
-look walked every item. #2405 (open, not merged) starts from the items the command touched: 0.035 ms
+look walked every item. #2405 (merged) starts from the items the command touched: 0.035 ms
 (worst 0.096). A look after an undo takes 2.7 ms. Several commands between two looks, or items added,
 removed or reordered, still compare every item.
 
