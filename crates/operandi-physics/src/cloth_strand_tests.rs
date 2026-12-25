@@ -65,14 +65,13 @@ fn lowest(c: &ClothFrame) -> f32 {
 
 #[test]
 fn a_sheet_dropped_on_a_clothesline_hangs_over_it() {
-    // A second after it lands. Later it slides off, slowly: friction holds
-    // each point on the line by how hard it was put out, which a thin line
-    // with the sides hanging from it gives little of (no capstan).
+    // Two seconds after it lands. Later it slides off: friction holds each
+    // point on the line by how hard it was put out, which a thin line with
+    // the sides hanging from it gives little of (no capstan), and the
+    // springy line bounces it.
     let sim = run(two(line(), sheet(OTHER, 1.2)), FRAMES);
     let alone = run(scene(line(), FRAMES), FRAMES);
-    let frames = 16..=32;
-    let mut sag = (0.0, 0.0);
-    for f in frames.clone() {
+    for f in 16..=FRAMES {
         let (rope, top) = (of(&sim, f, CLOTH), of(&sim, f, OTHER));
         // Over the line: its top is on it, its sides hang down.
         assert!(
@@ -83,7 +82,12 @@ fn a_sheet_dropped_on_a_clothesline_hangs_over_it() {
             lowest(&top) < highest(&top) - 0.2,
             "frame {f}: it hangs down both sides"
         );
-        sag.0 += lowest(&rope);
+    }
+    // Landing, it pulls the line down.
+    let frames = 8..=20;
+    let mut sag = (0.0, 0.0);
+    for f in frames.clone() {
+        sag.0 += lowest(&of(&sim, f, CLOTH));
         sag.1 += lowest(&cloth(&alone, f));
     }
     let n = frames.count() as f32;
@@ -123,5 +127,28 @@ fn a_clothesline_and_its_sheet_give_the_same_frames_again() {
     let (a, b) = (run(setup.clone(), FRAMES), run(setup, FRAMES));
     for id in [CLOTH, OTHER] {
         assert_eq!(of(&a, FRAMES, id), of(&b, FRAMES, id));
+    }
+}
+
+#[test]
+fn a_sheet_in_the_air_on_a_clothesline_stays_in_one_piece() {
+    // As the app makes them: air drag and damping on both, no floor, four
+    // solver substeps. Met from both sides, the line threw the sheet off
+    // and both flew apart within a second.
+    let mut setup = two(line(), sheet(OTHER, 1.2));
+    setup.bodies.clear();
+    setup.colliders.clear();
+    setup.settings.substeps = 4;
+    for c in &mut setup.cloths {
+        (c.drag_normal, c.drag_tangent, c.damping) = (0.2, 0.02, 0.1);
+        (c.bend_compliance, c.substeps) = (0.01, 20);
+    }
+    let sim = run(setup, FRAMES);
+    for f in 1..=FRAMES {
+        for id in [CLOTH, OTHER] {
+            let c = of(&sim, f, id);
+            let wild = (c.positions.iter()).find(|p| p[1] > 1.5 || p[1] < 0.3 || p[0].abs() > 1.0);
+            assert!(wild.is_none(), "frame {f}: cloth {id} flew to {wild:?}");
+        }
     }
 }

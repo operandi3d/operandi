@@ -16,15 +16,21 @@
   next frame. `resettle` sends a rope piece that passed another rope
   between frames back to its side. `cloth_cloth.rs` `meet_strands`,
   `put_out`, `shift`. `ClothWorld::cloths_meet` replaces the "more than
-  one sheet" check, so rope-only cloths count. Tests:
-  `cloth_strand_tests.rs` (3), `cloth_strands::tests` (2).
+  one sheet" check, so rope-only cloths count. A rope leaves an XPBD
+  sheet to meet it from the sheet's side only: met from both sides, a
+  heavy line and a light sheet (as the app makes them, with air drag)
+  each put themselves out and pushed the other, and flew apart within a
+  second. Tests: `cloth_strand_tests.rs` (4), `cloth_strands::tests`
+  (2).
 - Not done or not checked:
   - VBD cloths don't meet ropes. Put out after the solve, or with
     contact planes in it, a VBD sheet on a rope threw itself off within
     half a second.
-  - A sheet over a thin line slowly slides off after about a second,
-    because there is no capstan friction.
+  - A sheet over a thin springy line bounces on it and slides off after
+    about three seconds: there is no capstan friction, and the line
+    meets it where the frame before left it (on a fixed line it stays).
+  - A VBD sheet also slides off a thin fixed capsule body.
   - A rope piece meets another cloth's triangles only at its points.
   - Nothing stops a point that crosses a rope within one substep.
   - The GPU path is not covered: such cloths step on the CPU.
-  - Not hand-checked in the app.
+  - Checked in the app only for a sheet over a line made from nodes.

@@ -115,6 +115,11 @@ impl ClothWorld {
         let d = &run.desc;
         let gap = GAP_THICKNESSES * d.thickness.max(TINY);
         let mut pushes = self.between.lock().unwrap_or_else(|e| e.into_inner());
+        // A rope leaves an XPBD sheet to meet it (its triangles against
+        // the rope's pieces in `meet_strands`): met from both sides, a
+        // heavy line and a light sheet each put themselves out and pushed
+        // the other, and the line threw the sheet off within a second.
+        let rope = d.triangles.is_empty() && !d.lines.is_empty();
         for i in 0..x.len().min(prev.len()) {
             if run.inv_mass[i] <= 0.0 {
                 continue;
@@ -125,6 +130,10 @@ impl ClothWorld {
             let crossed = others.walls.stop_with(prev[i], (&mut x[i], &mut v), h, 0.0);
             let near = others.walls.keep_apart(prev[i], &mut x[i], gap);
             if let Some(hit) = near.or(crossed) {
+                if rope && self.meets_ropes(others.ids.get(hit.sheet as usize)) {
+                    x[i] = was;
+                    continue;
+                }
                 let Some(push) = put_out(run, i, (was, went), (x, prev), h) else {
                     continue;
                 };
@@ -143,6 +152,12 @@ impl ClothWorld {
         if let Some(strands) = others.strands.as_ref().filter(|_| run.springs.is_none()) {
             meet_strands(run, strands, (x, prev), (gap, h), &mut pushes);
         }
+    }
+
+    /// Whether the cloth `id` meets ropes itself (an XPBD cloth;
+    /// `meet_cloths` leaves VBD cloths off ropes).
+    fn meets_ropes(&self, id: Option<&ClothId>) -> bool {
+        id.is_some_and(|id| (self.cloths.iter()).any(|r| r.desc.id == *id && r.springs.is_none()))
     }
 
     /// Every cloth has stepped from `start` to `state`: a point of one
