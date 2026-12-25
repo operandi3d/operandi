@@ -658,12 +658,7 @@ impl ClothWorld {
                     x[i] += v[i] * h;
                 }
             }
-            for &(i, local) in &run.pins {
-                x[i as usize] = pin_frame.rotation * local + pin_frame.translation;
-            }
-            if let Some(surface) = &d.surface {
-                surface.place(frame, t, &mut x);
-            }
+            place_pins(run, &pin_frame, (frame, t), &mut x);
             if let Some(at) = turning.as_mut() {
                 rods.predict(at, keep, h);
             }
@@ -1225,6 +1220,17 @@ fn hold_layers_apart(
 /// their bodies, the rods' bend and twist, then the strands' style and
 /// volume (strand_run.rs). `held` is the attached points with where their
 /// bodies are `t` through the frame.
+/// Pinned points onto their frame `pin`, then those riding a surface
+/// onto it, `t` through the step into `frame`.
+fn place_pins(run: &ClothRun, pin: &RPose, (frame, t): (i32, f32), x: &mut [Vector]) {
+    for &(i, local) in &run.pins {
+        x[i as usize] = pin.rotation * local + pin.translation;
+    }
+    if let Some(surface) = &run.desc.surface {
+        surface.place(frame, t, x);
+    }
+}
+
 fn hold_rods(
     run: &ClothRun,
     turning: Option<&mut crate::cloth_rod::Turning>,
