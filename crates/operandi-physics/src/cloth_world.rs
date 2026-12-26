@@ -36,6 +36,7 @@ use crate::clock::{Clock, Slice};
 use crate::cloth::{ClothDesc, ClothFrame, ClothId, ClothSolver};
 use crate::cloth_attach::{self, Attached, Span};
 use crate::cloth_drive::{self, Drive};
+use crate::cloth_extension::{self as extension, Extensions};
 use crate::cloth_hold::{self, Held};
 use crate::cloth_tear;
 use crate::error::Result;
@@ -144,6 +145,12 @@ struct ClothRun {
     bend_scale: Vec<f32>,
     /// The springs as VBD sees them; `None` with XPBD.
     springs: Option<crate::cloth_vbd::Springs>,
+    /// The solvers that add to this cloth (`cloth_extension.rs`).
+    extensions: Extensions,
+    /// What the extensions ask of the world itself (carried points,
+    /// points that don't touch bodies, displaced volumes); `None` when
+    /// none asks, so a plain cloth's loops check nothing more.
+    extras: Option<Arc<extension::Extras>>,
     /// The cloth with its burnt points' and torn springs' triangles and
     /// lines gone, for the points last burnt (`ClothFrame::removed`) and
     /// the springs last torn: made again only when more burn or tear, and
@@ -176,7 +183,10 @@ impl ClothRun {
         // A cut cloth is open: it no longer holds a volume to keep, and
         // the volume of an open mesh would push it about.
         desc.pressure = None;
-        let mut left = prepare(desc);
+        let extensions = (self.extensions.iter())
+            .map(|e| e.cut(&gone).unwrap_or_else(|| e.clone()))
+            .collect();
+        let mut left = prepare(desc, extensions);
         // A tear splits the cloth but loses none of it: a point on a tear
         // keeps the mass it had before (the gap's triangles belong to the
         // sides). Left with only a sliver's mass, a stretched point would
@@ -184,8 +194,10 @@ impl ClothRun {
         // slow-motion substep). A point left with no triangle or line
         // keeps its own mass and falls loose; burnt points stay put.
         let unburnt = point_masses(&self.desc, |p| !p.iter().any(|&i| gone(i)));
+        // Masses an extension gives are its own, not the triangles'.
+        let own = extension::replace_springs(&self.extensions);
         for (i, &kept) in unburnt.iter().enumerate() {
-            if gone(i as u32) || self.inv_mass[i] == 0.0 {
+            if own || gone(i as u32) || self.inv_mass[i] == 0.0 {
                 continue;
             }
             let mass = if kept > TINY { kept } else { self.mass[i] };
@@ -221,14 +233,17 @@ impl ClothRun {
         };
         let (edge_scale, bend_scale) = (scales(&edges), scales(&bends));
         let springs = self.springs.as_ref().map(|_| {
-            crate::cloth_vbd::Springs::new(
-                self.mass.len(),
-                &[
-                    (&edges[..], self.desc.stretch_compliance, &edge_scale[..]),
-                    (&bends[..], self.desc.bend_compliance, &bend_scale[..]),
-                ],
-            )
+            let groups = [
+                (&edges[..], self.desc.stretch_compliance, &edge_scale[..]),
+                (&bends[..], self.desc.bend_compliance, &bend_scale[..]),
+            ];
+            let own = !extension::replace_springs(&self.extensions);
+            crate::cloth_vbd::Springs::new(self.mass.len(), if own { &groups } else { &[] })
         });
+        let (stiffness, rest_scale) = (drive.stiffness.as_deref(), drive.rest_scale.as_deref());
+        let extensions = (self.extensions.iter())
+            .map(|e| e.driven(stiffness, rest_scale).unwrap_or_else(|| e.clone()))
+            .collect();
         ClothRun {
             inv_mass,
             edges,
@@ -238,6 +253,7 @@ impl ClothRun {
             edge_scale,
             bend_scale,
             springs,
+            extensions,
             ..self.frame_copy()
         }
     }
@@ -260,6 +276,8 @@ impl ClothRun {
             edge_scale: self.edge_scale.clone(),
             bend_scale: self.bend_scale.clone(),
             springs: self.springs.clone(),
+            extensions: self.extensions.clone(),
+            extras: self.extras.clone(),
             cut: Mutex::new(None),
         }
     }
@@ -422,13 +440,13 @@ impl ClothWorld {
         let attached: Vec<Vec<Attached>> = (descs.iter())
             .map(|d| cloth_attach::attached(d, setup, mass_of))
             .collect();
-        let cloths: Vec<ClothRun> = (descs.into_iter().zip(&attached))
+        let cloths = (descs.into_iter().zip(&attached))
             .map(|(d, a)| {
-                let mut run = prepare(d);
+                let mut run = extended(d)?;
                 cloth_attach::weigh(a, &run.mass, &mut run.inv_mass);
-                run
+                Ok(run)
             })
-            .collect();
+            .collect::<Result<Vec<ClothRun>>>()?;
         let spans = (cloths.iter().zip(&attached))
             .map(|(run, a)| {
                 let n = run.desc.points.len();
@@ -653,6 +671,7 @@ impl ClothWorld {
         // far enough (`cloth_self::Near`).
         let mut near = crate::cloth_self::Near::default();
         let holding = cloth.values.get(crate::values::HOLDING);
+        let mut more = extension::frames(&run.extensions, &x);
         for k in 0..substeps {
             if abort.asked() {
                 return;
@@ -697,7 +716,7 @@ impl ClothWorld {
             } else {
                 Vec::new()
             };
-            solve_springs(run, &mut x, h, &planes);
+            solve_springs(run, &mut x, (h, &planes), &mut more);
             if touches {
                 solved.copy_from_slice(&x);
             }
@@ -715,6 +734,10 @@ impl ClothWorld {
             }
             if !run.tethers.is_empty() {
                 project_tethers(run, &mut x);
+            }
+            after_constraints(run, &mut more, (frame, t, h), (&mut x, &prev));
+            if let Some(extras) = run.extras.as_deref() {
+                extension::place_carried(extras, &mut x);
             }
             cloth_attach::limit(spans, &run.inv_mass, &mut x);
             if let Some(goal) = drive.and_then(|d| d.goal.as_deref()) {
@@ -833,15 +856,26 @@ impl ClothWorld {
             );
         }
         if let Some((field, pressed)) = outside.liquid {
-            let sheet = Sheet {
-                triangles: &d.triangles,
-                pressed,
-                substeps: self.substeps_of(d),
-                thickness: d.thickness,
-                mass: &run.mass,
-                inv_mass: &run.inv_mass,
-            };
-            wet_cloth(field, &sheet, (x, v), self.gravity, h, &mut dv);
+            let displaced = run.extras.as_deref().and_then(|e| e.displaced.as_deref());
+            if let Some(displaced) = displaced {
+                // A body floats by its volume, not its skin.
+                let body = crate::solid_float::Body {
+                    displaced,
+                    mass: &run.mass,
+                    inv_mass: &run.inv_mass,
+                };
+                crate::solid_float::float(field, &body, (x, v), self.gravity, h, &mut dv);
+            } else {
+                let sheet = Sheet {
+                    triangles: &d.triangles,
+                    pressed,
+                    substeps: self.substeps_of(d),
+                    thickness: d.thickness,
+                    mass: &run.mass,
+                    inv_mass: &run.inv_mass,
+                };
+                wet_cloth(field, &sheet, (x, v), self.gravity, h, &mut dv);
+            }
         }
         dv
     }
@@ -894,7 +928,7 @@ impl ClothWorld {
         // put them there): just past it they still touch.
         let reach = r * (1.0 + TOUCH_SLACK);
         for i in 0..x.len() {
-            if run.inv_mass[i] <= 0.0 {
+            if run.inv_mass[i] <= 0.0 || !touches(run, i) {
                 continue;
             }
             for (ci, pose, lin, ang, aabb) in colliders {
@@ -981,6 +1015,79 @@ impl ClothWorld {
             h,
             (afloat, reaction),
         );
+        self.collide_carried(run, (x, prev), colliders, h, (afloat, reaction));
+    }
+
+    /// Pushes carried points (`ClothExtension::carried`, a mesh riding in
+    /// a solid's cage) out of bodies: they can't move themselves, so one
+    /// that comes closer than `thickness` moves its four carriers (an XPBD
+    /// contact on the weighted point, like a triangle's). Without it the
+    /// cage's corners rested on the ground and the mesh floated up to half
+    /// a cube over it.
+    fn collide_carried(
+        &self,
+        run: &ClothRun,
+        (x, prev): (&mut [Vector], &[Vector]),
+        colliders: &[PosedCollider],
+        h: f32,
+        (afloat, reaction): (&Afloat, &mut Reaction),
+    ) {
+        let Some(extras) = run.extras.as_deref() else {
+            return;
+        };
+        let d = &run.desc;
+        let r = d.thickness;
+        for c in &extras.carried {
+            let (p, corners, weights) = (c.point as usize, c.by.map(|v| v as usize), c.weights);
+            for (ci, pose, lin, ang, aabb) in colliders {
+                let at: Vector = corners.iter().zip(weights).map(|(&i, b)| x[i] * b).sum();
+                if !aabb.loosened(r).contains_local_point(at) {
+                    continue;
+                }
+                let proj = self.colliders[*ci].shape.project_point(pose, at, false);
+                let offset = at - proj.point;
+                let distance = offset.length();
+                if distance <= TINY {
+                    continue;
+                }
+                let signed = if proj.is_inside { -distance } else { distance };
+                let depth = r - signed;
+                if depth <= 0.0 {
+                    continue;
+                }
+                let normal = if proj.is_inside { -offset } else { offset } / distance;
+                let contact = Contact {
+                    pose,
+                    lin: *lin,
+                    ang: *ang,
+                    friction: d.friction,
+                    h,
+                };
+                let was = corners.map(|i| x[i]);
+                contact.resolve(
+                    &corners,
+                    &weights,
+                    at,
+                    normal,
+                    depth,
+                    &run.inv_mass,
+                    x,
+                    prev,
+                );
+                if reaction.carries(*ci) {
+                    let mass: f32 = corners
+                        .iter()
+                        .zip(weights)
+                        .map(|(&i, b)| run.mass[i] * b)
+                        .sum();
+                    let gained: Vec<(usize, Vector)> = (corners.iter().zip(was))
+                        .map(|(&i, w)| (i, (x[i] - w) * (run.mass[i] / h)))
+                        .collect();
+                    reaction.add(afloat, *ci, proj.point, &gained, mass);
+                }
+            }
+            x[p] = corners.iter().zip(weights).map(|(&i, b)| x[i] * b).sum();
+        }
     }
 
     /// For VBD: each point's nearest body surface within twice the
@@ -997,7 +1104,7 @@ impl ClothWorld {
         x.iter()
             .enumerate()
             .map(|(i, &p)| {
-                if run.inv_mass[i] <= 0.0 {
+                if run.inv_mass[i] <= 0.0 || !touches(run, i) {
                     return None;
                 }
                 let mut best: Option<(f32, crate::cloth_vbd::Plane)> = None;
@@ -1081,7 +1188,8 @@ impl ClothWorld {
             }
             for tri in &d.triangles {
                 let [a, b, c] = tri.map(|i| i as usize);
-                if w[a] + w[b] + w[c] <= 0.0 {
+                let untouched = !(touches(run, a) || touches(run, b) || touches(run, c));
+                if w[a] + w[b] + w[c] <= 0.0 || untouched {
                     continue;
                 }
                 let element = Triangle::new(x[a], x[b], x[c]);
@@ -1100,7 +1208,8 @@ impl ClothWorld {
             }
             for line in &d.lines {
                 let [a, b] = line.map(|i| i as usize);
-                if w[a] + w[b] <= 0.0 {
+                let untouched = !(touches(run, a) || touches(run, b));
+                if w[a] + w[b] <= 0.0 || untouched {
                     continue;
                 }
                 let element = Segment::new(x[a], x[b]);
@@ -1121,6 +1230,12 @@ impl ClothWorld {
             }
         }
     }
+}
+
+/// Whether point `i` collides with bodies itself (an extension's cage
+/// corner doesn't, `ClothExtension::touches_bodies`).
+fn touches(run: &ClothRun, i: usize) -> bool {
+    run.extras.as_deref().is_none_or(|e| e.touches(i))
 }
 
 /// A body collider at a moment of the step: its index, pose, linear and
@@ -1243,11 +1358,48 @@ fn point_masses(desc: &ClothDesc, keep: impl Fn(&[u32]) -> bool) -> Vec<f32> {
     mass
 }
 
+/// The extensions' turn in a substep `t` through `frame`, `h` long.
+fn after_constraints(
+    run: &ClothRun,
+    more: &mut extension::Frames,
+    (frame, t, h): (i32, f32, f32),
+    (x, prev): (&mut [Vector], &[Vector]),
+) {
+    if more.is_empty() {
+        return;
+    }
+    let (cloth, mass, inv_mass) = (run.desc.id, &run.mass[..], &run.inv_mass[..]);
+    let mut s = extension::ClothSubstep {
+        cloth,
+        frame,
+        t,
+        h,
+        x,
+        prev,
+        mass,
+        inv_mass,
+    };
+    extension::after_constraints(more, &mut s);
+}
+
+/// [`prepare`] after the cloth's extensions have added to it.
+fn extended(mut desc: ClothDesc) -> Result<ClothRun> {
+    let mut made = extension::make_all(&desc)?;
+    for e in &mut made {
+        e.prepare(&mut desc)?;
+    }
+    Ok(prepare(desc, made.into_iter().map(Arc::from).collect()))
+}
+
 /// The topology, masses, pins and tethers of a cloth.
-fn prepare(desc: ClothDesc) -> ClothRun {
+fn prepare(desc: ClothDesc, extensions: Extensions) -> ClothRun {
     let n = desc.points.len();
     let p: Vec<Vector> = desc.points.iter().map(|q| vector(*q)).collect();
-    let mass = point_masses(&desc, |_| true);
+    let mut mass = point_masses(&desc, |_| true);
+    for e in &extensions {
+        e.masses(&desc, &mut mass);
+    }
+    let own_springs = !extension::replace_springs(&extensions);
     let mut edge_tris: BTreeMap<(u32, u32), Vec<usize>> = BTreeMap::new();
     for (t, tri) in desc.triangles.iter().enumerate() {
         for (i, j) in [(tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])] {
@@ -1264,7 +1416,8 @@ fn prepare(desc: ClothDesc) -> ClothRun {
         along.entry(j).or_default().push(i);
     }
     let pinned: HashSet<u32> = desc.pinned.iter().copied().collect();
-    let inv_mass: Vec<f32> = (0..n)
+    let extras = extension::extras(&extensions, n);
+    let mut inv_mass: Vec<f32> = (0..n)
         .map(|i| {
             if pinned.contains(&(i as u32)) || mass[i] <= TINY {
                 0.0
@@ -1273,8 +1426,18 @@ fn prepare(desc: ClothDesc) -> ClothRun {
             }
         })
         .collect();
+    // Carried points move with their carriers, not by themselves.
+    for c in extras.iter().flat_map(|e| &e.carried) {
+        inv_mass[c.point as usize] = 0.0;
+    }
     let length = |i: u32, j: u32| (p[i as usize] - p[j as usize]).length();
-    let edge_set: BTreeSet<(u32, u32)> = edge_tris.keys().copied().chain(line_set).collect();
+    let extra = (extensions.iter().flat_map(|e| e.extra_edges()))
+        .filter(|&[i, j]| i != j && (i as usize) < n && (j as usize) < n)
+        .map(|[i, j]| (i.min(j), i.max(j)));
+    let edge_set: BTreeSet<(u32, u32)> = (edge_tris.keys().copied())
+        .chain(line_set)
+        .chain(extra)
+        .collect();
     let edges: Vec<(u32, u32, f32)> = edge_set
         .into_iter()
         .map(|(i, j)| (i, j, length(i, j)))
@@ -1335,18 +1498,18 @@ fn prepare(desc: ClothDesc) -> ClothRun {
         Vec::new()
     };
     let springs = matches!(desc.solver, ClothSolver::Vbd { .. }).then(|| {
-        crate::cloth_vbd::Springs::new(
-            n,
-            &[
-                (&edges[..], desc.stretch_compliance, &[][..]),
-                (&bends[..], desc.bend_compliance, &[][..]),
-            ],
-        )
+        let groups = [
+            (&edges[..], desc.stretch_compliance, &[][..]),
+            (&bends[..], desc.bend_compliance, &[][..]),
+        ];
+        crate::cloth_vbd::Springs::new(n, if own_springs { &groups } else { &[] })
     });
     ClothRun {
         edge_scale: Vec::new(),
         bend_scale: Vec::new(),
         springs,
+        extensions,
+        extras: extras.map(Arc::new),
         closed: cloth_hold::closed(&desc.triangles),
         hold: 0.0,
         desc,
@@ -1381,23 +1544,24 @@ fn pin_pose(d: &ClothDesc, frame: i32, t: f32) -> RPose {
 fn solve_springs(
     run: &ClothRun,
     x: &mut [Vector],
-    h: f32,
-    planes: &[Option<crate::cloth_vbd::Plane>],
+    (h, planes): (f32, &[Option<crate::cloth_vbd::Plane>]),
+    more: &mut extension::Frames,
 ) {
     let d = &run.desc;
     match (d.solver, &run.springs) {
         (ClothSolver::Vbd { passes }, Some(springs)) => {
             let predicted = x.to_vec();
             let step = crate::cloth_vbd::Step {
-                mass: &run.mass,
                 inv_mass: &run.inv_mass,
                 predicted: &predicted,
                 planes,
                 h,
                 passes: passes.max(1) as usize,
+                chebyshev: extension::chebyshev(&run.extensions),
             };
-            crate::cloth_vbd::descend(springs, &step, x);
+            crate::cloth_vbd::descend(springs, &step, more, x);
         }
+        _ if extension::replace_springs(&run.extensions) => {}
         _ => {
             // The stretch pairs go forward and then back, around the bend
             // pairs. Gauss-Seidel in one order only is not symmetric: on a
@@ -1895,7 +2059,7 @@ mod tests {
     /// A flat 4 × 4 sheet, 0.3 m across, its 18 triangles each 0.005 m².
     fn sheet() -> ClothRun {
         let (points, triangles) = crate::cloth_tests::grid(4, 0.3, [0.0; 3], false);
-        prepare(ClothDesc::new(ClothId(1), points, triangles))
+        prepare(ClothDesc::new(ClothId(1), points, triangles), Vec::new())
     }
 
     #[test]

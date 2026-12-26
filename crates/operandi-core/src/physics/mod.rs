@@ -18,6 +18,7 @@ pub mod physics_cloth;
 pub mod physics_cloth_adapter;
 pub mod physics_cloth_channels;
 pub mod physics_cloth_commands;
+pub mod physics_cloth_solid;
 pub mod physics_commands;
 pub mod physics_constraint_axes;
 pub mod physics_constraint_axis_channels;
@@ -100,3 +101,12 @@ pub mod physics_whitewater;
 #[cfg(feature = "physics")]
 pub(crate) mod physics_whitewater_adapter;
 pub mod physics_whitewater_commands;
+pub mod physics_world;
+#[cfg(feature = "physics")]
+pub(crate) mod physics_world_adapter;
+pub mod physics_world_commands;
+pub mod physics_world_kinds;
+#[cfg(feature = "physics")]
+pub(crate) mod physics_world_shown;
+#[cfg(all(test, feature = "physics"))]
+mod physics_world_tests;

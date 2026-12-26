@@ -24,6 +24,9 @@ mod cloth_attach;
 #[cfg(test)]
 mod cloth_attach_tests;
 mod cloth_drive;
+pub mod cloth_extension;
+#[cfg(test)]
+mod cloth_extension_tests;
 #[cfg(feature = "gpu")]
 mod cloth_gpu;
 #[cfg(feature = "gpu")]
@@ -118,10 +121,21 @@ mod smoke_multigrid;
 mod smoke_pressure;
 mod smoke_window;
 mod smoke_world;
+mod solid;
+mod solid_extension;
+mod solid_fill;
+mod solid_float;
+mod solid_tets;
 pub mod solver;
+pub(crate) mod solver_registry;
+pub mod solver_world;
+#[cfg(test)]
+mod solver_world_tests;
 mod spill;
 mod stepper;
 mod stepper_slices;
+#[cfg(any(test, feature = "test-worlds"))]
+pub mod test_worlds;
 mod usd_samples;
 pub mod values;
 mod whitewater;
@@ -170,6 +184,10 @@ pub use smoke::{
     MAX_EXPANSION as MAX_SMOKE_EXPANSION, MAX_FLAME_LIFE, MAX_FLAME_SPEED,
     MAX_SUBSTEPS as MAX_SMOKE_SUBSTEPS, MAX_VOXELS, SmokeAdvection, SmokeChannel, SmokeDesc,
     SmokeFrame, SmokeFrom, SmokeId, SmokeShape, SmokeSource,
+};
+pub use solid::{
+    DEFAULT_DENSITY as DEFAULT_SOLID_DENSITY, DEFAULT_POISSON,
+    DEFAULT_STIFFNESS as DEFAULT_SOLID_STIFFNESS, MAX_POISSON, SolidDesc,
 };
 pub use stepper::{FrameStep, Stepped};
 pub use whitewater::{
@@ -358,6 +376,12 @@ mod smoke_reflection_tests;
 mod smoke_tests;
 #[cfg(test)]
 mod smoke_tile_tests;
+#[cfg(test)]
+mod solid_couple_tests;
+#[cfg(test)]
+mod solid_fill_tests;
+#[cfg(test)]
+mod solid_tests;
 #[cfg(test)]
 mod spacing_tests;
 #[cfg(test)]
