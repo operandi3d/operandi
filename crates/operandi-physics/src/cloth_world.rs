@@ -718,7 +718,9 @@ impl ClothWorld {
             let posed = ((touches || !attached.is_empty()) && !afloat.is_empty())
                 .then(|| afloat.bodies_at((before, now), t, self.frame_seconds));
             // Attached points start the substep on their bodies.
-            let anchors = cloth_attach::snap(attached, posed.as_ref(), (before, now), t, &mut x);
+            let mut anchors =
+                cloth_attach::snap(attached, posed.as_ref(), (before, now), t, &mut x);
+            cloth_attach::lead(attached, afloat, h, &mut anchors, &mut x);
             if touches {
                 predicted.copy_from_slice(&x);
                 let (before, now) = posed.as_ref().map_or((before, now), |p| (p, p));
@@ -775,12 +777,12 @@ impl ClothWorld {
                 let bodies = self.colliders.iter().map(|c| c.body);
                 let mut reaction = Reaction::new(afloat, bodies, x.len());
                 self.collide(run, &mut x, moves, &colliders, h, (afloat, &mut reaction));
-                cloth_attach::pull(attached, &anchors, afloat, (h, &prev), &mut x);
+                cloth_attach::pull(attached, &anchors, afloat, h, &mut x);
                 if !afloat.is_empty() {
                     reaction.hand_over(afloat, h, &run.mass, &mut prev);
                 }
             } else if !attached.is_empty() {
-                cloth_attach::pull(attached, &anchors, afloat, (h, &prev), &mut x);
+                cloth_attach::pull(attached, &anchors, afloat, h, &mut x);
                 if !afloat.is_empty() {
                     afloat.move_on(h);
                 }
