@@ -6,7 +6,7 @@
 //! (`propagate_children.py`), Copyright (c) 2025 Dmytro Holub, MIT
 //! (`LICENSES/MIT-h3d_propagate_tools.txt`). Only the behaviour is taken.
 //!
-//! Rules (provisional, SPECIFICATION_QUESTIONS.md PKT-Q04): refused when
+//! Rules (provisional, docs/questions/propagate-kit.md, PKT-Q04): refused when
 //! the host has no children or nothing else is selected; a target inside
 //! the host's own children is skipped (it would copy into itself). The
 //! copied children end up selected. One undo step.

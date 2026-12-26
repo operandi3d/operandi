@@ -12800,17 +12800,6 @@ Not built; each waits for research (no guessed behaviour):
   Vertex Bevel cuts a point a curve shares is a curve in the reference;
   Operandi makes it a normal face from the polygons' cut points.
 
-## Propagate kit port (h3d_propagate_tools 2.1; 2026-12-21, branch propagate-kit-port, provisional)
-
-Leo asked for the rest of the kit after Convert to Instancer (RP2-Q04). No reference counterpart: the kit (MIT, DEPENDENCIES.md) is the behaviour source. Jason's Select Source of Instance, Select Instances and Change Source of Instance (instance-select) already cover the kit's Select Item Instances, Select Source of Instance and most of Update Instances, so they aren't ported again. Voxel Geodesic Bind ships in the same kit package but isn't part of Propagate (Leo, 2026-12-21) and is left out.
-
-- PKT-Q01 **Propagate Item.** Built: the last-picked item is the source, every other selected item a target. Each copy takes the target's world position and rotation and keeps the source's own world scale (the kit matches position and rotation only), goes under the target's parent right after the target, and is named like Duplicate's copies. A mesh source gives Mesh Instances; any other source a plain copy, since only meshes instance here. The copies end up selected. *Provisional.*
-- PKT-Q02 **Propagate Item then Group.** Built: as Q01, then the copies go under one new Group Locator named "<source> instances" in the source's parent, right after the source, keeping their world places; the group is selected. *Provisional.*
-- PKT-Q03 **Propagate Clone (the kit's Propagate Rig (Clone)).** Built: as Q01 with a full copy of the source and all its children (local transforms kept) instead of an instance. Not yet: the kit's remapping of deformers, influences, effectors and falloffs onto the copy; Operandi copies only the items (and their channel hauls). The kit's "Clone Rig" preference that switches Propagate Item itself to cloning is a separate menu entry here instead. *Provisional.*
-- PKT-Q04 **Propagate Children.** Built: the last-picked item's children with everything under them are copied under every other target, keeping their local transforms (the kit parents without keeping the world place); mesh children become instances, others plain copies. Refused when the host has no children; a target inside the host's own branch is skipped. *Provisional.*
-- PKT-Q05 **Replace with Instance.** Built: the last-picked item must be a mesh (an instance stands for its source); each other selected item is replaced by an instance with its name, Items-list place, parent, eye, children (kept in the world) and whole world transform including scale. Left alone (the kit skips Group Locators as targets but then deletes them with their children; Operandi keeps them): Group Locators, texture items, environments, ancestors of the mesh and its own instances. *Provisional.*
-- PKT-Q10 **Center edits keep Mesh Instances in place.** Built (the maintainer, 2026-12-24): Center to Bounding Box, Center to Pivot and the other center edits now work on a mesh that has instances; each instance takes the opposite of the mesh's point rebase, so it shows the points where they were, and its children stay where they are. An instance's own center is still refused (it would move its source's points). The kit's Set Item Center and Select by Name Index are left to a kit.
-
 ## Snap aim on every axis-locked drag (SN2-30b, GitHub #1919, 2026-12-21)
 
 - **SAX-Q1 (provisional):** SN2-30b was measured on Move's arrows: the

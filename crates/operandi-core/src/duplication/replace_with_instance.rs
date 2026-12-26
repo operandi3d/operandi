@@ -5,7 +5,7 @@
 //! 2.1 (`replace_with_instance.py`), Copyright (c) 2025 Dmytro Holub, MIT
 //! (`LICENSES/MIT-h3d_propagate_tools.txt`). Only the behaviour is taken.
 //!
-//! Rules (provisional, SPECIFICATION_QUESTIONS.md PKT-Q05):
+//! Rules (provisional, docs/questions/propagate-kit.md, PKT-Q05):
 //! - The source must be a mesh; an instance stands for its own source.
 //! - Group Locators are left alone (the kit skips them as targets), and so
 //!   is anything Propagate can't place, an ancestor of the source (its

@@ -6,7 +6,7 @@
 //! Leonard Billeke, MIT (`LICENSES/MIT-h3d_propagate_tools.txt`). Only the
 //! behaviour is taken; the kit's Modo calls are not.
 //!
-//! Rules (provisional, SPECIFICATION_QUESTIONS.md PKT-Q01..Q03):
+//! Rules (provisional, docs/questions/propagate-kit.md, PKT-Q01..Q03):
 //! - The source is the last-picked item (or `item:`), the targets are the
 //!   other selected items. Texture items and environments take no part.
 //! - `mode:instance` (default): a mesh source gives Mesh Instances of the

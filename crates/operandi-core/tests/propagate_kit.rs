@@ -1,7 +1,7 @@
 //! The Propagate kit port (h3d_propagate_tools, MIT; DEPENDENCIES.md):
 //! Propagate Item (and its group and copy forms), Propagate Children,
 //! Replace with Instance, and the Center commands on instanced meshes.
-//! Acceptance criteria (provisional, SPECIFICATION_QUESTIONS.md PKT):
+//! Acceptance criteria (provisional, docs/questions/propagate-kit.md, PKT):
 //!
 //! 1. Propagate Item puts a Mesh Instance of the last-picked mesh at every
 //!    other selected item: that item's position and rotation, the source's
