@@ -76,7 +76,8 @@ pub(crate) const PARTICLES_FORMAT_NO_VALUES: u8 = 1;
 /// Every frame's cloth (stage 6), laid out like the particles; only
 /// written when there is cloth.
 const TAG_CLOTHS: [u8; 4] = *b"CLTH";
-pub(crate) const CLOTHS_FORMAT: u8 = 3;
+pub(crate) const CLOTHS_FORMAT: u8 = 4;
+pub(crate) const CLOTHS_FORMAT_NO_RODS: u8 = 3;
 pub(crate) const CLOTHS_FORMAT_NO_TEARS: u8 = 2;
 pub(crate) const CLOTHS_FORMAT_NO_VALUES: u8 = 1;
 /// Every frame's material points (stage 8), laid out like the particles;
@@ -98,9 +99,11 @@ pub(crate) const SMOKES_FORMAT: u8 = 2;
 pub(crate) const SMOKES_FORMAT_DENSE: u8 = 1;
 /// Every frame's whitewater (spray, foam and bubbles), laid out like the
 /// particles; only written when a liquid makes whitewater. It is the
-/// whitewater's whole state, so a resume needs nothing else.
+/// whitewater's whole state, so a resume needs nothing else. Format 2
+/// added each particle's age and simulation values; format 1 still reads.
 const TAG_WHITEWATERS: [u8; 4] = *b"WHWT";
-pub(crate) const WHITEWATERS_FORMAT: u8 = 1;
+pub(crate) const WHITEWATERS_FORMAT: u8 = 2;
+pub(crate) const WHITEWATERS_FORMAT_NO_VALUES: u8 = 1;
 pub(crate) const PATH_CPU: u8 = 0;
 pub(crate) const PATH_GPU: u8 = 1;
 pub(crate) const CODEC_STORED: u8 = 0;

@@ -317,8 +317,10 @@ impl ParticleWorld {
                 let from = walls.as_ref().map(|_| p.positions.clone());
                 self.move_particles(system, p, (frame, fields), t1, h);
                 if system.keep_apart {
-                    crate::particle_cohesion::cohere(system, p, h);
+                    // Apart first: a hold sets the speed it needs, which
+                    // Keep Apart's moves mustn't change after it.
                     keep_apart(system, p, h);
+                    crate::particle_cohesion::cohere(system, p, h);
                 }
                 if system.collide && afloat.is_empty() {
                     let keep = self.collide(system, p, &colliders[k as usize], h, None);
