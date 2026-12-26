@@ -18,6 +18,7 @@ pub(crate) fn rows(ui: &mut Ui, id: egui::Id, c: &mut ColorByValue) {
             .data_mut(|d| d.get_temp(key))
             .unwrap_or_else(|| c.value.clone());
         let field = ui.add(egui::TextEdit::singleline(&mut text).hint_text("none"));
+        crate::numeric_tab::register(ui, &field, Some(&text));
         if field.has_focus() {
             text.retain(|ch| ch.is_ascii_alphanumeric() || ch == '_');
             ui.data_mut(|d| d.insert_temp(key, text));
