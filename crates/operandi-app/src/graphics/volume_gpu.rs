@@ -29,6 +29,7 @@
 //! loads, trilinear) for the texel it came from, then the bricks there.
 //! The voxels stay as read; only the field is new on the card.
 use crate::graphics::volume_light::{LightGrids, Made, Sources};
+use crate::graphics::volume_scene_lights::{self, NoLights};
 use crate::item_kinds_gpu::{Frame, KindRenderer, Targets};
 use egui_wgpu::wgpu::{self, util::DeviceExt};
 use operandi_core::volume::Volume;
@@ -61,6 +62,8 @@ struct Resident {
 
 struct Prepared {
     groups: Vec<wgpu::BindGroup>,
+    /// The view's scene lights (group 1), shared by its volumes.
+    scene: wgpu::BindGroup,
     /// The view's camera when they were made: a view whose camera moved
     /// since draws with the moving budget.
     camera: [f32; 24],
@@ -81,6 +84,10 @@ pub struct Renderer {
     frame: u64,
     /// Each drawn volume's light grid (volume_light.rs).
     light: LightGrids,
+    /// The scene lights' bind group layout, and what a view without them
+    /// binds (volume_scene_lights.rs).
+    scene_layout: wgpu::BindGroupLayout,
+    no_lights: NoLights,
 }
 
 /// Samples one volume may take in a frame while the view stands still
@@ -195,6 +202,12 @@ struct Volume {
   rest_dims: vec4<f32>,
   // The field's cells per axis; w how much it squeezes (empty jumps).
   field: vec4<f32>,
+  // Scene lights (volume_scene_lights.rs): (count, 0, 0, 0), their places
+  // in the light table, and toward each in box space: a direction (w 0)
+  // or the light's place (w 1). No count: the item's own light.
+  scene: vec4<f32>,
+  scene_index: vec4<f32>,
+  scene_light: array<vec4<f32>, 4>,
 };
 @group(0) @binding(0) var<uniform> cam: Camera;
 @group(0) @binding(1) var<uniform> vol: Volume;
@@ -342,25 +355,19 @@ fn inside(p: vec3<f32>) -> bool {
   return all(p >= vec3<f32>(0.0)) && all(p <= vol.dims.xyz);
 }
 
-// Light reaching box-space point `p` from the light grid.
-fn light_at(p: vec3<f32>) -> f32 {
-  if (vol.shadow.x <= 0.001) { return 1.0; }
-  return textureSampleLevel(light_tex, smooth_sampler, p / vol.dims.xyz, 0.0).r;
+// Light reaching box-space point `p` from the light grid, one channel
+// per light (the item's own light is the first).
+fn light_at(p: vec3<f32>) -> vec4<f32> {
+  if (vol.shadow.x <= 0.001) { return vec4<f32>(1.0); }
+  return textureSampleLevel(light_tex, smooth_sampler, p / vol.dims.xyz, 0.0);
 }
 
-// One cell of the light grid: the light left after marching from the
-// cell's centre toward the light, through Shadow Reach voxels of smoke.
-// Shadow Steps sets how finely: 6 puts samples half a cell apart.
-@compute @workgroup_size(4, 4, 4) fn light_grid(@builtin(global_invocation_id) id: vec3<u32>) {
-  let size = textureDimensions(light_out);
-  if (any(id >= size)) { return; }
-  let p = (vec3<f32>(id) + 0.5) / vec3<f32>(size) * vol.dims.xyz;
-  let cell = max(max(vol.dims.x / f32(size.x), vol.dims.y / f32(size.y)), vol.dims.z / f32(size.z));
-  let reach = vol.shadow.z;
-  let spacing = cell * 3.0 / max(vol.shadow.y, 1.0);
+// The light left after marching from `p` along unit `dir` (box space)
+// through `reach` voxels of smoke, samples `spacing` apart.
+fn light_through(p: vec3<f32>, dir: vec3<f32>, reach: f32, spacing: f32) -> f32 {
   let n = clamp(i32(ceil(reach / max(spacing, 0.5))), 1, LIGHT_STEPS);
   let dv = reach / f32(n);
-  let step = vol.light_dir.xyz * dv;
+  let step = dir * dv;
   var q = p + step * 0.5;
   var tau = 0.0;
   for (var i = 0; i < LIGHT_STEPS; i = i + 1) {
@@ -369,7 +376,38 @@ fn light_at(p: vec3<f32>) -> f32 {
     if (s.x > 0.0) { tau = tau + s.x * vol.march.y * dv; }
     q = q + step;
   }
-  textureStore(light_out, id, vec4<f32>(exp(-tau * vol.shadow.x), 0.0, 0.0, 1.0));
+  return exp(-tau * vol.shadow.x);
+}
+
+// One cell of the light grid: the light left after marching from the
+// cell's centre toward each light, through Shadow Reach voxels of smoke
+// (or up to a light inside that reach). Shadow Steps sets how finely: 6
+// puts samples half a cell apart.
+@compute @workgroup_size(4, 4, 4) fn light_grid(@builtin(global_invocation_id) id: vec3<u32>) {
+  let size = textureDimensions(light_out);
+  if (any(id >= size)) { return; }
+  let p = (vec3<f32>(id) + 0.5) / vec3<f32>(size) * vol.dims.xyz;
+  let cell = max(max(vol.dims.x / f32(size.x), vol.dims.y / f32(size.y)), vol.dims.z / f32(size.z));
+  let spacing = cell * 3.0 / max(vol.shadow.y, 1.0);
+  if (vol.scene.x < 0.5) {
+    let own = light_through(p, vol.light_dir.xyz, vol.shadow.z, spacing);
+    textureStore(light_out, id, vec4<f32>(own, 1.0, 1.0, 1.0));
+    return;
+  }
+  var out = vec4<f32>(1.0);
+  for (var k = 0; k < i32(vol.scene.x); k = k + 1) {
+    let l = vol.scene_light[k];
+    var dir = l.xyz;
+    var reach = vol.shadow.z;
+    if (l.w > 0.5) {
+      let to = l.xyz - p;
+      let far = length(to);
+      dir = to / max(far, 1e-6);
+      reach = min(reach, far);
+    }
+    out[k] = light_through(p, dir, max(reach, 1e-3), spacing);
+  }
+  textureStore(light_out, id, out);
 }
 
 fn srgb(c: vec3<f32>) -> vec3<f32> {
@@ -463,8 +501,14 @@ fn scene_distance(pixel: vec2<i32>, dir: vec3<f32>) -> f32 {
     let sigma = s.x * vol.march.y;
     if (sigma > 1e-7) {
       let a = 1.0 - exp(-sigma * step_vox);
-      let sh = light_at(p);
-      let lit = vol.smoke.rgb * (vol.shadow.w + (1.0 - vol.shadow.w) * sh) * vol.light_color.rgb;
+      var lit: vec3<f32>;
+      if (vol.scene.x > 0.5) {
+        let shine = scene_light_at((vol.box_to_world * vec4<f32>(p, 1.0)).xyz, light_at(p));
+        lit = vol.smoke.rgb * (vec3<f32>(vol.shadow.w) + (1.0 - vol.shadow.w) * shine);
+      } else {
+        let sh = light_at(p).r;
+        lit = vol.smoke.rgb * (vol.shadow.w + (1.0 - vol.shadow.w) * sh) * vol.light_color.rgb;
+      }
       acc = acc + trans * lit * a;
       trans = trans * (1.0 - a);
     }
@@ -507,14 +551,27 @@ const DEPTH_MULTI: &str = r#"
 fn scene_depth(p: vec2<i32>) -> f32 { return textureLoad(depth_texture, p, 0); }
 "#;
 
+/// The ray marcher's whole shader, for single or multisampled depth.
+fn shader_source(multi: bool) -> String {
+    SHADER.replace(
+        "//{depth_binding}",
+        if multi { DEPTH_MULTI } else { DEPTH_SINGLE },
+    ) + crate::graphics::volume_scene_lights::SHADER
+}
+
 /// What volume `p`'s light grid is made from, read off its settings rows
 /// (`uniform`), with the grid's size.
 fn light_made(rows: &[u8], p: &Payload) -> Made {
     let word = |i: usize| u32::from_le_bytes(rows[i * 4..i * 4 + 4].try_into().unwrap());
     let float = |i: usize| f32::from_bits(word(i));
     // dims, density, shadow strength, steps and reach, light, rest box,
-    // field.
-    let used = (32..35).chain([45, 48, 49, 50]).chain(52..55).chain(68..76);
+    // field, scene lights.
+    let scene = SCENE_ROW * 4..(SCENE_ROW + crate::graphics::volume_scene_lights::ROWS) * 4;
+    let used = (32..35)
+        .chain([45, 48, 49, 50])
+        .chain(52..55)
+        .chain(68..76)
+        .chain(scene);
     let dims = glam::DVec3::new(float(32).into(), float(33).into(), float(34).into());
     Made {
         sources: [
@@ -525,6 +582,12 @@ fn light_made(rows: &[u8], p: &Payload) -> Made {
         settings: used.map(word).collect(),
     }
 }
+
+/// The uniform's first scene light row (`Volume::scene` in the shader).
+const SCENE_ROW: usize = 19;
+
+/// The uniform's size in floats.
+const UNIFORM_FLOATS: usize = (SCENE_ROW + crate::graphics::volume_scene_lights::ROWS) * 4;
 
 /// Uniform bytes for one volume.
 fn uniform(
@@ -634,8 +697,15 @@ fn uniform(
             ],
             None => vec![1.0, 1.0, 1.0, 1.0],
         },
+        crate::graphics::volume_scene_lights::rows(
+            frame.lights.as_ref(),
+            v.scene_lights,
+            box_to_world,
+            dims,
+        ),
     ]
     .concat();
+    debug_assert_eq!(rows.len(), UNIFORM_FLOATS);
     rows.iter().flat_map(|f| f.to_le_bytes()).collect()
 }
 
@@ -709,16 +779,14 @@ impl Renderer {
 
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, targets: Targets) -> Self {
         let multi = targets.samples > 1;
-        let source = SHADER.replace(
-            "//{depth_binding}",
-            if multi { DEPTH_MULTI } else { DEPTH_SINGLE },
-        );
+        let source = shader_source(multi);
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Operandi VDB volume shader"),
             source: wgpu::ShaderSource::Wgsl(source.into()),
         });
         let layout = Self::bind_layout(device, multi);
-        let pipeline = Self::pipeline(device, &shader, &layout, targets);
+        let scene_layout = volume_scene_lights::layout(device);
+        let pipeline = Self::pipeline(device, &shader, [&layout, &scene_layout], targets);
         let sampler = Self::sampler(device);
         let ramp = Self::ramp(device, queue);
         let no_field = Self::no_field(device, queue);
@@ -734,6 +802,8 @@ impl Renderer {
             prepared: HashMap::new(),
             frame: 0,
             light,
+            scene_layout,
+            no_lights: NoLights::new(device),
         }
     }
 
@@ -820,12 +890,12 @@ impl Renderer {
     fn pipeline(
         device: &wgpu::Device,
         shader: &wgpu::ShaderModule,
-        layout: &wgpu::BindGroupLayout,
+        layouts: [&wgpu::BindGroupLayout; 2],
         targets: Targets,
     ) -> wgpu::RenderPipeline {
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Operandi VDB volume"),
-            bind_group_layouts: &[layout],
+            bind_group_layouts: &layouts,
             push_constant_ranges: &[],
         });
         device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -1084,8 +1154,15 @@ impl KindRenderer for Renderer {
             }));
         }
         let camera = *frame.camera;
-        self.prepared
-            .insert(frame.view, Prepared { groups, camera });
+        let scene = (self.no_lights).group(frame.device, &self.scene_layout, frame.lights.as_ref());
+        self.prepared.insert(
+            frame.view,
+            Prepared {
+                groups,
+                scene,
+                camera,
+            },
+        );
         // Volumes not drawn in any view for a while leave the card.
         let now = self.frame;
         self.resident
@@ -1107,6 +1184,7 @@ impl KindRenderer for Renderer {
             return;
         };
         pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(1, &p.scene, &[]);
         for group in &p.groups {
             pass.set_bind_group(0, group, &[]);
             pass.draw(0..36, 0..1);
@@ -1243,7 +1321,7 @@ mod tests {
         bricks.atlas_bricks = [1, 1, 1];
         bricks.atlas = vec![[0x3c00; 2]; BRICK.pow(3) as usize];
         let textures = Renderer::upload(device, queue, &bricks);
-        let source = SHADER.replace("//{depth_binding}", DEPTH_SINGLE)
+        let source = shader_source(false)
             + r#"
 @group(0) @binding(8) var<storage, read_write> result: array<vec2<f32>>;
 @compute @workgroup_size(1) fn edge_samples(@builtin(global_invocation_id) id: vec3<u32>) {
@@ -1263,7 +1341,7 @@ mod tests {
             compilation_options: Default::default(),
             cache: None,
         });
-        let mut uniform = [0.0f32; 76];
+        let mut uniform = [0.0f32; UNIFORM_FLOATS];
         uniform[36..39].copy_from_slice(&[1.0, 1.0, 1.0]); // atlas
         uniform[68..71].copy_from_slice(&[24.0, 8.0, 8.0]); // rest_dims
         let params = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -1336,8 +1414,8 @@ mod tests {
 
     #[test]
     fn the_shader_compiles_for_single_and_multisampled_depth() {
-        for depth in [DEPTH_SINGLE, DEPTH_MULTI] {
-            let source = SHADER.replace("//{depth_binding}", depth);
+        for multi in [false, true] {
+            let source = shader_source(multi);
             crate::material_gpu::valid(&source).expect("the volume shader validates");
         }
     }
