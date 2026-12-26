@@ -153,11 +153,7 @@ fn check_center_edit(scene: &Scene, id: u64) -> Result<()> {
         && (item.instance_of.is_some()
             || item.mesh_stack.is_some()
             || item.multires.is_some()
-            || item.mesh.attributes.solid_sketch.is_some()
-            || scene
-                .items
-                .iter()
-                .any(|other| other.instance_of == Some(id)))
+            || item.mesh.attributes.solid_sketch.is_some())
     {
         return Err("Center editing needs an independent base mesh".into());
     }
@@ -176,16 +172,62 @@ fn keep_geometry(
     let [points, family] = shifts.map(DMat4::from_translation);
     let old = scene.world_matrix(id)?;
     let children = child_worlds(scene, id)?;
+    let instances = instance_worlds(scene, id)?;
     edit(scene)?;
     let actual = scene.world_matrix(id)?;
     let item = scene.item_mut(id).ok_or("Missing item")?;
+    let mut rebase = DMat4::IDENTITY;
     if item.is_mesh() {
-        let rebase = inverse(actual)? * points * old;
+        rebase = inverse(actual)? * points * old;
         item.mesh = crate::item_transform_ops::bake_mesh(&item.mesh, rebase).into();
     }
     for (child, world) in children {
         write_item_world(scene, child, family * world)?;
     }
+    keep_instances(scene, instances, rebase)
+}
+
+/// One Mesh Instance of a changed mesh: its id, where it and its direct
+/// children are in the world.
+type KeptInstance = (u64, DMat4, Vec<(u64, DMat4)>);
+
+/// Every Mesh Instance showing mesh `id` (directly or through another
+/// instance), parents first, with its world matrix and its children's.
+fn instance_worlds(scene: &Scene, id: u64) -> Result<Vec<KeptInstance>> {
+    let mut out = scene
+        .items
+        .iter()
+        .filter(|i| i.instance_of.is_some() && scene.instance_source(i.id) == Some(id))
+        .map(|i| Ok((i.id, scene.world_matrix(i.id)?, child_worlds(scene, i.id)?)))
+        .collect::<Result<Vec<_>>>()?;
+    out.sort_by_key(|&(i, _, _)| depth(scene, i));
+    Ok(out)
+}
+
+/// How many parents item `id` has.
+fn depth(scene: &Scene, id: u64) -> usize {
+    std::iter::successors(scene.item(id).and_then(|i| i.parent), |&p| {
+        scene.item(p).and_then(|i| i.parent)
+    })
+    .take(scene.items.len())
+    .count()
+}
+
+/// The shared points moved by `rebase` in the mesh's own space, so each
+/// instance takes the opposite move and shows them where they were; its
+/// children stay where they are (Propagate kit port, PKT-Q10).
+fn keep_instances(scene: &mut Scene, kept: Vec<KeptInstance>, rebase: DMat4) -> Result<()> {
+    if kept.is_empty() {
+        return Ok(());
+    }
+    let undo = inverse(rebase)?;
+    for (instance, world, children) in kept {
+        write_item_world(scene, instance, world * undo)?;
+        for (child, world) in children {
+            write_item_world(scene, child, world)?;
+        }
+    }
+    scene.sync_instances(None);
     Ok(())
 }
 

@@ -33,6 +33,9 @@ drag), mesh instances and Replicators.
 - `best_fit.rs`, `merge_instance.rs`: Convert to Instancer support and
   Merge Instance.
 - `radial.rs`: analytic face primitives used by the radial tools.
+- `propagate_item.rs`, `propagate_children.rs`, `replace_with_instance.rs`:
+  Propagate and Replace with Instance, the Duplicate tab's last two
+  Instances buttons (ported from the h3d_propagate_tools kit, MIT).
 
 ## Testing
 
