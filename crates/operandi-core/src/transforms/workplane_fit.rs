@@ -352,9 +352,10 @@ fn fit_points(
     }
 }
 
-/// WP-28: the first selected item's position and axes, without its scale.
+/// WP-28: the position and axes, without the scale, of the item picked
+/// first (`selected_items` starts with the one picked last).
 fn fit_item(scene: &Scene) -> Option<(DVec3, DMat3)> {
-    let first = *scene.selected_items().first()?;
+    let first = *scene.picked_items().first()?;
     let world = scene.world_matrix(first).ok()?;
     let x = world.x_axis.truncate();
     let y = world.y_axis.truncate();

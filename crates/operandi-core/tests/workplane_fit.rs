@@ -553,6 +553,36 @@ fn wp28_items_take_the_first_items_position_and_axes() {
     assert!(w.frame().abs_diff_eq(expected, 1e-9), "{}", w.frame());
 }
 
+/// WP-28: with several items the one picked first sets the plane, not the
+/// one picked last.
+#[test]
+fn wp28_the_item_picked_first_sets_the_plane() {
+    let mut e = box_editor(Mode::Item);
+    let mut ids = vec![e.scene.selection.item.unwrap()];
+    for _ in 0..2 {
+        e.scene.new_mesh().unwrap();
+        ids.push(e.scene.selection.item.unwrap());
+    }
+    for (&id, at) in ids.iter().zip([3., 6., 9.]) {
+        let item = e.scene.item_mut(id).unwrap();
+        item.transform.translation = DVec3::new(at, 0., 0.);
+        item.transform.rotation = DVec3::new(0., (10. * at).to_radians(), 0.);
+    }
+    // Picked in another order than the Item List's.
+    for (order, at) in [([1, 2, 0], 6.), ([2, 0, 1], 9.), ([0, 1, 2], 3.)] {
+        e.dispatch(Command::SelectItems(vec![ids[order[0]]]))
+            .unwrap();
+        for &later in &order[1..] {
+            e.dispatch(Command::ToggleItemSelection(ids[later]))
+                .unwrap();
+        }
+        let w = fit_workplane(&e.scene, 0);
+        assert!(close(w.center, DVec3::new(at, 0., 0.)), "{}", w.center);
+        let expected = DMat3::from_rotation_y((10. * at).to_radians());
+        assert!(w.frame().abs_diff_eq(expected, 1e-9), "{}", w.frame());
+    }
+}
+
 /// WP-42: in Items mode with nothing selected the plane is fixed with its
 /// centre and rotation all zero, whichever way the view faces.
 #[test]

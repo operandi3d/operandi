@@ -115,7 +115,8 @@ report a problem.
     it moves onto the selection and turns to face it, even when the
     selection is slanted, and stays there while you orbit. One polygon
     puts the plane on that polygon, with its lines along the polygon's
-    longest side; points, edges and items work too, and with nothing
+    longest side; points, edges and items work too (with several items it
+    uses the one you picked first), and with nothing
     selected it lies on the visible mesh. Click it while it's lit to turn
     it off: the plane goes back to automatic and its grid is hidden. The
     ground grid stays either way: **Show Grid** in **Viewport Properties**
