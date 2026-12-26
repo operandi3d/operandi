@@ -1,6 +1,6 @@
 # Node graphs: domains
 
-**Draft 10, 2026-12-21** (a step node makes its mesh the active item and Properties shows the step, NG-287a; **Draft 9, 2026-12-20**: tool presets on the graph from the 5.2 mockup: a canvas beside the form, preset tabs, the chain's layout and edits, read-only factory presets, every edit an undo step, NG-294..299; the step badge and the small orange ▸ mark of the card look, NG-460, NG-465; a stack unfolds on the rig as an open group keeping its ports, NG-465; Mesh Stack graph settled with Sylvain: free layout, order from wires only, drop a step on a chain wire, unplugged steps, delete joins, linked meshes, a stack unfolds and edits on the rig: NG-459..466; group E settled: no inner branches yet, reach bands, shared value nodes, tool form first, bake, stash step, rig to mesh wires; reference nodes; groups per domain; accepted targets). Part of the node graph specification. Pages 02 to
+**Draft 11, 2026-12-25** (going into a group on a Node Material graph, NG-311a; **Draft 10, 2026-12-21**: a step node makes its mesh the active item and Properties shows the step, NG-287a; **Draft 9, 2026-12-20**: tool presets on the graph from the 5.2 mockup: a canvas beside the form, preset tabs, the chain's layout and edits, read-only factory presets, every edit an undo step, NG-294..299; the step badge and the small orange ▸ mark of the card look, NG-460, NG-465; a stack unfolds on the rig as an open group keeping its ports, NG-465; Mesh Stack graph settled with Sylvain: free layout, order from wires only, drop a step on a chain wire, unplugged steps, delete joins, linked meshes, a stack unfolds and edits on the rig: NG-459..466; group E settled: no inner branches yet, reach bands, shared value nodes, tool form first, bake, stash step, rig to mesh wires; reference nodes; groups per domain; accepted targets). Part of the node graph specification. Pages 02 to
 04 say what every node graph shares. This page says what each **domain**
 adds on top: its levels, node kinds, types, what a wire is in its data,
 when it evaluates, and what it refuses. Rules continue the numbering,
@@ -477,6 +477,28 @@ give the same result from the same values.
   with its interface inputs and outputs (Sylvain, 2026-12-13, Q32); imported
   node graphs open as groups. A group input's own value is the interface
   input's value.
+  - **NG-311a** **Going into a group on a Node Material graph** (plan
+    3.2, first part; Sylvain, 2026-12-25). The graph stays read only.
+    - A **group node** of an imported Blender graph, and each **MaterialX
+      nodegraph** the material reaches, shows as **one closed group
+      card**: drawn like a closed rig group (▸ before its name, the
+      double contour, the go-in mark, NG-81), with an input for each
+      wire coming in and an output for each wire going out. A
+      nodegraph's own nodes no longer show beside the others.
+    - Port names on a nodegraph card: an output is named by the inside
+      node it comes from (`m`, or `m.<output>` when that output isn't
+      `out`); an input by the inside node and input it feeds (`m.in1`).
+    - **Going in** (double-click the go-in mark, NG-153) shows only the
+      group's nodes. A Blender group shows its own Group Input and Group
+      Output nodes; a nodegraph gets a **Group Input** node for the wires
+      coming in and a **Group Output** node for the wires going out,
+      with the same port names as its card. A group inside a group opens
+      the same way.
+    - The trail adds the group's name (`Scene › Wood › Grain › NG`);
+      Ctrl+Up and the trail go back out (NG-153). Its level address is
+      `mtlxgroup:<graph id>-<step>…` (NG-360).
+    - Nothing saved changes: the file keeps its groups and nodegraphs as
+      they were read.
 - **NG-312** **Mesh**: a group of steps sits **on the main chain** with
   one `mesh` input and one `mesh` output (plus any value, selection or
   falloff ports it exposes). The Mesh Stack list shows it as a folder

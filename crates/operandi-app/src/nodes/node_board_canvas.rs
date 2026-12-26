@@ -9,7 +9,7 @@
 use crate::node_canvas::canvas::{BoxFrame, CanvasInput, CanvasOutput, show_with_box_extras};
 use crate::node_canvas::events::{CanvasEvent, WireDrop};
 use crate::node_canvas::model::{
-    BoxId, BoxLook, CanvasBox, CanvasModel, Interaction, Port, PortDrag, PortRef, Side, Stub, Wire,
+    BoxId, CanvasBox, CanvasModel, DotShape, Interaction, Port, PortDrag, PortRef, Side, Stub, Wire,
 };
 use crate::node_canvas::nav::SimpleNav;
 use crate::node_canvas::style::{
@@ -17,6 +17,7 @@ use crate::node_canvas::style::{
     PortPick, SmallText, StubColour, StubRing, StubStyle, TextSize, WireWidth, ZoomLimits,
 };
 use crate::node_canvas::view::{CanvasView, Transform};
+use crate::nodes::material_look;
 use crate::nodes::node_edit_ui::{BoardAction, BoardState, board_menu, box_value};
 use crate::nodes::node_material_ui::GraphWindow;
 use crate::theme;
@@ -90,17 +91,12 @@ const VALUE_PAD: f32 = 6.;
 const DIM: f32 = 0.45;
 const FILL_MIN: f32 = 0.8;
 /// Theme tints (gamma multipliers).
-const FREE_HEADER: f32 = 0.45;
-const MIX_HEADER: f32 = 0.18;
-const LAYER_HEADER: f32 = 0.28;
-const OUTLINE_TINT: f32 = 0.3;
 const UNTARGETED_PORT: f32 = 0.4;
 const INPUT_LABEL: f32 = 0.85;
 const OUTPUT_LABEL: f32 = 0.6;
 const VALUE_TEXT: f32 = 0.6;
 const DRIVEN_TEXT: f32 = 0.4;
 const LOCKED_WIRE: f32 = 0.35;
-const FREE_WIRE: f32 = 0.85;
 const PADLOCK: f32 = 0.7;
 /// The padlock (NE-05), in page units: its place left of the header's
 /// right end, its shackle radius and its body; in points its stroke and
@@ -234,7 +230,13 @@ pub(crate) fn board_style() -> CanvasStyle {
         ..CanvasStyle::default()
     };
     let p = &mut style.paint;
-    p.background = Some(theme::workspace::list());
+    // The card look (plan 3.5, NG-90b): the rig's page, dot grid and node
+    // cards; wires show their direction and unwired ports fade (NG-130a,
+    // NG-111).
+    p.background = Some(crate::node_canvas::schematic_look::CANVAS);
+    p.card = Some(crate::node_canvas::schematic_look::card());
+    p.wire_arrows = true;
+    p.hollow_unwired = true;
     p.wire_width = WireWidth::Fixed(WIRE_WIDTH);
     p.drag_width = Some(WireWidth::Fixed(DRAG_WIDTH));
     p.drag_under = true;
@@ -253,7 +255,8 @@ pub(crate) fn board_style() -> CanvasStyle {
     p.title = TITLE;
     p.label = LABEL;
     p.corner = CORNER;
-    p.header_corners = HeaderCorners::All;
+    p.header_corners = HeaderCorners::Top;
+    p.label_colour = Some(crate::node_canvas::schematic_look::PORT_TEXT);
     style
 }
 
@@ -327,11 +330,6 @@ fn fade(b: &NodeBox) -> f32 {
 
 fn board_box(board: &Board, b: &NodeBox, at: Pos2, selected: bool) -> CanvasBox {
     let fade = fade(b);
-    let header = match b.role {
-        Role::Free => theme::orange().gamma_multiply(FREE_HEADER * fade),
-        Role::Mix(_) => theme::text().gamma_multiply(MIX_HEADER),
-        _ => theme::text().gamma_multiply(LAYER_HEADER * fade),
-    };
     let inputs = b
         .inputs
         .iter()
@@ -354,17 +352,13 @@ fn board_box(board: &Board, b: &NodeBox, at: Pos2, selected: bool) -> CanvasBox 
         title: b.title.clone(),
         icon: None,
         header_h: HEADER_H,
-        look: BoxLook {
-            strip: None,
-            fill: theme::panel().gamma_multiply(fade.max(FILL_MIN)),
-            header: Some(header),
-            outline: theme::text().gamma_multiply(OUTLINE_TINT),
-            text: theme::text().gamma_multiply(fade),
-            // The board draws its own padlock (`paint_extras`).
-            locked: false,
-            pinned: false,
-            ..BoxLook::default()
-        },
+        // The card look with the box's family stripe (plan 3.5, NG-92);
+        // the board draws its own padlock (`paint_extras`).
+        look: material_look::node_look(
+            theme::text().gamma_multiply(fade),
+            material_look::family(&b.role),
+            fade.max(FILL_MIN),
+        ),
         selected,
         movable: true,
         // Set by `board_canvas`, which has the Shader Tree.
@@ -393,15 +387,17 @@ fn input_port(board: &Board, b: &NodeBox, k: usize, s: &Socket) -> Port {
         (Some(_), _) | (None, None) => PortDrag::Refuse(MIXING_LOCKED.into()),
         (None, Some(_)) => PortDrag::Pan,
     };
-    let colour = if s.driven {
-        theme::orange()
-    } else if s.target.is_some() {
-        theme::text()
-    } else {
-        theme::text().gamma_multiply(UNTARGETED_PORT)
+    // Its MaterialX type's icon (NG-110); a row that takes no wires keeps
+    // a small hollow dot (NG-111, plan 3.5).
+    let (colour, shape) = match &s.target {
+        Some(_) => material_look::port_look(&s.ty),
+        None => (
+            theme::text().gamma_multiply(UNTARGETED_PORT),
+            DotShape::Circle,
+        ),
     };
     Port {
-        shape: Default::default(),
+        shape,
         name: s.name.clone(),
         side: Side::Input,
         y: row_y(k),
@@ -426,14 +422,16 @@ pub(crate) fn output_port(b: &NodeBox, k: usize, name: &str) -> Port {
         (OUT, None) => PortDrag::Refuse(ONLY_FREE_OUTPUTS.into()),
         _ => PortDrag::None,
     };
+    // A free or kit node's output is its type; a layer's, a shader.
+    let (colour, shape) = material_look::port_look(b.output_type.as_deref().unwrap_or(""));
     Port {
-        shape: Default::default(),
+        shape,
         name: name.to_string(),
         side: Side::Output,
         y: row_y(k),
         label: b.inputs.is_empty().then(|| name.to_string()),
         label_colour: Some(theme::text().gamma_multiply(OUTPUT_LABEL * fade(b))),
-        colour: theme::text(),
+        colour,
         drag,
         drops_ignored: true,
         removable: false,
@@ -479,10 +477,12 @@ pub(crate) fn board_wires(board: &Board) -> (Vec<Wire>, Vec<Stub>) {
             }),
             _ => {}
         }
+        // The type's colour (NG-131); a locked wire stays grey.
         let colour = if l.locked {
             theme::text().gamma_multiply(LOCKED_WIRE)
         } else {
-            theme::orange().gamma_multiply(FREE_WIRE)
+            let ty = board.get(&l.from).and_then(|b| b.output_type.as_deref());
+            material_look::wire_colour(ty.unwrap_or(""))
         };
         wires.push(Wire {
             id: i.to_string(),
