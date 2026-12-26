@@ -11,7 +11,9 @@ The Schematic is one editor for every kind of box and wire in a scene. It shows 
 
 - **Scene**: the rig, on its workspaces (below).
 - **A Material Group**: its layers as a board. Window > Panels > Node View (**Ctrl+Shift+N**) and **Show as Nodes** in the Shader Tree open a group here, in the docked Schematic panel; with no Schematic in the layout, one docks under the views. Press **Ctrl+Shift+N** again to close it while it shows a material.
-- **A node graph**: the graph inside a Node Material layer. **Show Graph** opens it here. A node graph is read only.
+- **A node graph**: the graph inside a Node Material layer. **Show Graph** opens it here. A node graph is read only. A group in it (a group node of an imported graph, or a MaterialX nodegraph) shows as one closed group card, with ▸ before its name and a double outline. Double-click its go-in mark to see only its nodes, with **Group Input** and **Group Output** nodes for the wires that cross its edge; the trail adds the group's name.
+
+Material levels use the same cards as the rig: a dark page, grey cards with a coloured stripe down their left end for the kind of node (textures, layers, maths, the material output; a node the renderer can't show is red), and a type icon on each port that takes wires (a colour, a number, a vector, a shader…). Wires take the colour of what they carry and have an arrow that points the way the value flows. A row that takes no wire, such as a mix's blend mode, keeps a plain hollow dot. On a Node Material graph every port is a plain orange dot, since its ports have no types yet. The stripe colours on material levels are provisional.
 - **A group on the rig**: only the nodes inside it (see [Groups](#groups)).
 
 The bar at the top of every Schematic shows where you are, as a trail such as **Scene › Wood › Grain**. Click a part of the trail to go back to that level. With the pointer over the Schematic, **Ctrl+Up** (Cmd+Up on a Mac) goes up one level. A level you can't change says **Read only** in the bar.
@@ -231,6 +233,10 @@ A group gathers several nodes in a frame so a big rig reads in parts. Grouping o
 
   To take a node off the page but keep its wires, right-click it and choose **Remove from Page**.
 
+## Wiring (Material Groups)
+
+On a Material Group's board, drag from a free node's output (its dot on the right) to an input row, or from an empty input row to a free node's output, to wire them, as on the rig. Rows only take wires of their own type. Drag from a wired input to pick its wire up: let it go on another input to move it, or on empty space to remove it. A layer's output and the mixing nodes' wires are locked: the layers stack in the Shader Tree. To move the board, drag empty space. Each wire is one undo step.
+
 ## Delete, take off the page, hide (Material Groups)
 
 On a Material Group's board, three keys do three different things to the selected box, with the pointer over the board:
@@ -240,6 +246,17 @@ On a Material Group's board, three keys do three different things to the selecte
 - **H** (or right-click > **Hide Node**) folds it out of sight but keeps it on the board: double-click a stub, or **Show All**, shows it again.
 
 Each is one undo step, and none of them changes the render except Delete.
+
+## Value nodes (Material Groups)
+
+Right-click empty space on a Material Group's board and open **Add > Value** for the same value nodes as on the rig: **Math**, **Clamp**, **Linear Blend** and **Switch**. They have the rig's names and ports (A, B, Min, Max, Blend, Index), and the material is saved as standard MaterialX, so other MaterialX tools read it.
+
+- Select a **Math** node to change its **Operation** in the values panel on the right: Add, Subtract, Multiply, Divide, Minimum, Maximum or Power. The node's title shows the operation, such as Math (subtract). Its values and wires stay, and the change is one undo step.
+- A **Switch** has ten choices, A to J. **Index** picks one by position, rounded down: 0 gives A, 1 gives B, and so on. Below 0 gives A and above 9 gives J, whether that input is wired or not.
+- On a material, these nodes calculate as MaterialX does, which differs from the rig only at the edges: Linear Blend goes past A and B when Blend is outside 0 to 1, and Clamp gives Max when Min is above Max.
+- Expression isn't offered on materials: MaterialX has no node for a formula.
+
+The colour maths (Add, Subtract, Multiply and Mix for colours) are under **Add > Color**. **Invert** (one minus a number) is under **Add > Value**.
 
 ## Kit nodes (Material Groups)
 

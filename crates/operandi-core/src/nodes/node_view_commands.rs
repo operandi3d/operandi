@@ -14,7 +14,7 @@ use crate::{Command, Editor, Result};
 use serde_json::{Map, Value};
 
 /// The commands, for the registry's tests and Help.
-pub const NAMES: [&str; 11] = [
+pub const NAMES: [&str; 12] = [
     "operandi.nodes.add",
     "operandi.nodes.addToPage",
     "operandi.nodes.connect",
@@ -23,6 +23,7 @@ pub const NAMES: [&str; 11] = [
     "operandi.nodes.hide",
     "operandi.nodes.move",
     "operandi.nodes.removeFromPage",
+    "operandi.nodes.setOperation",
     "operandi.nodes.setValue",
     "operandi.nodes.show",
     "operandi.nodes.showAll",
@@ -120,6 +121,10 @@ pub fn script_command(e: &Editor, name: &str, a: &Map<String, Value>) -> Result<
                 [number(a, "x")?, number(a, "y")?],
             )],
             continuing: false,
+        },
+        "operandi.nodes.setOperation" => NodeEdit::SetOperation {
+            node: view_name(text(a, "node")?),
+            op: text(a, "op")?.to_string(),
         },
         "operandi.nodes.setValue" => NodeEdit::SetValue {
             node: view_name(text(a, "node")?),

@@ -248,6 +248,7 @@ pub(crate) fn box_value(
 pub(crate) fn board_values(
     ui: &mut Ui,
     board: &Board,
+    group: NodeId,
     tree: &operandi_core::shader_tree::ShaderTree,
     w: &mut crate::node_material_ui::GraphWindow,
     out: &mut Vec<BoardAction>,
@@ -258,7 +259,7 @@ pub(crate) fn board_values(
     };
     ui.strong(&b.title);
     if b.dimmed && b.role == Role::Free {
-        ui.weak("Feeds nothing yet: drag from its output to an input.");
+        ui.weak("Feeds nothing yet: wire its output to an input.");
     }
     match b.role {
         Role::Layer(id) | Role::Mix(id) => {
@@ -341,6 +342,9 @@ pub(crate) fn board_values(
             }
         }
         Role::Free => {
+            if let Some(op) = tree.free_math_op(group, &b.name) {
+                math_operation_menu(ui, group, &b.name, op, out);
+            }
             for s in &b.inputs {
                 let Value::Numbers(v) = &s.value else {
                     ui.horizontal(|ui| {
@@ -389,6 +393,44 @@ pub(crate) fn board_values(
     }
 }
 
+/// NG-271: a Math node's Operation, as on the rig; picking one saves the
+/// node as that operation's MaterialX node (one undo step).
+fn math_operation_menu(
+    ui: &mut Ui,
+    group: NodeId,
+    node: &str,
+    current: &operandi_core::nodes::value_nodes::MathOp,
+    out: &mut Vec<BoardAction>,
+) {
+    ui.horizontal(|ui| {
+        ui.label("Operation");
+        ComboBox::from_id_salt(("node-view-math-op", node))
+            .selected_text(current.label)
+            .show_ui(ui, |ui| {
+                for op in operandi_core::nodes::value_nodes::MATH_OPS {
+                    let edit = NodeEdit::SetOperation {
+                        node: node.to_string(),
+                        op: op.name.to_string(),
+                    };
+                    // UIC-04: every entry has a tooltip with its command line.
+                    let tip = format!(
+                        "Out = {}\n{}",
+                        op.formula,
+                        edit_line(group, &edit).unwrap_or_default()
+                    );
+                    if ui
+                        .selectable_label(op.name == current.name, op.label)
+                        .on_hover_text(tip)
+                        .clicked()
+                        && op.name != current.name
+                    {
+                        out.push(BoardAction::Edit(edit));
+                    }
+                }
+            });
+    });
+}
+
 fn node_view_set(
     m: &mut operandi_core::shader_tree::MaterialChannels,
     ch: operandi_core::shader_eval::Ch,
@@ -433,6 +475,9 @@ pub(crate) fn edit_line(group: NodeId, edit: &NodeEdit) -> Option<String> {
         NodeEdit::SetValue {
             node, input, value, ..
         } => format!("operandi.nodes.setValue {g} node:{node} input:{input} value:{value}"),
+        NodeEdit::SetOperation { node, op } => {
+            format!("operandi.nodes.setOperation {g} node:{node} op:{op}")
+        }
     })
 }
 

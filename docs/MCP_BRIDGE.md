@@ -2574,6 +2574,10 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.nodes.removeFromPage`** — Take boxes off a Material Group's board page; renders don't change.
   - `group` (integer, required): The Material Group's layer id.
   - `node` (string, required): Box names or node graph keys (free:Noise), comma-separated.
+- **`operandi.nodes.setOperation`** — Set a Math node's Operation (add, subtract, multiply, divide, min, max or power).
+  - `group` (integer, required): The Material Group's layer id.
+  - `node` (string, required): The Math node.
+  - `op` (string, required): add, subtract, multiply, divide, min, max or power.
 - **`operandi.nodes.setValue`** — Set a free node's input value (a number, or comma-separated numbers).
   - `group` (integer, required): The Material Group's layer id.
   - `node` (string, required): The free node.

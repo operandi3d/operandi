@@ -10,6 +10,7 @@ pub mod graph_view;
 pub mod kit_links;
 pub mod material_graph;
 pub mod material_graph_query;
+pub mod material_values;
 pub mod node_graph;
 pub mod node_graph_reader;
 pub mod node_material;

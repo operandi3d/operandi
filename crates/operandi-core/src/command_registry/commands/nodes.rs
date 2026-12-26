@@ -120,6 +120,15 @@ pub(super) const COMMANDS: &[Entry] = &[
         ])
         .args(&[arg("group", INT, N), arg("node", TEXT, N)])
         .undo(),
+    script("operandi.nodes.setOperation", Shading, "Sets a Math node's Operation on a Material Group's board (NG-271): add, subtract, multiply, divide, min, max or power. Its values and wires stay. One undo step.")
+        .operandi()
+        .headless("Set a Math node's Operation (add, subtract, multiply, divide, min, max or power).", &[
+            jreq("group", "integer", "The Material Group's layer id."),
+            jreq("node", "string", "The Math node."),
+            jreq("op", "string", "add, subtract, multiply, divide, min, max or power."),
+        ])
+        .args(&[arg("group", INT, N), arg("node", TEXT, N), arg("op", TEXT, N)])
+        .undo(),
     script("operandi.nodes.setValue", Shading, "Sets a free node's input value (NE-01). One undo step; a drag is one step on release.")
         .operandi()
         .headless("Set a free node's input value (a number, or comma-separated numbers).", &[

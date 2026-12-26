@@ -114,7 +114,9 @@ impl FreeNode {
     pub fn declared(&self) -> Vec<(String, String)> {
         let def = self
             .kind()
-            .and_then(|k| crate::materialx::stdlib::standard_def(k.nodedef));
+            .map(|k| k.nodedef.to_string())
+            .or_else(|| crate::nodes::material_values::nodedef(&self.category, &self.ty))
+            .and_then(|d| crate::materialx::stdlib::standard_def(&d));
         match def {
             Some(d) => d
                 .inputs
@@ -334,33 +336,29 @@ pub const CATALOG: &[Kind] = &[
         "vector2",
         "ND_texcoord_vector2"
     ),
-    kind!("Add", "Math", "add", "color3", "ND_add_color3"),
+    kind!("Add", "Color", "add", "color3", "ND_add_color3"),
     kind!(
         "Subtract",
-        "Math",
+        "Color",
         "subtract",
         "color3",
         "ND_subtract_color3"
     ),
     kind!(
         "Multiply",
-        "Math",
+        "Color",
         "multiply",
         "color3",
         "ND_multiply_color3"
     ),
-    kind!(
-        "Multiply (Float)",
-        "Math",
-        "multiply",
-        "float",
-        "ND_multiply_float"
-    ),
-    kind!("Mix", "Math", "mix", "color3", "ND_mix_color3"),
-    kind!("Mix (Float)", "Math", "mix", "float", "ND_mix_float"),
-    kind!("Clamp", "Math", "clamp", "float", "ND_clamp_float"),
-    kind!("Power", "Math", "power", "float", "ND_power_float"),
-    kind!("Invert", "Math", "invert", "float", "ND_invert_float"),
+    kind!("Mix", "Color", "mix", "color3", "ND_mix_color3"),
+    // NG-271: the shared value nodes, saved as MaterialX float nodes (a
+    // Math node starts as add; its Operation picks the node).
+    kind!("Math", "Value", "add", "float", "ND_add_float"),
+    kind!("Clamp", "Value", "clamp", "float", "ND_clamp_float"),
+    kind!("Linear Blend", "Value", "mix", "float", "ND_mix_float"),
+    kind!("Switch", "Value", "switch", "float", "ND_switch_float"),
+    kind!("Invert", "Value", "invert", "float", "ND_invert_float"),
     kind!("Remap", "Adjust", "remap", "float", "ND_remap_float"),
     kind!(
         "Smooth Step",
@@ -440,6 +438,12 @@ pub enum NodeEdit {
     /// NG-201: take boxes off the page (their wires stay), or put them back.
     RemoveFromPage(Vec<String>),
     AddToPage(Vec<String>),
+    /// NG-271: a Math node's Operation (`subtract`), which picks the
+    /// MaterialX node it is saved as; values and wires stay.
+    SetOperation {
+        node: String,
+        op: String,
+    },
 }
 
 /// What [`ShaderTree::edit_nodes`] did, for the undo name and folding.
@@ -453,6 +457,18 @@ pub struct Applied {
 
 impl ShaderTree {
     /// The node view of Material Group `group`, if it has one.
+    /// The Operation of free node `node` of Material Group `group` when it
+    /// is a Math node (NG-271), for the panel's menu.
+    pub fn free_math_op(
+        &self,
+        group: NodeId,
+        node: &str,
+    ) -> Option<&'static crate::nodes::value_nodes::MathOp> {
+        let n = self.group_nodes(group)?.node(node)?;
+        (n.ty == crate::nodes::material_values::TYPE)
+            .then(|| crate::nodes::material_values::math_op(&n.category))
+            .flatten()
+    }
     pub fn group_nodes(&self, group: NodeId) -> Option<&GroupNodes> {
         self.node_views.get(&group)
     }
@@ -596,6 +612,7 @@ impl ShaderTree {
             NodeEdit::ShowAll => show_all_boxes(&mut g)?,
             NodeEdit::RemoveFromPage(names) => self.remove_from_page(group, &mut g, names)?,
             NodeEdit::AddToPage(names) => add_to_page(&mut g, names)?,
+            NodeEdit::SetOperation { node, op } => set_math_operation(&mut g, &node, &op)?,
         };
         if g.is_empty() {
             self.node_views.remove(&group);
@@ -918,6 +935,35 @@ fn set_free_value(
         }),
     }
     Ok(format!("Edit {node} {input}"))
+}
+
+/// [`NodeEdit::SetOperation`] (NG-271): a Math node becomes the MaterialX
+/// node of its new operation; its inputs (`in1`, `in2`) and wires stay.
+fn set_math_operation(g: &mut GroupNodes, node: &str, op: &str) -> crate::Result<String> {
+    use crate::nodes::material_values;
+    let n = g
+        .free
+        .iter_mut()
+        .find(|n| n.name == node)
+        .ok_or_else(|| format!("No node named {node}"))?;
+    if material_values::shared(&n.category, &n.ty).map(|v| v.id) != Some("math") {
+        return Err(format!("{node} isn't a Math node"));
+    }
+    let to = crate::nodes::value_nodes::MATH_OPS
+        .iter()
+        .find(|m| m.name == op)
+        .ok_or_else(|| {
+            let names: Vec<&str> = crate::nodes::value_nodes::MATH_OPS
+                .iter()
+                .map(|m| m.name)
+                .collect();
+            format!("'{op}' isn't a Math operation ({})", names.join(", "))
+        })?;
+    if n.category == to.materialx {
+        return Err(format!("{node} already does {op}"));
+    }
+    n.category = to.materialx.to_string();
+    Ok(format!("Edit {node} Operation"))
 }
 
 /// [`NodeEdit::Show`] (NE-07).

@@ -472,8 +472,11 @@ fn free_boxes(g: &GroupNodes) -> Vec<NodeBox> {
     g.free
         .iter()
         .map(|n| {
-            let inputs = n
-                .declared()
+            let mut declared = n.declared();
+            declared.sort_by_key(|(input, _)| {
+                crate::nodes::material_values::port_rank(&n.category, &n.ty, input)
+            });
+            let inputs = declared
                 .into_iter()
                 .map(|(input, ty)| {
                     let to = Target::Free {
@@ -484,8 +487,13 @@ fn free_boxes(g: &GroupNodes) -> Vec<NodeBox> {
                         Some(v) => Value::Numbers(numbers(&v.value)),
                         None => Value::None,
                     };
+                    // NG-271: a shared value node shows the rig's port
+                    // names (A, Min...) for its saved MaterialX inputs.
+                    let label =
+                        crate::nodes::material_values::shown_port(&n.category, &n.ty, &input)
+                            .map_or_else(|| input.clone(), str::to_string);
                     Socket {
-                        label: input.clone(),
+                        label,
                         name: input,
                         ty,
                         value,
@@ -496,7 +504,9 @@ fn free_boxes(g: &GroupNodes) -> Vec<NodeBox> {
                 .collect();
             NodeBox {
                 name: n.name.clone(),
-                title: n.kind().map_or(n.category.clone(), |k| k.label.to_string()),
+                title: crate::nodes::material_values::title(&n.category, &n.ty)
+                    .or_else(|| n.kind().map(|k| k.label.to_string()))
+                    .unwrap_or_else(|| n.category.clone()),
                 role: Role::Free,
                 inputs,
                 outputs: vec!["out".into()],
