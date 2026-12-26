@@ -1157,6 +1157,7 @@ impl Operandi {
                             at: pointer.unwrap_or_default(),
                             search: String::new(),
                             held: false,
+                            stack: None,
                         });
                     }
                     Err(e) => self.status = e,
