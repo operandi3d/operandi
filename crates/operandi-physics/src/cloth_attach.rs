@@ -275,3 +275,59 @@ pub(crate) fn limit(spans: &[Span], w: &[f32], x: &mut [Vector]) {
         }
     }
 }
+
+/// Per body a cloth is tied to, which of its points start too near that
+/// body to meet it: inside it or within `reach` of it (leaves rooted
+/// inside a lettuce core). The rest of the cloth still meets the body (a
+/// strand rooted on a head doesn't swing into it), but doesn't push it:
+/// the two move as one through the ties.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct TiedStart(Vec<(BodyId, Vec<bool>)>);
+
+/// How a cloth's point meets a body.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Meets {
+    /// Not tied to it: meets it and pushes it.
+    Freely,
+    /// Tied to it: meets it, without pushing it.
+    Tied,
+    /// Tied to it and started on or inside it: doesn't meet it.
+    Not,
+}
+
+impl TiedStart {
+    /// For each body of `attached`, which of `points` start within `reach`
+    /// of it or inside it; `near(body, p)` says.
+    pub(crate) fn new(
+        attached: &[Attached],
+        points: &[Vector],
+        near: impl Fn(BodyId, Vector) -> bool,
+    ) -> TiedStart {
+        let mut bodies: Vec<BodyId> = attached.iter().map(|a| a.body).collect();
+        bodies.sort();
+        bodies.dedup();
+        TiedStart(
+            (bodies.into_iter())
+                .map(|b| (b, points.iter().map(|&p| near(b, p)).collect()))
+                .collect(),
+        )
+    }
+
+    /// How point `i` meets `body`.
+    pub(crate) fn meets(&self, body: BodyId, i: usize) -> Meets {
+        match self.0.iter().find(|(b, _)| *b == body) {
+            None => Meets::Freely,
+            Some((_, near)) if near.get(i).copied().unwrap_or(true) => Meets::Not,
+            Some(_) => Meets::Tied,
+        }
+    }
+
+    /// How a triangle or span of points `ids` meets `body`: not when any
+    /// of them doesn't.
+    pub(crate) fn meets_all(&self, body: BodyId, ids: &[usize]) -> Meets {
+        (ids.iter())
+            .map(|&i| self.meets(body, i))
+            .max_by_key(|m| *m as u8)
+            .unwrap_or(Meets::Freely)
+    }
+}

@@ -143,6 +143,7 @@ impl ClothRun {
             springs: self.springs.clone(),
             rods: self.rods.clone(),
             strands: self.strands.clone(),
+            tied: self.tied.clone(),
             cut: Mutex::new(None),
         }
     }

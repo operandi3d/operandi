@@ -34,7 +34,7 @@ use crate::abort::Abort;
 use crate::carry::Afloat;
 use crate::clock::{Clock, Slice};
 use crate::cloth::{ClothDesc, ClothFrame, ClothId, ClothSolver};
-use crate::cloth_attach::{self, Attached, Span};
+use crate::cloth_attach::{self, Attached, Meets, Span};
 use crate::cloth_drive::{self, Drive};
 use crate::cloth_hold::{self, Held};
 use crate::cloth_tear;
@@ -82,6 +82,9 @@ const TINY: f32 = 1.0e-9;
 const TOUCH_SLACK: f32 = 0.01;
 /// VBD looks for bodies this many thicknesses around each point.
 const CONTACT_REACH: f32 = 2.0;
+/// A point of a cloth tied to a body that starts this many thicknesses
+/// from it, or inside it, doesn't meet it (`tied_start`).
+const TIED_REACH: f32 = 2.0;
 /// Passes of the strain limit per substep (a few converge the cap).
 const STRAIN_PASSES: usize = 4;
 /// Iterations finding the rest shape's turn per substep (from the last
@@ -150,6 +153,9 @@ struct ClothRun {
     /// The lines as strands (strands.rs); `None` without
     /// `ClothDesc::strands`.
     strands: Option<Arc<StrandRun>>,
+    /// Which points start too near a body the cloth is tied to to meet it
+    /// (`cloth_attach::TiedStart`).
+    tied: Arc<cloth_attach::TiedStart>,
     /// The cloth with its burnt points' and torn springs' triangles and
     /// lines gone, for the points last burnt (`ClothFrame::removed`) and
     /// the springs last torn: made again only when more burn or tear, and
@@ -183,6 +189,7 @@ impl ClothRun {
         // the volume of an open mesh would push it about.
         desc.pressure = None;
         let mut left = prepare(desc);
+        left.tied = self.tied.clone();
         // A tear splits the cloth but loses none of it: a point on a tear
         // keeps the mass it had before (the gap's triangles belong to the
         // sides). Left with only a sliver's mass, a stretched point would
@@ -268,6 +275,7 @@ impl ClothRun {
             springs: self.springs.clone(),
             rods: self.rods.clone(),
             strands: self.strands.clone(),
+            tied: self.tied.clone(),
             cut: Mutex::new(None),
         }
     }
@@ -448,6 +456,7 @@ impl ClothWorld {
             .map(|(d, a)| {
                 let mut run = prepare(d);
                 cloth_attach::weigh(a, &run.mass, &mut run.inv_mass);
+                run.tied = Arc::new(tied_start(&run, a, &colliders, setup));
                 run
             })
             .collect();
@@ -733,7 +742,7 @@ impl ClothWorld {
                 self.collider_poses(before, now, t, &mut colliders);
             }
             let planes = if touches && run.springs.is_some() {
-                self.contact_planes(run, &x, &colliders, attached)
+                self.contact_planes(run, &x, &colliders)
             } else {
                 Vec::new()
             };
@@ -941,7 +950,8 @@ impl ClothWorld {
                     continue;
                 }
                 let c = &self.colliders[*ci];
-                if cloth_attach::tied_to(moves.attached, c.body) {
+                let meets = run.tied.meets(c.body, i);
+                if meets == Meets::Not {
                     continue;
                 }
                 let proj = c.shape.project_point(pose, x[i], false);
@@ -987,7 +997,9 @@ impl ClothWorld {
                     let stop = (d.friction * held).min(slide_len);
                     x[i] -= slide * (stop / slide_len);
                 }
-                if reaction.carries(*ci) {
+                if meets == Meets::Tied {
+                    // Moves with the cloth: neither pushed nor pushing.
+                } else if reaction.carries(*ci) {
                     // Heading in relative to the body's surface: a body
                     // moving off stopped nothing.
                     let toward = -normal.dot(moves.predicted[i] - prev[i] - surface);
@@ -1029,7 +1041,6 @@ impl ClothWorld {
         run: &ClothRun,
         x: &[Vector],
         colliders: &[PosedCollider],
-        attached: &[Attached],
     ) -> Vec<Option<crate::cloth_vbd::Plane>> {
         let r = run.desc.thickness;
         let reach = CONTACT_REACH * r.max(TINY);
@@ -1043,7 +1054,7 @@ impl ClothWorld {
                 for (ci, pose, _, _, aabb) in colliders {
                     let c = &self.colliders[*ci];
                     if !aabb.loosened(reach).contains_local_point(p)
-                        || cloth_attach::tied_to(attached, c.body)
+                        || run.tied.meets(c.body, i) == Meets::Not
                     {
                         continue;
                     }
@@ -1104,7 +1115,9 @@ impl ClothWorld {
                 friction: d.friction,
                 h,
             };
-            let carried = reaction.carries(*ci);
+            let body = self.colliders[*ci].body;
+            // A cloth tied to the body moves with it: it doesn't push it.
+            let carried = reaction.carries(*ci) && !cloth_attach::tied_to(attached, body);
             // What the contact on `ids` gave the cloth there, to the body.
             let mut give = |ids: &[usize], weights: &[f32], was: &[Vector], x: &[Vector], at| {
                 let mass: f32 = ids.iter().zip(weights).map(|(&i, b)| run.mass[i] * b).sum();
@@ -1114,13 +1127,9 @@ impl ClothWorld {
                 reaction.add(afloat, *ci, at, &gained, mass);
             };
             let shape = &*self.colliders[*ci].shape;
-            let body = self.colliders[*ci].body;
-            if cloth_attach::tied_to(attached, body) {
-                continue;
-            }
             for tri in &d.triangles {
                 let [a, b, c] = tri.map(|i| i as usize);
-                if w[a] + w[b] + w[c] <= 0.0 {
+                if w[a] + w[b] + w[c] <= 0.0 || run.tied.meets_all(body, &[a, b, c]) == Meets::Not {
                     continue;
                 }
                 let element = Triangle::new(x[a], x[b], x[c]);
@@ -1139,7 +1148,7 @@ impl ClothWorld {
             }
             for line in &d.lines {
                 let [a, b] = line.map(|i| i as usize);
-                if w[a] + w[b] <= 0.0 {
+                if w[a] + w[b] <= 0.0 || run.tied.meets_all(body, &[a, b]) == Meets::Not {
                     continue;
                 }
                 let element = Segment::new(x[a], x[b]);
@@ -1302,6 +1311,31 @@ fn place_pins(run: &ClothRun, pin: &RPose, (frame, t): (i32, f32), x: &mut [Vect
     if let Some(surface) = &run.desc.surface {
         surface.place(frame, t, x);
     }
+}
+
+/// Which of `run`'s points start too near a body it is tied to by
+/// `attached` to meet it: inside it or within twice the thickness.
+fn tied_start(
+    run: &ClothRun,
+    attached: &[Attached],
+    colliders: &[ClothCollider],
+    setup: &SimSetup,
+) -> cloth_attach::TiedStart {
+    if attached.is_empty() {
+        return Default::default();
+    }
+    let reach = TIED_REACH * run.desc.thickness;
+    let points: Vec<Vector> = run.desc.points.iter().map(|p| vector(*p)).collect();
+    cloth_attach::TiedStart::new(attached, &points, |body, p| {
+        let Some(start) = setup.bodies.iter().find(|b| b.id == body) else {
+            return true;
+        };
+        let pose = rapier_pose(start.start_pose);
+        (colliders.iter().filter(|c| c.body == body)).any(|c| {
+            let proj = c.shape.project_point(&(pose * c.offset), p, false);
+            proj.is_inside || (p - proj.point).length() <= reach
+        })
+    })
 }
 
 fn hold_rods(
@@ -1480,6 +1514,7 @@ fn prepare(desc: ClothDesc) -> ClothRun {
         hold: 0.0,
         rods,
         strands,
+        tied: Default::default(),
         desc,
         inv_mass,
         mass,
