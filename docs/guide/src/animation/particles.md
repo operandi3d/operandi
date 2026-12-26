@@ -1,4 +1,4 @@
-<!-- Operandi User Guide: Particles (physics stage 4). Provisional names: PHYS-Q13, PHYS-Q49, PHYS-Q72. -->
+<!-- Operandi User Guide: Particles (physics stage 4). Provisional names: PHYS-Q13, PHYS-Q49, PHYS-Q72, PHYS-Q73. -->
 <!-- requires-feature: physics -->
 # Particles
 
@@ -93,10 +93,10 @@ Element Values emitters run on the processor. In scripts: `operandi.physics.emit
 | **Drag** | How quickly the air slows them. |
 | **Gravity Scale** | How much of the solver's gravity pulls: 0 floats, 1 falls normally. |
 | **Max Particles** | No more than this many alive at once. |
-| **Collide**, **Bounce**, **Friction** | Bounce off bodies, how much speed they keep, and how much they slide. |
+| **Collide**, **Bounce**, **Friction** | Bounce off bodies, how much speed they keep, and how much they slide. With Collide on, particles also meet cloth and soft bodies whose Collide is on: a ball dropped on a sheet lies on it, rain runs off an awning, a sticky particle clings to a flag. They don't bounce off cloth, only slide along it with Friction. |
 | **Roll** | Friction makes particles roll and tumble rather than only slide. |
 | **Die on Hit** | A particle disappears when it touches a body. |
-| **Push Bodies** | Particles push the Dynamic bodies they hit: a hail of balls knocks a light box over, a stream of grit shoves a crate along, a heavy shot spins a door on its hinge. What a particle loses when it bounces off, the body gains, so light particles nudge and heavy ones shove. A body much lighter than the particles hitting it is carried along at their speed rather than thrown off. Off by default. A system that pushes bodies runs on the processor. Script: `operandi.physics.particles.set attr:pushBodies value:on`. |
+| **Push Bodies** | Particles push the Dynamic bodies they hit: a hail of balls knocks a light box over, a stream of grit shoves a crate along, a heavy shot spins a door on its hinge. What a particle loses when it bounces off, the body gains, so light particles nudge and heavy ones shove. A body much lighter than the particles hitting it is carried along at their speed rather than thrown off. Cloth and soft bodies whose own Push Bodies is on are pushed too: a hail of balls dents a trampoline, a heap weighs a hammock down. Off by default. A system that pushes bodies runs on the processor. Script: `operandi.physics.particles.set attr:pushBodies value:on`. |
 | **Keep Apart** | Particles push each other apart to their radius instead of passing through. Particles made at one point spread out, and particles pulled onto a surface spread over it. Held particles (asleep or stuck) don't move but still push others. With a **cohesion** value they also stick to each other, also across two Particles items that keep apart (see [Values](#values)). Runs on the processor only. Script: `operandi.physics.particles.set attr:keepApart value:on`. |
 | **Prototypes**, **Seed** | How many meshes an Instancer picks from, and which pattern of random values the particles get. |
 | **Display Size** | How big the viewport draws the particles, times their own radius and size (1 is their real size). Only the drawing changes: the simulation and its cache stay as they are. Script: `operandi.physics.particles.set attr:displaySize value:3`. |

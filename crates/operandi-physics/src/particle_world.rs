@@ -35,6 +35,8 @@ const HIT_SPEED: f32 = 0.5;
 /// share it, with I = 2/5 m r²).
 const ROLL_SHARE: f32 = 2.0 / 7.0;
 
+#[path = "particle_cloth.rs"]
+mod cloth;
 #[path = "particle_couple.rs"]
 mod couple;
 use couple::Reaction;
@@ -80,6 +82,14 @@ pub(crate) struct ParticleWorld {
     /// The dynamic bodies in id order, as `FrameState::body_values` has
     /// them (emitters that emit from bodies read them).
     dynamic_bodies: Vec<BodyId>,
+    /// The cloths particles meet (`particle_cloth.rs`), where the frame
+    /// before left them, and what the particles did to them this frame
+    /// (per sheet, point and impulse).
+    sheets: Vec<crate::flip_cloth::ClothSheet>,
+    cloths: Vec<crate::cloth::ClothFrame>,
+    cloth_pushes: std::sync::Mutex<Vec<(u32, u32, Vector)>>,
+    /// The largest Thickness of those cloths: particles keep it off them.
+    cloth_thickness: f32,
     /// The graphics card, when the solver computes there (stage 7).
     #[cfg(feature = "gpu")]
     gpu: Option<std::sync::Arc<crate::particle_gpu::Gpu>>,
@@ -163,6 +173,7 @@ impl ParticleWorld {
         }
         let s = &setup.settings;
         let forces = ForceField::new(&setup.forces, &[], &Clock::new(s));
+        let (sheets, cloth_thickness) = cloth::sheets_of(&setup.cloths);
         #[cfg(feature = "gpu")]
         let (gpu, on_gpu) = {
             let gpu = (s.compute == crate::setup::Compute::Gpu)
@@ -178,6 +189,7 @@ impl ParticleWorld {
                             .any(|e| matches!(e.source, EmitterSource::Elements { .. }))
                         && !sys.keep_apart
                         && !(sys.push_bodies && sys.collide)
+                        && !(sys.collide && !sheets.is_empty())
                         && !(setup.rules.iter())
                             .any(|r| r.target == crate::rules::RuleTarget::Particles(sys.id))
                         && (!sys.collide || colliders.iter().all(|c| c.gpu.is_some()))
@@ -200,6 +212,10 @@ impl ParticleWorld {
             clock: Clock::new(s),
             substeps: s.substeps.max(1),
             dynamic_bodies,
+            sheets,
+            cloths: Vec::new(),
+            cloth_pushes: Default::default(),
+            cloth_thickness,
             #[cfg(feature = "gpu")]
             gpu,
             #[cfg(feature = "gpu")]
@@ -287,6 +303,7 @@ impl ParticleWorld {
                 continue;
             }
             let cap = system.max_particles as usize;
+            let walls = self.cloth_walls(system, p);
             for k in 0..self.substeps {
                 if abort.asked() {
                     return pushes;
@@ -297,6 +314,7 @@ impl ParticleWorld {
                     self.emit_events(si, p, frame, events, cap);
                 }
                 self.emit_timed(si, p, frame, t0, h, k == 0, cap);
+                let from = walls.as_ref().map(|_| p.positions.clone());
                 self.move_particles(system, p, (frame, fields), t1, h);
                 if system.keep_apart {
                     // Apart first: a hold sets the speed it needs, which
@@ -307,6 +325,9 @@ impl ParticleWorld {
                 if system.collide && afloat.is_empty() {
                     let keep = self.collide(system, p, &colliders[k as usize], h, None);
                     self.stick_to_bodies(system, p, &colliders[k as usize], h);
+                    if let (Some(walls), Some(from)) = (&walls, &from) {
+                        self.meet_cloth(system, p, from, (walls, h));
+                    }
                     retain(p, keep);
                 } else if system.collide {
                     // With bodies carried, every body where this substep
@@ -321,6 +342,9 @@ impl ParticleWorld {
                         (p.scales.iter()).map(|s| system.mass * s.powi(3)).collect();
                     reaction.hand_over(&mut afloat, h, &masses, p);
                     self.stick_to_bodies(system, p, &posed, h);
+                    if let (Some(walls), Some(from)) = (&walls, &from) {
+                        self.meet_cloth(system, p, from, (walls, h));
+                    }
                     retain(p, keep);
                 }
                 age(p, h);
@@ -805,6 +829,10 @@ fn ride(p: &mut ParticleFrame, i: usize, colliders: &[(usize, RPose, Vector, Vec
     let stuck = p.values.value(STUCK, i);
     if stuck <= 0.0 {
         return false;
+    }
+    if stuck >= cloth::ON_CLOTH {
+        // It rides a cloth (`particle_cloth.rs`).
+        return true;
     }
     let ci = stuck as usize - 1;
     let on = colliders.iter().find(|c| c.0 == ci);

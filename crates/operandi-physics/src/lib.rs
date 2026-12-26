@@ -319,6 +319,8 @@ mod opsim_tests;
 #[cfg(test)]
 mod output_tests;
 #[cfg(test)]
+mod particle_cloth_tests;
+#[cfg(test)]
 mod particle_cohesion_tests;
 #[cfg(test)]
 mod particle_couple_tests;
