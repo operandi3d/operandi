@@ -753,10 +753,6 @@ pub struct Scene {
     /// (physics_motion.rs). Never saved and never compared.
     #[serde(skip)]
     pub physics_motion: crate::physics_motion::PhysicsMotion,
-    /// What kit items draw besides their box (kit_drawing.rs),
-    /// set by kits. Never saved, never compared, never undone.
-    #[serde(skip)]
-    pub kit_drawings: crate::scene_items::kit_drawing::KitDrawings,
     /// Saved MaterialX graphs in force where the layers now render
     /// differently (materialx/saved.rs, stage 4). Not saved as such: a
     /// save writes the graphs themselves.
@@ -821,7 +817,6 @@ impl Default for Scene {
             smoke_files: Default::default(),
             physics_shown: Default::default(),
             physics_motion: Default::default(),
-            kit_drawings: Default::default(),
             material_pins: Default::default(),
             lxo_kept: Default::default(),
             kit_data: Default::default(),

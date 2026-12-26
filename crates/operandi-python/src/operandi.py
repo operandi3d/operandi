@@ -1377,41 +1377,6 @@ class _Timer:
                     _kit_timers.pop(self.kit)
 
 
-def kit_draw(item, shader=None, params=None, bounds=None, hide_box=False, kit=None):
-    """Draws kit item `item` in the 3D view as a ray marched surface
-    (docs/guide/src/kits/drawing.md). shader: WGSL defining
-    kit_map(p) -> vec4 (distance, then linear RGB) and kit_dist(p) -> f32
-    in the item's space, reading kit_params (vec4s); params: its numbers
-    (a multiple of 4); bounds: ((x0, y0, z0), (x1, y1, z1)), the box that
-    is marched; hide_box: don't draw the item's box. With params alone,
-    only the numbers change (no recompile); with nothing, it stops
-    drawing. Not an undo step, never saved. Only the kit's own items.
-    Answers the shader's compile problem (None while there is none)."""
-    kit = _current_kit(kit)
-    if shader is None and bounds is None:
-        mode = "clear" if params is None else "params"
-        flat = None if params is None else [float(v) for v in params]
-        ok, text = _operandi.kit_draw(kit, int(item), mode, None, flat)
-    else:
-        if shader is None or bounds is None:
-            raise CommandError("kit_draw needs shader and bounds together")
-        b = [float(v) for corner in bounds for v in corner]
-        flat = [float(v) for v in (params or [])]
-        ok, text = _operandi.kit_draw(kit, int(item), "set", str(shader), flat, b, bool(hide_box))
-    if not ok:
-        raise CommandError(text)
-    return text
-
-
-def kit_draw_status(item, kit=None):
-    """The compile problem of kit item `item`'s drawing shader, or None
-    (also None before the view has drawn it once)."""
-    ok, text = _operandi.kit_draw(_current_kit(kit), int(item), "status")
-    if not ok:
-        raise CommandError(text)
-    return text
-
-
 def every(seconds, fn, label="Kit", kit=None):
     """Calls fn() every `seconds` (at least 0.05) on Operandi's turn, each
     call its own undo step named label. Returns a Timer; a kit's timers

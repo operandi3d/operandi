@@ -372,14 +372,6 @@ Where the open scene is saved, read-only, as a dict: path and name (None before 
 
 Runs fn() on Operandi's turn, as its own undo step named label. Any thread may post (a socket thread, a timer); fn itself may call everything in this module. Inside a kit's code kit= is known.
 
-### `operandi.kit_draw(item, shader=None, params=None, bounds=None, hide_box=False, kit=None)`
-
-Draws kit item `item` in the 3D view as a ray marched surface (docs/guide/src/kits/drawing.md). shader: WGSL defining kit_map(p) -> vec4 (distance, then linear RGB) and kit_dist(p) -> f32 in the item's space, reading kit_params (vec4s); params: its numbers (a multiple of 4); bounds: ((x0, y0, z0), (x1, y1, z1)), the box that is marched; hide_box: don't draw the item's box. With params alone, only the numbers change (no recompile); with nothing, it stops drawing. Not an undo step, never saved. Only the kit's own items. Answers the shader's compile problem (None while there is none).
-
-### `operandi.kit_draw_status(item, kit=None)`
-
-The compile problem of kit item `item`'s drawing shader, or None (also None before the view has drawn it once).
-
 ### `operandi.every(seconds, fn, label="Kit", kit=None)`
 
 Calls fn() every `seconds` (at least 0.05) on Operandi's turn, each call its own undo step named label. Returns a Timer; a kit's timers stop when it is turned off.

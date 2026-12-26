@@ -1,5 +1,6 @@
-//! Kit items drawn as ray marched surfaces (kits/kit_drawings.rs in the
-//! core; docs/guide/src/kits/drawing.md). A kit gives an item WGSL that
+//! Kit items drawn as ray marched surfaces: the `sdf` entries of their
+//! item drawings (kits/kit_item_draw.rs; docs/guide/src/kits/items.md).
+//! A kit gives an item WGSL that
 //! answers the distance to its surface; every pixel of the item's bounds
 //! box sphere traces it and writes colour and depth, so meshes, the grid
 //! and other items cover it correctly both ways.
@@ -17,12 +18,11 @@
 //! ```
 //!
 //! reading `kit_params: array<vec4<f32>>`. Names starting with `op_` are
-//! Operandi's. A shader is checked with naga before the graphics card
-//! sees it; one that fails draws nothing and its message goes to
-//! `operandi.kit_draw_status` (`kit_drawings::set_problem`).
+//! Operandi's. A shader is checked with naga ([`shader_problem`]) when
+//! its drawing comes, before the graphics card sees it; one that fails is
+//! refused like any invalid drawing, and its item draws its box.
 use crate::graphics::item_kinds_gpu::{Frame, KindDraw, KindRenderer, Targets};
 use egui_wgpu::wgpu::{self, util::DeviceExt};
-use operandi_core::kits::kit_drawings::{self, KitDrawing};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -50,63 +50,52 @@ const SETTLE: std::time::Duration = std::time::Duration::from_millis(120);
 /// full resolution pass can read it back.
 const HALF_DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
 
-/// What a kit item with a drawing draws.
+/// One ray marched surface of a kit item's drawing.
 pub struct Payload {
-    pub drawing: KitDrawing,
+    pub shader: Arc<str>,
+    /// [`shader_key`] of `shader`, worked out once per drawing.
+    pub shader_key: u64,
+    pub params: Arc<Vec<f32>>,
+    /// Changes with every drawing (its id) and surface: the params buffer
+    /// is uploaded again when it does.
+    pub params_key: (u64, usize),
+    /// `[min, max]` in the item's space.
+    pub bounds: [glam::DVec3; 2],
     /// March at half resolution this frame.
     pub half: bool,
 }
 
-/// Every shown kit item with a drawing in `scene`. half: Kit Surfaces at
-/// Half Resolution While Moving is on; navigating: the view moves. While
-/// an item marches at half resolution because it changed, the view is
-/// asked to draw again once it has rested.
-pub(crate) fn kit_draws(
-    scene: &operandi_core::Scene,
-    half: bool,
+/// Whether a surface marches at half resolution now (with Kit Surfaces
+/// at Half Resolution While Moving): while the view moves, or for a
+/// moment after its drawing replaced another. The second answer asks for
+/// a frame once that moment is over.
+pub(crate) fn half_now(
+    preference: bool,
     navigating: bool,
-    ctx: &eframe::egui::Context,
-) -> Vec<KindDraw> {
-    let mut out = Vec::new();
-    if scene.kit_drawings.is_empty() {
-        return out;
+    changed_at: Option<std::time::Instant>,
+) -> (bool, Option<std::time::Duration>) {
+    if !preference {
+        return (false, None);
     }
-    let now = std::time::Instant::now();
-    for (id, drawing) in scene.kit_drawings.iter() {
-        let Some(item) = scene.item(id) else {
-            continue;
-        };
-        if item.kit.is_none() || !scene.drawn_in_viewport(id, true) {
-            continue;
-        }
-        let Ok(world) = scene.world_matrix(id) else {
-            continue;
-        };
-        let settling = drawing
-            .changed
-            .is_some_and(|at| now.duration_since(at) < SETTLE);
-        if half && settling {
-            ctx.request_repaint_after(SETTLE);
-        }
-        out.push(KindDraw {
-            kind: KIND,
-            item: id,
-            world,
-            selected: scene.selection.has_item(id),
-            payload: Arc::new(Payload {
-                drawing: drawing.clone(),
-                half: half && (navigating || settling),
-            }),
-        });
-    }
-    out
+    let settling = changed_at
+        .map(|at| at.elapsed())
+        .filter(|since| *since < SETTLE)
+        .map(|since| SETTLE - since);
+    (navigating || settling.is_some(), settling)
 }
 
-/// Whether kit item `item`'s box glyph is left out: it has a drawing that
-/// asks so, and isn't selected (a selected item shows its box, as a
-/// selected VDB Volume does).
-pub(crate) fn hides_box(scene: &operandi_core::Scene, item: u64) -> bool {
-    !scene.selection.has_item(item) && scene.kit_drawings.get(item).is_some_and(|d| d.hide_box)
+/// A key for a shader text (the pipeline cache's).
+pub(crate) fn shader_key(shader: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    shader.hash(&mut h);
+    h.finish()
+}
+
+/// Why a kit's surface shader can't be drawn (naga's message), if it
+/// can't.
+pub(crate) fn shader_problem(shader: &str) -> Option<String> {
+    problem(&module_source(shader))
 }
 
 const PRELUDE: &str = r#"
@@ -122,6 +111,9 @@ struct OpItem {
   look: vec4<f32>,
   // The view light toward the scene, in world space.
   head: vec4<f32>,
+  // The selection fill (display colour) and how much of it covers a
+  // selected item's surface; 0 when not selected.
+  select: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> op_cam: OpCamera;
 @group(0) @binding(1) var<uniform> op_item: OpItem;
@@ -239,6 +231,7 @@ fn op_march(in: OpOut) -> OpFrag {
   let l = max(dot(n, -op_item.head.xyz), 0.0);
   var c = op_srgb(m.yzw);
   var rgb = c * (op_item.look.x + op_item.look.y * l);
+  rgb = mix(rgb, op_item.select.xyz * (op_item.look.x + op_item.look.y * l), op_item.select.w);
   let world = (op_item.item_to_world * vec4<f32>(p, 1.0)).xyz;
   let clip = op_project(world);
   var out: OpFrag;
@@ -320,7 +313,7 @@ pub struct Renderer {
     composite: wgpu::RenderPipeline,
     targets: Targets,
     pipelines: HashMap<u64, Pipeline>,
-    params: HashMap<u64, Params>,
+    params: HashMap<(u64, usize), Params>,
     prepared: HashMap<u32, Prepared>,
     halves: HashMap<u32, HalfTarget>,
     frame: u64,
@@ -517,18 +510,15 @@ impl Renderer {
 
     /// The compiled pipeline for a shader text, built (or refused) once;
     /// with `half`, also its half resolution one.
-    fn pipeline(&mut self, device: &wgpu::Device, shader: &str, half: bool) -> u64 {
-        let key = kit_drawings::shader_key(shader);
+    fn pipeline(&mut self, device: &wgpu::Device, shader: &str, key: u64, half: bool) -> u64 {
         let frame = self.frame;
         if !self.pipelines.contains_key(&key) {
             let source = module_source(shader);
+            // Checked when the drawing came; checked again so a broken
+            // module never reaches the driver.
             let (full, module) = match problem(&source) {
-                Some(message) => {
-                    kit_drawings::set_problem(shader, Some(message));
-                    (None, None)
-                }
+                Some(_) => (None, None),
                 None => {
-                    kit_drawings::set_problem(shader, None);
                     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                         label: Some("Operandi kit ray march"),
                         source: wgpu::ShaderSource::Wgsl(source.into()),
@@ -580,12 +570,13 @@ impl Renderer {
     }
 
     /// The params buffer of `item`, uploaded again when they changed.
-    fn params_buffer(&mut self, device: &wgpu::Device, item: u64, d: &KitDrawing) -> &wgpu::Buffer {
+    fn params_buffer(&mut self, device: &wgpu::Device, item: u64, d: &Payload) -> &wgpu::Buffer {
         let frame = self.frame;
+        let slot = (item, d.params_key.1);
         let stale = self
             .params
-            .get(&item)
-            .is_none_or(|p| p.revision != d.revision);
+            .get(&slot)
+            .is_none_or(|p| p.revision != d.params_key.0);
         if stale {
             // A storage buffer may not be empty: one zero vec4 stands in.
             let values: &[f32] = if d.params.is_empty() {
@@ -602,15 +593,15 @@ impl Renderer {
                 usage: wgpu::BufferUsages::STORAGE,
             });
             self.params.insert(
-                item,
+                slot,
                 Params {
-                    revision: d.revision,
+                    revision: d.params_key.0,
                     buffer,
                     used: frame,
                 },
             );
         }
-        let p = self.params.get_mut(&item).expect("just made");
+        let p = self.params.get_mut(&slot).expect("just made");
         p.used = frame;
         &p.buffer
     }
@@ -621,7 +612,7 @@ impl Renderer {
         frame: &Frame<'_>,
         camera: &wgpu::Buffer,
         draw: &KindDraw,
-        d: &KitDrawing,
+        d: &Payload,
         size: [u32; 2],
     ) -> wgpu::BindGroup {
         let uniform = frame
@@ -711,8 +702,21 @@ fn half_size(size: [u32; 2]) -> [u32; 2] {
     [size[0].div_ceil(2).max(1), size[1].div_ceil(2).max(1)]
 }
 
+/// The selection fill and its strength on a selected item, as the meshes
+/// fill a whole selected item (Preferences > Selection > Highlight).
+fn select_row(selected: bool) -> Vec<f32> {
+    let fill = crate::theme::viewport::selection_fill();
+    let strength = if selected {
+        crate::theme::viewport::selection_fill_strength() * f32::from(fill.a()) / 255.
+    } else {
+        0.
+    };
+    let [r, g, b, _] = fill.to_srgba_unmultiplied().map(|c| f32::from(c) / 255.);
+    vec![r, g, b, strength]
+}
+
 /// The item uniform: placement, bounds, target and look.
-fn item_uniform(camera: &[f32; 24], size: [u32; 2], draw: &KindDraw, d: &KitDrawing) -> Vec<u8> {
+fn item_uniform(camera: &[f32; 24], size: [u32; 2], draw: &KindDraw, d: &Payload) -> Vec<u8> {
     let world = draw.world;
     let inverse = if world.determinant().abs() > 1e-300 {
         world.inverse()
@@ -748,6 +752,7 @@ fn item_uniform(camera: &[f32; 24], size: [u32; 2], draw: &KindDraw, d: &KitDraw
         vec![size[0] as f32, size[1] as f32, MAX_STEPS, HIT_PIXELS],
         vec![ambient, diffuse, if draw.selected { 1.0 } else { 0.0 }, 0.0],
         vec![head.x, head.y, head.z, 0.0],
+        select_row(draw.selected),
     ]
     .concat();
     rows.iter().flat_map(|f| f.to_le_bytes()).collect()
@@ -777,7 +782,7 @@ impl KindRenderer for Renderer {
             let Some(p) = draw.payload.downcast_ref::<Payload>() else {
                 continue;
             };
-            let key = self.pipeline(frame.device, &p.drawing.shader, p.half);
+            let key = self.pipeline(frame.device, &p.shader, p.shader_key, p.half);
             if self.pipelines[&key].full.is_none() {
                 continue;
             }
@@ -786,7 +791,7 @@ impl KindRenderer for Renderer {
             } else {
                 frame.size
             };
-            let group = self.group(frame, &camera, draw, &p.drawing, size);
+            let group = self.group(frame, &camera, draw, p, size);
             if p.half {
                 halves.push((key, group));
             } else {
@@ -856,5 +861,17 @@ mod tests {
             ))
             .is_some()
         );
+    }
+
+    #[test]
+    fn surfaces_march_coarser_only_while_moving_or_just_changed() {
+        let now = std::time::Instant::now();
+        assert_eq!(half_now(false, true, Some(now)), (false, None));
+        assert_eq!(half_now(true, true, None), (true, None));
+        assert_eq!(half_now(true, false, None), (false, None));
+        let (half, again) = half_now(true, false, Some(now));
+        assert!(half && again.is_some_and(|d| d <= SETTLE));
+        let long_ago = now - SETTLE * 2;
+        assert_eq!(half_now(true, false, Some(long_ago)), (false, None));
     }
 }

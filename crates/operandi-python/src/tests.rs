@@ -3,8 +3,6 @@
 use super::*;
 use std::sync::Mutex;
 
-#[path = "tests_kit_draw.rs"]
-mod kit_draw;
 #[path = "tests_meshop_bulk.rs"]
 mod meshop_bulk;
 

@@ -7,7 +7,6 @@ pub mod kit_command_needs;
 pub mod kit_commands;
 pub mod kit_contract;
 pub mod kit_draw_check;
-pub mod kit_drawings;
 pub mod kit_driver_package;
 pub mod kit_falloff_decl;
 pub mod kit_falloff_handles;

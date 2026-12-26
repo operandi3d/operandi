@@ -273,7 +273,6 @@
         - [Falloffs](kits/falloffs.md)
         - [Tools in C or C++](kits/native-tools.md)
         - [Item kinds](kits/items.md)
-        - [Drawing kit items as surfaces](kits/drawing.md)
         - [Kit materials](kits/materials.md)
         - [Reading the scene](kits/scene-data.md)
         - [Importers](kits/importers.md)

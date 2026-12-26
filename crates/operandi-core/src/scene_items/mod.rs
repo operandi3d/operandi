@@ -27,7 +27,6 @@ pub mod item_shear;
 pub mod item_target;
 pub mod item_transform_ops;
 pub mod kept_records;
-pub mod kit_drawing;
 pub(crate) mod kit_driver;
 pub mod kit_item;
 pub(crate) mod kit_package;
