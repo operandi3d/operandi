@@ -450,6 +450,7 @@ pub(crate) fn push_body(
         },
         may_sleep: body.may_sleep,
         start_asleep: body.start_asleep,
+        temperature: body.temperature as f32,
         reshape: None,
     });
     out.setup.colliders.push(op::ColliderDesc {
