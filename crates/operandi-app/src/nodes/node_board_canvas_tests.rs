@@ -935,3 +935,50 @@ fn a_kit_nodes_output_starts_a_wire() {
         PortDrag::Refuse(_)
     ));
 }
+
+/// Plan 3.5 (NG-90b, NG-92, NG-110, NG-111, NG-131): the board's boxes
+/// are cards with their family's stripe, its typed rows show their
+/// MaterialX type's icon, a row that takes no wires keeps a plain dot,
+/// and wires take their type's colour (a locked one stays grey).
+#[test]
+fn ng90b_the_board_shows_family_stripes_type_icons_and_type_coloured_wires() {
+    use crate::node_canvas::model::{DotShape, Side};
+    use crate::node_canvas::port_icons::{ORANGE, PortGlyph};
+    use crate::nodes::node_board_canvas::board_model;
+    let (tree, group) = scene(&[]);
+    let board = tree.board(group).unwrap();
+    let m = board_model(&board, None);
+    let boxed = |name: &str| m.boxes.iter().find(|b| b.id.0 == name).unwrap();
+    // The Noise node gives a color3: its output shows the colour icon.
+    let noise = boxed("Noise");
+    let out = noise.ports.iter().find(|p| p.side == Side::Output).unwrap();
+    assert_eq!(out.shape, DotShape::Icon(PortGlyph::Color { alpha: false }));
+    // A free node, a layer, its mixing node and the output: four stripes.
+    let stripes: Vec<_> = ["Noise".to_owned(), layer_name(MATERIAL), mix_name(MATERIAL)]
+        .iter()
+        .map(|n| boxed(n).look.strip.expect("a family stripe"))
+        .collect();
+    assert_ne!(stripes[0], stripes[1]);
+    assert_ne!(stripes[1], stripes[2]);
+    // No stripe is the accent orange (NG-101).
+    assert!(stripes.iter().all(|s| *s != crate::theme::orange()));
+    // The layer's typed rows show icons; the mixing node's rows take no
+    // wires and keep a plain dot.
+    let layer = boxed(&layer_name(MATERIAL));
+    assert!(
+        layer
+            .ports
+            .iter()
+            .any(|p| p.side == Side::Input && matches!(p.shape, DotShape::Icon(_)))
+    );
+    let mix = boxed(&mix_name(MATERIAL));
+    assert!(
+        mix.ports
+            .iter()
+            .filter(|p| p.side == Side::Input)
+            .all(|p| p.shape == DotShape::Circle)
+    );
+    // Noise → the layer: a value wire, orange.
+    let wire = m.wires.iter().find(|w| w.from.node.0 == "Noise").unwrap();
+    assert_eq!(wire.colour, ORANGE);
+}
