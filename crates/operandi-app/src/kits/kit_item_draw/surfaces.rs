@@ -253,8 +253,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("kit-surfaces-off-{}", std::process::id()));
         let path = dir.join("kit-surfaces-off.json");
         assert!(read_off(&path).is_empty());
-        write_off(&path, &BTreeSet::from(["qksdf".to_owned()])).unwrap();
-        assert_eq!(read_off(&path), BTreeSet::from(["qksdf".to_owned()]));
+        write_off(&path, &BTreeSet::from(["sdf_kit".to_owned()])).unwrap();
+        assert_eq!(read_off(&path), BTreeSet::from(["sdf_kit".to_owned()]));
         write_off(&path, &BTreeSet::new()).unwrap();
         assert!(!path.exists());
         let _ = std::fs::remove_dir_all(dir);

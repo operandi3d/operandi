@@ -5,10 +5,10 @@
 //! box sphere traces it and writes colour and depth, so meshes, the grid
 //! and other items cover it correctly both ways.
 //!
-//! The method follows Leonard Billeke's qkSDF kit for Modo (MIT, his own
-//! code): the box's far faces are drawn (so the camera may be inside), the
-//! ray starts where it enters the box, normals come from four extra
-//! distance samples.
+//! The method follows an MIT-licensed SDF modelling kit for Modo, used
+//! with its author's consent: the box's far faces are drawn (so the
+//! camera may be inside), the ray starts where it enters the box, and
+//! normals come from four extra distance samples.
 //!
 //! The kit's contract, in the item's own space:
 //!
@@ -30,8 +30,8 @@ use std::sync::Arc;
 pub const KIND: &str = "kit.raymarch";
 
 /// Most sphere-tracing steps per pixel. A miss after this many leaves the
-/// pixel to what is behind; 256 reaches every surface of the qkSDF test
-/// scenes at full view size with room to spare.
+/// pixel to what is behind; 256 reaches every surface of the SDF modelling
+/// kit's test scenes at full view size with room to spare.
 const MAX_STEPS: f32 = 256.0;
 
 /// A hit is a distance under this fraction of a pixel's width at that
@@ -43,7 +43,7 @@ const KEEP_FRAMES: u64 = 120;
 
 /// How long after its last change an item still marches at half
 /// resolution (with Kit Surfaces at Half Resolution While Moving): the
-/// qkSDF kit for Modo sharpens after the same pause.
+/// SDF modelling kit for Modo sharpens after the same pause.
 const SETTLE: std::time::Duration = std::time::Duration::from_millis(120);
 
 /// The half resolution pass's depth target: depth as a colour, so the

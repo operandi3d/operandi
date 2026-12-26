@@ -109,15 +109,15 @@ pub const MAX_LABEL_BYTES: usize = 256;
 /// The fewest points of a polyline.
 const MIN_POLYLINE_POINTS: usize = 2;
 /// The longest shader text of one ray marched surface, in bytes (1 MiB).
-/// A safety budget, not a hardware limit: qkSDF's generator writes about
-/// 1.4 KB per shape (9.7 KB for its 7-shape test scene), so this holds
-/// some 700 shapes, while a runaway kit can't hand naga and the driver
-/// megabytes of text to compile.
+/// A safety budget, not a hardware limit: an SDF modelling kit's
+/// generator writes about 1.4 KB per shape (9.7 KB for its 7-shape test
+/// scene), so this holds some 700 shapes, while a runaway kit can't
+/// hand naga and the driver megabytes of text to compile.
 pub const MAX_SHADER_BYTES: usize = 1 << 20;
 /// The most numbers of one surface (4 Mi floats, 16 MiB). wgpu's default
 /// `max_storage_buffer_binding_size` is 128 MiB, the WebGPU minimum every
 /// adapter offers, so this binds everywhere with room to spare; it holds
-/// one 160³ distance grid (a qkSDF Mesh shape) with its other numbers.
+/// one 160³ distance grid (an SDF kit's Mesh shape) with its other numbers.
 pub const MAX_SURFACE_PARAMS: usize = 1 << 22;
 /// The longest shader id, in bytes.
 pub const MAX_SHADER_ID_BYTES: usize = 64;

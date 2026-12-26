@@ -140,7 +140,7 @@ pub struct ViewportPreferences {
     /// Kit Surfaces at Half Resolution While Moving: ray marched kit items
     /// (kit_raymarch_gpu.rs) march every other pixel while the view is
     /// navigated or their values change, and sharpen once it rests. On by
-    /// default, as in the qkSDF kit for Modo.
+    /// default, as in the SDF modelling kit for Modo.
     #[serde(default = "shown")]
     pub kit_half_res_moving: bool,
 }
