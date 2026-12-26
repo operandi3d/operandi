@@ -22,6 +22,8 @@ drag), mesh instances and Replicators.
   and render expansion path.
 - `replica_carry.rs`: where an Instancer's own transform puts its copies,
   and what carries the kept ones along while it is dragged in the view.
+- `replica_center.rs`: keeps an Instancer's copies in place when their
+  mesh's center moves (Copies Follow Center undoes it).
 - `generator.rs`, `push_apart.rs`: generated point sources and overlap
   removal before placement.
 - `stitch.rs`, `stitch_item.rs`, `stitch_shapes.rs`: Stitch Mesh: a
