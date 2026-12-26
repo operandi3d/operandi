@@ -60,14 +60,21 @@ impl Stepper {
             // The liquid's push is for the whole frame: given once.
             cloths.push_by_liquid(pressed);
         }
-        // The particles step once a frame: their pushes go to the first
-        // slice (`particle_cloth.rs`).
-        let mut particle_pushes = (self.particles.as_ref()).map(|p| p.take_cloth_pushes());
+        // The particles step once a frame: their push is shared out
+        // evenly over the slices, so the sheet carries their weight
+        // through the whole frame (`particle_cloth.rs`, `cloth_grains.rs`).
+        let share = 1.0 / count.max(1) as f32;
+        let particle_pushes: Vec<_> = (self.particles.as_ref())
+            .map(|p| p.take_cloth_pushes())
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(id, point, j)| (id, point, j.map(|v| v * share)))
+            .collect();
         for n in 0..count {
             if abort.asked() {
                 break;
             }
-            let extra = particle_pushes.take().unwrap_or_default();
+            let extra = particle_pushes.clone();
             self.step_slice(solved, before, (frame, Slice::nth(n, count)), extra, abort);
             if let Some(cloths) = &mut self.cloths {
                 cloths.push_by_liquid(Vec::new());

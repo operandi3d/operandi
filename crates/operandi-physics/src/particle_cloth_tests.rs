@@ -314,3 +314,26 @@ fn a_ball_rests_on_a_rope_and_weighs_it_down() {
     let (_, still) = drop(false);
     assert!(sag < still - 0.005, "weighed down: {sag} vs {still}");
 }
+
+/// With sand in the scene too, cloth and sand take turns through the
+/// frame (`stepper_slices.rs`); the particles' pushes still reach the
+/// sheet.
+#[test]
+fn a_heap_weighs_the_sheet_down_with_sand_in_the_scene() {
+    let heap = |push: bool| {
+        let mut e = drop_at([0.0, 1.3, 0.0], 0, &[]);
+        e.rate = 72.0;
+        e.end = 12;
+        let mut setup = scene(e, push, Some(trampoline()));
+        let mut sand = crate::mpm_tests::slab(
+            MpmMaterial::sand(),
+            crate::mpm_tests::block([0.6, 0.0, -0.1], [0.8, 0.1, 0.1]),
+        );
+        sand.push_bodies = true;
+        setup.mpms.push(sand);
+        let sim = run(setup);
+        lowest(&cloth(&sim, FRAMES))
+    };
+    let (pushed, still) = (heap(true), heap(false));
+    assert!(pushed < still - 0.01, "{pushed} vs {still}");
+}
