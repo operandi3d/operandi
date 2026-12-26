@@ -225,6 +225,11 @@ impl Operandi {
         (page, t, at): (PageId, Transform, Option<Pos2>),
         lines: &mut Vec<String>,
     ) -> bool {
+        // Menus a gesture opens in a frame (a "+", the Add browser) open
+        // at the pointer, whichever stack is being edited.
+        if let Some(p) = at {
+            self.schematic.frame.pointer = p;
+        }
         match event {
             CanvasEvent::Clicked(h) => {
                 return self.stack_frames_clicked(h, built, (page, t, at), lines);
@@ -291,7 +296,15 @@ impl Operandi {
                 let wires: Vec<String> = wires.iter().filter(|w| !in_frame(w)).cloned().collect();
                 self.schematic_marked(&boxes, &wires, *op, built, lines);
             }
+            // A cut across a frame cuts its stack's wires there too.
             CanvasEvent::Cut { wires } if wires.iter().any(|w| in_frame(w)) => {
+                let mut stacks: std::collections::BTreeMap<u64, Vec<String>> = Default::default();
+                for (item, id) in wires.iter().filter_map(|w| split(w)) {
+                    stacks.entry(item).or_default().push(id.to_owned());
+                }
+                for (item, wires) in stacks {
+                    self.stack_frame_event(item, CanvasEvent::Cut { wires });
+                }
                 let wires: Vec<String> = wires.iter().filter(|w| !in_frame(w)).cloned().collect();
                 self.schematic_cut(&wires, built, lines);
             }
