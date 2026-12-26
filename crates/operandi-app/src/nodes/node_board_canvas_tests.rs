@@ -632,13 +632,60 @@ fn scripts() -> Vec<(&'static str, Script)> {
                 input(520., 120., 0) + vec2(-60., 200.),
             )
         }),
-        ("drag an unwired input pans (D3)", |r, l| {
-            drag(
+        (
+            "drag an unwired input onto empty space draws nothing (NG-180)",
+            |r, l| {
+                drag(
+                    r,
+                    l,
+                    PointerButton::Primary,
+                    input(0., 0., 1),
+                    input(0., 0., 1) + vec2(60., 200.),
+                )
+            },
+        ),
+        (
+            "new wire from an unwired input onto an output (NG-180)",
+            |r, l| {
+                drag(
+                    r,
+                    l,
+                    PointerButton::Primary,
+                    input(260., 200., 1),
+                    output(0., 0.),
+                )
+            },
+        ),
+        (
+            "new wire from an input onto a layer's output does nothing",
+            |r, l| {
+                drag(
+                    r,
+                    l,
+                    PointerButton::Primary,
+                    input(260., 200., 1),
+                    output(260., 0.),
+                )
+            },
+        ),
+        (
+            "new wire from an input onto another input does nothing",
+            |r, l| {
+                drag(
+                    r,
+                    l,
+                    PointerButton::Primary,
+                    input(260., 200., 1),
+                    input(0., 0., 1),
+                )
+            },
+        ),
+        ("click a port's arrow splits it (NG-120)", |r, l| {
+            click(
                 r,
                 l,
                 PointerButton::Primary,
-                input(0., 0., 1),
-                input(0., 0., 1) + vec2(60., 200.),
+                input(0., 0., 0) + vec2(13., 0.),
             )
         }),
         ("double-click a stub shows its box (NE-07)", |r, l| {
@@ -934,4 +981,120 @@ fn a_kit_nodes_output_starts_a_wire() {
         output_port(&kit_node, 0, "out").drag,
         PortDrag::Refuse(_)
     ));
+}
+
+/// Plan 3.5 (NG-90b, NG-92, NG-110, NG-111, NG-131): the board's boxes
+/// are cards with their family's stripe, its typed rows show their
+/// MaterialX type's icon, a row that takes no wires keeps a plain dot,
+/// and wires take their type's colour (a locked one stays grey).
+#[test]
+fn ng90b_the_board_shows_family_stripes_type_icons_and_type_coloured_wires() {
+    use crate::node_canvas::model::{DotShape, Side};
+    use crate::node_canvas::port_icons::{ORANGE, PortGlyph};
+    use crate::nodes::node_board_canvas::board_model;
+    let (tree, group) = scene(&[]);
+    let board = tree.board(group).unwrap();
+    let m = board_model(&board, None);
+    let boxed = |name: &str| m.boxes.iter().find(|b| b.id.0 == name).unwrap();
+    // The Noise node gives a color3: its output shows the colour icon.
+    let noise = boxed("Noise");
+    let out = noise.ports.iter().find(|p| p.side == Side::Output).unwrap();
+    assert_eq!(out.shape, DotShape::Icon(PortGlyph::Color { alpha: false }));
+    // A free node, a layer, its mixing node and the output: four stripes.
+    let stripes: Vec<_> = ["Noise".to_owned(), layer_name(MATERIAL), mix_name(MATERIAL)]
+        .iter()
+        .map(|n| boxed(n).look.strip.expect("a family stripe"))
+        .collect();
+    assert_ne!(stripes[0], stripes[1]);
+    assert_ne!(stripes[1], stripes[2]);
+    // No stripe is the accent orange (NG-101).
+    assert!(stripes.iter().all(|s| *s != crate::theme::orange()));
+    // The layer's typed rows show icons; the mixing node's rows take no
+    // wires and keep a plain dot.
+    let layer = boxed(&layer_name(MATERIAL));
+    assert!(
+        layer
+            .ports
+            .iter()
+            .any(|p| p.side == Side::Input && matches!(p.shape, DotShape::Icon(_)))
+    );
+    let mix = boxed(&mix_name(MATERIAL));
+    assert!(
+        mix.ports
+            .iter()
+            .filter(|p| p.side == Side::Input)
+            .all(|p| p.shape == DotShape::Circle)
+    );
+    // Noise → the layer: a value wire, orange.
+    let wire = m.wires.iter().find(|w| w.from.node.0 == "Noise").unwrap();
+    assert_eq!(wire.colour, ORANGE);
+}
+
+/// Plan 3.3 (NG-121, NG-29): a split port's parts are rows of their own,
+/// indented under it; a split output's parts sit under the inputs and
+/// start wires of a number type; a wire from one becomes a part wire.
+#[test]
+fn ng121_split_ports_show_part_rows_and_wire_from_a_part() {
+    use crate::node_canvas::events::WireDrop;
+    use crate::node_canvas::model::{PortDrag, PortRef, Side};
+    let (mut tree, group) = scene(&[]);
+    for port in ["Noise.out", "Multiply.in2"] {
+        tree.edit_nodes(
+            group,
+            NodeEdit::SetSplit {
+                port: port.into(),
+                split: true,
+            },
+        )
+        .unwrap();
+    }
+    let board = tree.page_board(group).unwrap();
+    let model = crate::nodes::node_board_canvas::board_model(&board, None);
+    let noise = model.boxes.iter().find(|b| b.id.0 == "Noise").unwrap();
+    let noise_box = board.get("Noise").unwrap();
+    let inputs = noise_box.inputs.len();
+    let g = noise.port("out.g", Side::Output).unwrap();
+    assert_eq!(g.label.as_deref(), Some("g"));
+    assert_eq!(g.drag, PortDrag::StartWire);
+    // Under the inputs: rows inputs, inputs + 1, inputs + 2.
+    assert_eq!(g.y, crate::nodes::node_board_canvas::row_y(inputs + 1));
+    assert_eq!(
+        noise.rect[3],
+        crate::nodes::node_board_canvas::box_height(noise_box)
+    );
+    let multiply = model.boxes.iter().find(|b| b.id.0 == "Multiply").unwrap();
+    let in2 = multiply.port("in2", Side::Input).unwrap();
+    assert!(
+        in2.label.as_deref().unwrap().starts_with('▾'),
+        "{:?}",
+        in2.label
+    );
+    let part = multiply.port("in2.r", Side::Input).unwrap();
+    assert_eq!(part.label.as_deref(), Some("    r"));
+    // A part output fits a part input; the drop names both parts.
+    let from = PortRef::new("Noise", "out.g", Side::Output);
+    let to = PortRef::new("Multiply", "in2.r", Side::Input);
+    assert!(crate::nodes::node_board_canvas::accepts(
+        &board, &tree, group, &from, &to
+    ));
+    let action = crate::nodes::node_board_canvas::wire_action(
+        &board,
+        &from,
+        None,
+        &WireDrop::Compatible { to },
+    );
+    let Some(BoardAction::Edit(edit)) = action else {
+        panic!("no edit");
+    };
+    assert_eq!(
+        edit,
+        NodeEdit::Connect {
+            from: "Noise".into(),
+            output: "out.g".into(),
+            to: Target::Free {
+                node: "Multiply".into(),
+                input: "in2.r".into(),
+            },
+        }
+    );
 }

@@ -164,14 +164,44 @@
   frame 4: -
   frame 5: -
   selected None, pan (-20.000, 240.000), zoom 1.0000
-## drag an unwired input pans (D3)
+## drag an unwired input onto empty space draws nothing (NG-180)
   frame 0: -
   frame 1: -
   frame 2: -
   frame 3: -
   frame 4: -
   frame 5: -
-  selected None, pan (100.000, 240.000), zoom 1.0000
+  selected None, pan (40.000, 40.000), zoom 1.0000
+## new wire from an unwired input onto an output (NG-180)
+  frame 0: -
+  frame 1: -
+  frame 2: -
+  frame 3: -
+  frame 4: Connect { from: "Noise", output: "out", to: Free { node: "Multiply", input: "in2" } }
+  frame 5: -
+  selected None, pan (40.000, 40.000), zoom 1.0000
+## new wire from an input onto a layer's output does nothing
+  frame 0: -
+  frame 1: -
+  frame 2: -
+  frame 3: -
+  frame 4: -
+  frame 5: -
+  selected None, pan (40.000, 40.000), zoom 1.0000
+## new wire from an input onto another input does nothing
+  frame 0: -
+  frame 1: -
+  frame 2: -
+  frame 3: -
+  frame 4: -
+  frame 5: -
+  selected None, pan (40.000, 40.000), zoom 1.0000
+## click a port's arrow splits it (NG-120)
+  frame 0: -
+  frame 1: -
+  frame 2: SetSplit { port: "Noise.amplitude", split: true }
+  frame 3: -
+  selected None, pan (40.000, 40.000), zoom 1.0000
 ## double-click a stub shows its box (NE-07)
   frame 0: -
   frame 1: -

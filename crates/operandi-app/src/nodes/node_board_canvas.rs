@@ -9,7 +9,7 @@
 use crate::node_canvas::canvas::{BoxFrame, CanvasInput, CanvasOutput, show_with_box_extras};
 use crate::node_canvas::events::{CanvasEvent, WireDrop};
 use crate::node_canvas::model::{
-    BoxId, BoxLook, CanvasBox, CanvasModel, Interaction, Port, PortDrag, PortRef, Side, Stub, Wire,
+    BoxId, CanvasBox, CanvasModel, DotShape, Interaction, Port, PortDrag, PortRef, Side, Stub, Wire,
 };
 use crate::node_canvas::nav::SimpleNav;
 use crate::node_canvas::style::{
@@ -17,6 +17,7 @@ use crate::node_canvas::style::{
     PortPick, SmallText, StubColour, StubRing, StubStyle, TextSize, WireWidth, ZoomLimits,
 };
 use crate::node_canvas::view::{CanvasView, Transform};
+use crate::nodes::material_look;
 use crate::nodes::node_edit_ui::{BoardAction, BoardState, board_menu, box_value};
 use crate::nodes::node_material_ui::GraphWindow;
 use crate::theme;
@@ -90,18 +91,17 @@ const VALUE_PAD: f32 = 6.;
 const DIM: f32 = 0.45;
 const FILL_MIN: f32 = 0.8;
 /// Theme tints (gamma multipliers).
-const FREE_HEADER: f32 = 0.45;
-const MIX_HEADER: f32 = 0.18;
-const LAYER_HEADER: f32 = 0.28;
-const OUTLINE_TINT: f32 = 0.3;
 const UNTARGETED_PORT: f32 = 0.4;
 const INPUT_LABEL: f32 = 0.85;
 const OUTPUT_LABEL: f32 = 0.6;
 const VALUE_TEXT: f32 = 0.6;
 const DRIVEN_TEXT: f32 = 0.4;
 const LOCKED_WIRE: f32 = 0.35;
-const FREE_WIRE: f32 = 0.85;
 const PADLOCK: f32 = 0.7;
+/// A split port's arrow (NG-120): half its click area's width, in page
+/// units; a part row's indent under its port (NG-121).
+const ARROW_HALF: f32 = 6.;
+const PART_INDENT: &str = "    ";
 /// The padlock (NE-05), in page units: its place left of the header's
 /// right end, its shackle radius and its body; in points its stroke and
 /// rounding.
@@ -228,13 +228,20 @@ pub(crate) fn board_style() -> CanvasStyle {
         port_pick: PortPick::OutputsFirst,
         drag_hit: DragHit::Started,
         edit_any_button: true,
+        drops_other_side: true,
         stub: StubStyle::Tail { length: STUB_TAIL },
         stub_hit: scaled(STUB_HIT),
         keys: KeyFocus::HoveredOrFocusedOffAreas,
         ..CanvasStyle::default()
     };
     let p = &mut style.paint;
-    p.background = Some(theme::workspace::list());
+    // The card look (plan 3.5, NG-90b): the rig's page, dot grid and node
+    // cards; wires show their direction and unwired ports fade (NG-130a,
+    // NG-111).
+    p.background = Some(crate::node_canvas::schematic_look::CANVAS);
+    p.card = Some(crate::node_canvas::schematic_look::card());
+    p.wire_arrows = true;
+    p.hollow_unwired = true;
     p.wire_width = WireWidth::Fixed(WIRE_WIDTH);
     p.drag_width = Some(WireWidth::Fixed(DRAG_WIDTH));
     p.drag_under = true;
@@ -253,12 +260,55 @@ pub(crate) fn board_style() -> CanvasStyle {
     p.title = TITLE;
     p.label = LABEL;
     p.corner = CORNER;
-    p.header_corners = HeaderCorners::All;
+    p.header_corners = HeaderCorners::Top;
+    p.label_colour = Some(crate::node_canvas::schematic_look::PORT_TEXT);
     style
 }
 
-fn box_height(b: &NodeBox) -> f32 {
-    HEAD + ROW * b.inputs.len().max(b.outputs.len()).max(1) as f32 + FOOT
+pub(crate) fn box_height(b: &NodeBox) -> f32 {
+    HEAD + ROW * rows(b).max(1) as f32 + FOOT
+}
+
+/// How many rows a box has: its inputs down the left, its outputs down
+/// the right, and an output's parts (plan 3.3) in rows of their own under
+/// the inputs, so their names don't sit on the inputs' values.
+fn rows(b: &NodeBox) -> usize {
+    let parts = b.outputs.iter().filter(|o| o.contains('.')).count();
+    let whole = b.outputs.len() - parts;
+    if parts == 0 {
+        b.inputs.len().max(whole)
+    } else {
+        b.inputs.len().max(whole) + parts
+    }
+}
+
+/// The row output `k` (named `name`) sits on: whole outputs from the top,
+/// parts under every input row.
+fn output_row(b: &NodeBox, k: usize, name: &str) -> usize {
+    if !name.contains('.') {
+        return k;
+    }
+    let whole = b.outputs.iter().filter(|o| !o.contains('.')).count();
+    let first = b.outputs.iter().position(|o| o.contains('.')).unwrap_or(k);
+    b.inputs.len().max(whole) + (k - first)
+}
+
+/// A split port's row label (NG-120, NG-121): an arrow before a port that
+/// splits, ▾ while its parts show; a part's row indented under its port.
+fn row_label(b: &NodeBox, s: &Socket) -> String {
+    use operandi_core::node_view_board::{shown_split, splits};
+    if s.name.contains('.') {
+        return format!("{PART_INDENT}{}", s.label);
+    }
+    if splits(b, &s.name) {
+        let arrow = if shown_split(b, &s.name) {
+            '▾'
+        } else {
+            '▸'
+        };
+        return format!("{arrow} {}", s.label);
+    }
+    s.label.clone()
 }
 
 /// Places for boxes the user hasn't placed: columns by distance from the
@@ -327,11 +377,6 @@ fn fade(b: &NodeBox) -> f32 {
 
 fn board_box(board: &Board, b: &NodeBox, at: Pos2, selected: bool) -> CanvasBox {
     let fade = fade(b);
-    let header = match b.role {
-        Role::Free => theme::orange().gamma_multiply(FREE_HEADER * fade),
-        Role::Mix(_) => theme::text().gamma_multiply(MIX_HEADER),
-        _ => theme::text().gamma_multiply(LAYER_HEADER * fade),
-    };
     let inputs = b
         .inputs
         .iter()
@@ -341,7 +386,7 @@ fn board_box(board: &Board, b: &NodeBox, at: Pos2, selected: bool) -> CanvasBox 
         .outputs
         .iter()
         .enumerate()
-        .map(|(k, name)| output_port(b, k, name));
+        .map(|(k, name)| output_port(b, output_row(b, k, name), name));
     CanvasBox {
         display: Default::default(),
         raised: false,
@@ -354,17 +399,13 @@ fn board_box(board: &Board, b: &NodeBox, at: Pos2, selected: bool) -> CanvasBox 
         title: b.title.clone(),
         icon: None,
         header_h: HEADER_H,
-        look: BoxLook {
-            strip: None,
-            fill: theme::panel().gamma_multiply(fade.max(FILL_MIN)),
-            header: Some(header),
-            outline: theme::text().gamma_multiply(OUTLINE_TINT),
-            text: theme::text().gamma_multiply(fade),
-            // The board draws its own padlock (`paint_extras`).
-            locked: false,
-            pinned: false,
-            ..BoxLook::default()
-        },
+        // The card look with the box's family stripe (plan 3.5, NG-92);
+        // the board draws its own padlock (`paint_extras`).
+        look: material_look::node_look(
+            theme::text().gamma_multiply(fade),
+            material_look::family(&b.role),
+            fade.max(FILL_MIN),
+        ),
         selected,
         movable: true,
         // Set by `board_canvas`, which has the Shader Tree.
@@ -373,14 +414,15 @@ fn board_box(board: &Board, b: &NodeBox, at: Pos2, selected: bool) -> CanvasBox 
 }
 
 /// A port's centre below its box's top, in page units.
-fn row_y(k: usize) -> f32 {
+pub(crate) fn row_y(k: usize) -> f32 {
     HEAD + ROW * k as f32 + ROW * 0.5
 }
 
 /// An input row. Dragging it lifts its wire when the wire may move,
 /// refuses on a locked one or a row that takes no wires (NE-05), and
-/// pans on an empty row (D3). A row that takes no wires ignores drops
-/// (D2).
+/// starts a new wire on an empty row, to let go on an output (NG-180:
+/// either direction, as on the rig; Sylvain 2026-12-26). A row that
+/// takes no wires ignores drops (D2).
 fn input_port(board: &Board, b: &NodeBox, k: usize, s: &Socket) -> Port {
     let link = board
         .links
@@ -391,21 +433,23 @@ fn input_port(board: &Board, b: &NodeBox, k: usize, s: &Socket) -> Port {
             from: PortRef::new(l.from.clone(), l.output.clone(), Side::Output),
         },
         (Some(_), _) | (None, None) => PortDrag::Refuse(MIXING_LOCKED.into()),
-        (None, Some(_)) => PortDrag::Pan,
+        (None, Some(_)) => PortDrag::StartWire,
     };
-    let colour = if s.driven {
-        theme::orange()
-    } else if s.target.is_some() {
-        theme::text()
-    } else {
-        theme::text().gamma_multiply(UNTARGETED_PORT)
+    // Its MaterialX type's icon (NG-110); a row that takes no wires keeps
+    // a small hollow dot (NG-111, plan 3.5).
+    let (colour, shape) = match &s.target {
+        Some(_) => material_look::port_look(&s.ty),
+        None => (
+            theme::text().gamma_multiply(UNTARGETED_PORT),
+            DotShape::Circle,
+        ),
     };
     Port {
-        shape: Default::default(),
+        shape,
         name: s.name.clone(),
         side: Side::Input,
         y: row_y(k),
-        label: Some(s.label.clone()),
+        label: Some(row_label(b, s)),
         label_colour: Some(theme::text().gamma_multiply(INPUT_LABEL * fade(b))),
         colour,
         drag,
@@ -418,24 +462,37 @@ fn input_port(board: &Board, b: &NodeBox, k: usize, s: &Socket) -> Port {
 }
 
 /// An output row: named only on a box with no inputs. Only a free node's
-/// or a kit node's `out` starts wires (#1412); a layer's refuses. Wires
-/// are never let go on an output (D2).
+/// or a kit node's `out` starts wires (#1412); a layer's refuses. Only
+/// those outputs take a wire drawn from an input (NG-180); a wire never
+/// lands on its own side (`drops_other_side`, D2).
 pub(crate) fn output_port(b: &NodeBox, k: usize, name: &str) -> Port {
-    let drag = match (name, &b.output_type) {
+    // A part of a free node's output (`out.x`, plan 3.3) starts wires too.
+    let (port, part) = operandi_core::nodes::material_parts::split(name);
+    let drag = match (port, &b.output_type) {
         (OUT, Some(_)) => PortDrag::StartWire,
         (OUT, None) => PortDrag::Refuse(ONLY_FREE_OUTPUTS.into()),
         _ => PortDrag::None,
     };
+    // A free or kit node's output is its type; a layer's, a shader; a
+    // part, a number.
+    let ty = match part {
+        Some(_) => "float",
+        None => b.output_type.as_deref().unwrap_or(""),
+    };
+    let (colour, shape) = material_look::port_look(ty);
     Port {
-        shape: Default::default(),
+        shape,
         name: name.to_string(),
         side: Side::Output,
         y: row_y(k),
-        label: b.inputs.is_empty().then(|| name.to_string()),
+        label: match part {
+            Some(p) => Some(p.to_string()),
+            None => b.inputs.is_empty().then(|| name.to_string()),
+        },
         label_colour: Some(theme::text().gamma_multiply(OUTPUT_LABEL * fade(b))),
-        colour: theme::text(),
+        colour,
+        drops_ignored: !matches!(drag, PortDrag::StartWire),
         drag,
-        drops_ignored: true,
         removable: false,
         declared: false,
         button: false,
@@ -479,10 +536,12 @@ pub(crate) fn board_wires(board: &Board) -> (Vec<Wire>, Vec<Stub>) {
             }),
             _ => {}
         }
+        // The type's colour (NG-131); a locked wire stays grey.
         let colour = if l.locked {
             theme::text().gamma_multiply(LOCKED_WIRE)
         } else {
-            theme::orange().gamma_multiply(FREE_WIRE)
+            let ty = board.get(&l.from).and_then(|b| b.output_type.as_deref());
+            material_look::wire_colour(ty.unwrap_or(""))
         };
         wires.push(Wire {
             id: i.to_string(),
@@ -505,14 +564,29 @@ fn socket<'b>(board: &'b Board, r: &PortRef) -> Option<&'b Socket> {
 
 /// Whether a wire from output `from` may drive input `to` (NE-08): the
 /// types fit and the input isn't on the wire's own node.
-fn accepts(board: &Board, tree: &ShaderTree, group: NodeId, from: &PortRef, to: &PortRef) -> bool {
+pub(crate) fn accepts(
+    board: &Board,
+    tree: &ShaderTree,
+    group: NodeId,
+    a: &PortRef,
+    b: &PortRef,
+) -> bool {
+    let Some((from, to)) = output_first(a, b) else {
+        return false;
+    };
     let Some(target) = socket(board, to).and_then(|s| s.target.as_ref()) else {
         return false;
     };
-    let ty = board
-        .get(&from.node.0)
-        .and_then(|b| b.output_type.clone())
-        .unwrap_or_default();
+    let ty = match operandi_core::nodes::material_parts::split(&from.port).1 {
+        Some(_) => "float".to_string(),
+        None => board
+            .get(&from.node.0)
+            .and_then(|b| b.output_type.clone())
+            .unwrap_or_default(),
+    };
+    // A part of a port (plan 3.3) takes a number.
+    let (whole, part) = operandi_core::node_view::split_target(target);
+    let target = &whole;
     let want = match target {
         Target::Free { node, input } => tree
             .group_nodes(group)
@@ -523,6 +597,8 @@ fn accepts(board: &Board, tree: &ShaderTree, group: NodeId, from: &PortRef, to: 
             None => node_view::channel(channel).map(|c| node_view::channel_type(c).to_string()),
         },
     };
+    let want = want
+        .and_then(|w| operandi_core::nodes::material_parts::end_type(&w, part.as_deref(), "").ok());
     want.is_some_and(|want| node_view::compatible(&ty, &want))
         && kit_links::target_box(target) != from.node.0
 }
@@ -590,7 +666,17 @@ fn act_on_events(
 
 /// What letting go of a wire does: wire it, refuse a misfit, disconnect a
 /// lifted wire let go elsewhere; back where it was, nothing.
-fn wire_action(
+/// A wire's two ends as (output, input), whichever it was drawn from
+/// (NG-180); `None` when both are on the same side.
+fn output_first<'r>(a: &'r PortRef, b: &'r PortRef) -> Option<(&'r PortRef, &'r PortRef)> {
+    match (a.side, b.side) {
+        (Side::Output, Side::Input) => Some((a, b)),
+        (Side::Input, Side::Output) => Some((b, a)),
+        _ => None,
+    }
+}
+
+pub(crate) fn wire_action(
     board: &Board,
     from: &PortRef,
     lifted: Option<&PortRef>,
@@ -598,11 +684,14 @@ fn wire_action(
 ) -> Option<BoardAction> {
     let target = |r: &PortRef| socket(board, r).and_then(|s| s.target.clone());
     match drop {
-        WireDrop::Compatible { to } => Some(BoardAction::Edit(NodeEdit::Connect {
-            from: from.node.0.clone(),
-            output: from.port.clone(),
-            to: target(to)?,
-        })),
+        WireDrop::Compatible { to } => {
+            let (output, input) = output_first(from, to)?;
+            Some(BoardAction::Edit(NodeEdit::Connect {
+                from: output.node.0.clone(),
+                output: output.port.clone(),
+                to: target(input)?,
+            }))
+        }
         WireDrop::Incompatible { .. } => Some(BoardAction::Refused(TYPES_DONT_FIT.into())),
         WireDrop::Empty => Some(BoardAction::Edit(NodeEdit::Disconnect(target(lifted?)?))),
         WireDrop::Unchanged | WireDrop::Cancelled(_) => None,
@@ -663,10 +752,53 @@ fn box_extras(
     }
     for (k, s) in b.inputs.iter().enumerate() {
         let y = r.top() + row_y(k) * t.zoom;
+        if s.name.contains('.') {
+            // A part row (plan 3.3) shows no cell: its port's row edits it.
+            continue;
+        }
+        if operandi_core::node_view_board::splits(b, &s.name)
+            && let Some(a) = split_arrow(ui, f, (r, y, t), b, &s.name)
+        {
+            out.push(a);
+        }
         if let Some(a) = value(ui, f.painter, f.panel, (r, y, t), b, s, tree) {
             out.push(a);
         }
     }
+}
+
+/// The arrow before a port that splits (NG-120): clicking it shows the
+/// port split or whole, one undo step (`operandi.nodes.setSplit`).
+fn split_arrow(
+    ui: &mut Ui,
+    f: &BoxFrame,
+    (r, y, t): (Rect, f32, Transform),
+    b: &NodeBox,
+    port: &str,
+) -> Option<BoardAction> {
+    let zoom = t.zoom;
+    let hit = Rect::from_center_size(
+        pos2(r.left() + (TEXT_PAD + ARROW_HALF) * zoom, y),
+        vec2(ARROW_HALF * 2., ROW) * zoom,
+    );
+    if zoom < VALUE_MIN_ZOOM || !f.panel.contains_rect(hit) {
+        return None;
+    }
+    let split = !operandi_core::node_view_board::shown_split(b, port);
+    let id = ui.id().with(("board-split", &b.name, port));
+    let response = ui
+        .interact(hit, id, eframe::egui::Sense::click())
+        .on_hover_text(if split {
+            "Split into parts, to wire one of them"
+        } else {
+            "Show whole"
+        });
+    response.clicked().then(|| {
+        BoardAction::Edit(operandi_core::node_view::NodeEdit::SetSplit {
+            port: format!("{}.{port}", b.name),
+            split,
+        })
+    })
 }
 
 /// NE-05: a padlock on the header's right.
