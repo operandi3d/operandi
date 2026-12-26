@@ -50,6 +50,8 @@ pub(super) const COMMANDS: &[Entry] = &[
         .operandi().ui(),
     action("Work Plane Settings", View, "Opens or closes Work Plane Settings.")
         .operandi().ui(),
+    action("Find", View, "Finds a command, an item or a material by name.")
+        .operandi().ui(),
     action("Go to Command Line", View, "Puts the cursor in the command line.")
         .operandi().ui(),
     action("Re-centre", View, "Moves the view centre to the point under the pointer.")
@@ -85,6 +87,12 @@ pub(super) const COMMANDS: &[Entry] = &[
         .operandi().ui(),
     script("operandi.workPlane.alignToView", View, "Aligns the work plane to the view through the camera target.")
         .spelled("Align Work Plane to View")
+        .operandi().ui(),
+    script("operandi.workPlane.alignToScreen", View, "Turns Align to Screen on or off, or flips it: new points land on a plane facing the view while the work plane is automatic.")
+        .args(&[opt("state", ArgType::Choice(&["on", "off"]), N, None)])
+        .example("operandi.workPlane.alignToScreen on")
+        .operandi().ui(),
+    script("operandi.workPlane.tool", View, "Turns the Work Plane Tool on or off: place the work plane with handles in the view, then untick Preview to set it.")
         .operandi().ui(),
     script("operandi.workPlane.offsetToSurface", View, "Moves the work plane origin to the surface under the pointer and keeps its orientation.")
         .spelled("Offset Work Plane to Surface")

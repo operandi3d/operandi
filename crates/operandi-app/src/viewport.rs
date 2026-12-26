@@ -1,6 +1,9 @@
 use super::*;
 use theme::viewport as palette;
 pub(crate) mod action_axis_handle;
+mod align_to_screen;
+#[cfg(test)]
+mod align_to_screen_tests;
 mod auto_select;
 mod base_memo;
 mod center_drag;
@@ -21,6 +24,7 @@ mod handles;
 pub(crate) mod instance_batches;
 mod item_frame_markers;
 pub(crate) mod kit_event_tool;
+mod kit_falloff_view;
 pub(crate) mod kit_tool;
 mod lasso_select;
 pub(crate) mod nav_cursor;
@@ -54,6 +58,9 @@ mod view_ui;
 mod view_world;
 mod within_lasso;
 mod work_plane;
+mod work_plane_bookmarks_ui;
+#[cfg(test)]
+mod work_plane_bookmarks_ui_tests;
 mod work_plane_moves;
 pub(crate) use crate::picking::PickCandidates;
 pub(crate) use base_memo::{BaseMemo, SymmetryMemo, VertexFrameMemo};
@@ -65,11 +72,13 @@ use operandi_core::click_select::{self, Click, ClickHow};
 use operandi_core::tool_card::{HandleAnchor, HandleAxes, HandleKind};
 use plane_handles::is_plane_handle;
 pub(crate) use select_through::SelectThroughTool;
+pub(crate) use sketch_pen::PenPlane;
 #[cfg(test)]
 pub(crate) use view_components::weighted_edge_color;
 #[cfg(test)]
 pub(crate) use view_tool_handles::scale_look_handle;
 pub(crate) use view_world::{KitItemDrawings, KitItemView};
+pub(crate) use work_plane_bookmarks_ui::WorkPlaneBookmarks;
 #[cfg(test)]
 mod add_loop_gesture_tests;
 #[cfg(test)]
