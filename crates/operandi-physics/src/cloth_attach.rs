@@ -42,12 +42,20 @@ pub(crate) struct Attached {
     pub local: Vector,
     /// Whether the body is dynamic, so the pull goes both ways.
     pub dynamic: bool,
-    /// The body's mass, kg (0 when it isn't dynamic).
+    /// The body's mass as this cloth sees it, kg (0 when it isn't
+    /// dynamic): times [`Attached::share`]'s count of cloths.
     pub mass: f32,
     /// The share of the body's mass this point carries: the body's mass
-    /// over the number of points attached to it, so the springs weigh the
-    /// body once however many points hold it.
+    /// (as this cloth sees it) over the number of points of this cloth
+    /// attached to it, so the springs weigh the body once however many
+    /// points hold it.
     pub share: f32,
+    /// 1 over how many cloths are attached to the body. The cloths step
+    /// one after another from the same start, and each moved the body as
+    /// if it hung there alone: with several leaves round one core, they
+    /// all corrected the same sag and threw the core off together. Each
+    /// now gives its share, and sees the body that much heavier.
+    pub cloth_share: f32,
 }
 
 /// Every attached point of `desc`, with its place on its body at the
@@ -65,6 +73,14 @@ pub(crate) fn attached(
         let start = rapier_pose(body.start_pose);
         let dynamic = body.kind == BodyKind::Dynamic;
         let mass = if dynamic { mass_of(a.body) } else { 0.0 };
+        let sharing = (setup.cloths.iter())
+            .filter(|c| {
+                c.attachments
+                    .iter()
+                    .any(|t| t.body == a.body && !t.points.is_empty())
+            })
+            .count()
+            .max(1) as f32;
         for &point in &a.points {
             let Some(p) = desc.points.get(point as usize) else {
                 continue;
@@ -74,8 +90,9 @@ pub(crate) fn attached(
                 body: a.body,
                 local: start.inverse().transform_point(Vector::from_array(*p)),
                 dynamic: dynamic && mass > 0.0,
-                mass,
-                share: mass,
+                mass: mass * sharing,
+                share: mass * sharing,
+                cloth_share: 1.0 / sharing,
             });
         }
     }
@@ -204,6 +221,7 @@ pub(crate) fn pull(
     let bodies = afloat.carried.len();
     let mut gaps = vec![(Vector::ZERO, 0u32); bodies];
     let mut moves: Vec<Vec<PointMove>> = vec![Vec::new(); bodies];
+    let mut cloth_shares = vec![1.0f32; bodies];
     for (a, anchor) in attached.iter().zip(anchors) {
         let i = a.point as usize;
         let (Some(anchor), Some(p)) = (*anchor, x.get(i).copied()) else {
@@ -217,6 +235,7 @@ pub(crate) fn pull(
         let gap = p - anchor;
         gaps[n].0 += gap;
         gaps[n].1 += 1;
+        cloth_shares[n] = a.cloth_share;
         let arm = anchor - afloat.com[n];
         let velocity = gap / dt;
         if velocity.is_finite() {
@@ -231,11 +250,14 @@ pub(crate) fn pull(
         if count == 0 {
             continue;
         }
-        let m = afloat.carried[n].mover();
-        if let Some((push, spin)) = follow_points(m.mass, m.inertia, &moves) {
-            afloat.carried[n].take_push(push, spin, dt);
+        // This cloth sees the body as heavy as all the cloths on it, and
+        // gives it its share of what that body would do.
+        let (m, cloth) = (afloat.carried[n].mover(), cloth_shares[n]);
+        if let Some((push, spin)) = follow_points(m.mass / cloth, m.inertia * (1.0 / cloth), &moves)
+        {
+            afloat.carried[n].take_push(push * cloth, spin * cloth, dt);
         }
-        afloat.settle(n, gap / count as f32, dt);
+        afloat.settle(n, gap / count as f32 * cloth, dt);
     }
 }
 
@@ -292,10 +314,12 @@ fn skew(a: Vector) -> Matrix {
     )
 }
 
-/// Whether point `i` is attached to `body`: it doesn't meet that body.
-pub(crate) fn ties(attached: &[Attached], i: usize, body: BodyId) -> bool {
-    (attached.binary_search_by_key(&(i as u32), |a| a.point))
-        .is_ok_and(|k| attached[k].body == body)
+/// Whether the cloth is attached to `body`: then it doesn't meet that
+/// body at all. The two move as one; a cloth pushed out of the body it is
+/// tied to (leaves round a lettuce core start inside it) pulled the body
+/// after it through the ties, so the pair pushed itself along.
+pub(crate) fn tied_to(attached: &[Attached], body: BodyId) -> bool {
+    attached.iter().any(|a| a.body == body)
 }
 
 /// Two attached points and the most the cloth lets them be apart.

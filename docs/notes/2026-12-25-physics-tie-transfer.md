@@ -33,3 +33,7 @@
   `a_sheet_in_the_air_brakes_the_box_tied_under_it` (Air Drag 2.5 and 10,
   within 10 % of a body under linear drag); the crane test now also checks
   that the load hangs still (under 0.05 m/s). Not hand-checked.
+- Merged with main's "cloths on one body share it": `Attached::cloth_share`
+  is now that 1 over the number of cloths on the body. Each cloth sees the
+  body that much heavier in its spring solve and in `follow_points`, and
+  hands it that share of the push, the turn and the settle.
