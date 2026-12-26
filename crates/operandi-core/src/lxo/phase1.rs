@@ -107,6 +107,8 @@ pub(super) struct Extras {
     pub(super) clinks: Vec<ChannelLink>,
     /// Text records that weren't UTF-8 (read as Windows-1252).
     pub(super) not_utf8: usize,
+    /// A dynamics simulation Modo cached with the scene (`BAKE` chunks).
+    pub(super) sim_cache: super::sim_cache_import::SimCache,
 }
 
 #[derive(Default)]
@@ -458,6 +460,10 @@ fn gather(chunks: &[Chunk<'_>], c: &mut Control<'_>) -> Result<Gathered> {
             }
             b"ACTN" => {
                 extras.not_utf8 += super::actions::read(ch, &names, &mut extras.actions, c)?;
+            }
+            b"BAKE" => super::sim_cache_import::read(&mut r, &mut extras.sim_cache, c)?,
+            b"3GRP" | b"3SRF" | b"VRTS" if extras.sim_cache.reading_points() => {
+                super::sim_cache_import::read_points(&mut r, &ch.id, &mut extras.sim_cache, c)?;
             }
             other => {
                 *skipped_chunks
@@ -1121,7 +1127,9 @@ fn split_layers(
 }
 
 /// Transform items grouped by the item they move (LINK graph xfrmCore), in stack order.
-fn transform_stacks(items: &BTreeMap<u32, RawItem>) -> BTreeMap<u32, Vec<(u32, &RawItem)>> {
+pub(super) fn transform_stacks(
+    items: &BTreeMap<u32, RawItem>,
+) -> BTreeMap<u32, Vec<(u32, &RawItem)>> {
     let mut stacks: BTreeMap<u32, Vec<(u32, &RawItem)>> = BTreeMap::new();
     for item in items.values() {
         if !matches!(
