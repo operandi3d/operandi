@@ -124,6 +124,7 @@ mod select_through_tests;
 mod selection_highlight_tests;
 #[cfg(test)]
 pub(crate) mod transform_switch_handles_tests;
+mod tweak_through;
 pub(crate) mod tweak_view;
 pub(crate) mod twist_bevel_handles;
 pub(crate) mod vertex_slide_drag;

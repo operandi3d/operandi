@@ -8,19 +8,27 @@ use crate::selection_preferences::PolygonSelection;
 
 /// Edges this close to the nearest one's distance on screen count as lying
 /// on top of it, and one click takes them all (WFP-05: "0.5 px or less").
-const SAME_EDGE_DISTANCE: f32 = 0.5;
+pub(super) const SAME_EDGE_DISTANCE: f32 = 0.5;
 
 impl Operandi {
     /// Whether a plain click picks points and edges on the far side: the
     /// view's style and the Polygon Selection preference decide (WFP-10).
     pub(super) fn click_reaches_through(&self) -> bool {
         matches!(self.editor.scene.selection.mode, Mode::Vertex | Mode::Edge)
-            && match self.selection_preferences.polygon_selection {
-                PolygonSelection::FrontfaceAndWireframe
-                | PolygonSelection::FrontfaceAndBackface => self.wireframe_view(),
-                PolygonSelection::NoRaycast => true,
-                PolygonSelection::FrontfaceOnly | PolygonSelection::AlwaysRaycast => false,
+            && self.far_side_in_reach()
+    }
+
+    /// Whether the view's style and the Polygon Selection preference let the
+    /// pointer reach points and edges on the far side (WFP-10). Element Move
+    /// follows it too.
+    pub(super) fn far_side_in_reach(&self) -> bool {
+        match self.selection_preferences.polygon_selection {
+            PolygonSelection::FrontfaceAndWireframe | PolygonSelection::FrontfaceAndBackface => {
+                self.wireframe_view()
             }
+            PolygonSelection::NoRaycast => true,
+            PolygonSelection::FrontfaceOnly | PolygonSelection::AlwaysRaycast => false,
+        }
     }
 
     /// Everything a selecting click at `p` takes, nearest first. Shift and
