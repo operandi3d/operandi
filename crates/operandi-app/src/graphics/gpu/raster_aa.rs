@@ -58,6 +58,7 @@ pub(super) struct KindRenderers {
     volume: crate::volume_gpu::Renderer,
     splat: crate::splat_gpu::Renderer,
     points: crate::particle_gpu::Renderer,
+    kit: crate::graphics::kit_raymarch_gpu::Renderer,
 }
 
 impl KindRenderers {
@@ -71,6 +72,7 @@ impl KindRenderers {
             volume: crate::volume_gpu::Renderer::new(&state.device, &state.queue, targets),
             splat: crate::splat_gpu::Renderer::new(&state.device, targets),
             points: crate::particle_gpu::Renderer::new(&state.device, targets),
+            kit: crate::graphics::kit_raymarch_gpu::Renderer::new(&state.device, targets),
         }
     }
 
@@ -80,20 +82,26 @@ impl KindRenderers {
         self.points.take_scene_assets(&mut previous.points);
     }
 
-    pub(super) fn iter(&self) -> std::array::IntoIter<&dyn crate::item_kinds_gpu::KindRenderer, 3> {
-        let renderers: [&dyn crate::item_kinds_gpu::KindRenderer; 3] =
-            [&self.volume, &self.splat, &self.points];
+    pub(super) fn iter(&self) -> std::array::IntoIter<&dyn crate::item_kinds_gpu::KindRenderer, 4> {
+        let renderers: [&dyn crate::item_kinds_gpu::KindRenderer; 4] =
+            [&self.volume, &self.splat, &self.points, &self.kit];
         renderers.into_iter()
     }
 
-    pub(super) fn iter_mut(&mut self) -> [&mut dyn crate::item_kinds_gpu::KindRenderer; 3] {
-        [&mut self.volume, &mut self.splat, &mut self.points]
+    pub(super) fn iter_mut(&mut self) -> [&mut dyn crate::item_kinds_gpu::KindRenderer; 4] {
+        [
+            &mut self.volume,
+            &mut self.splat,
+            &mut self.points,
+            &mut self.kit,
+        ]
     }
 
     pub(super) fn forget_view(&mut self, view: u32) {
         self.volume.forget_view(view);
         self.splat.forget_view(view);
         self.points.forget_view(view);
+        self.kit.forget_view(view);
     }
 }
 
