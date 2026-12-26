@@ -325,6 +325,94 @@ both_solvers! {
     }
 }
 
+const GIFT: u64 = 12;
+
+/// A parachute built as in the app: a 13 × 13 canopy 1.2 m wide at 3.2 m
+/// (0.1 kg/m², Air Drag 10) with four 1.2 cm ribbons of 8 quads from its
+/// corners down to the top corners of a 1 kg box (0.25 m) at 2.3 m. The
+/// ribbon points weigh about 0.06 g, two thousandths of the box's share.
+/// Also each ribbon's (top, bottom) point and rest length.
+fn ribbon_chute(solver: ClothSolver) -> (SimSetup, Vec<(usize, usize, f32)>) {
+    const N: u32 = 13;
+    let (mut points, mut triangles) = crate::cloth_tests::grid(N, 1.2, [0.0, 3.2, 0.0], false);
+    let (half, top_of_box, wide) = (0.125, 2.425, 0.012);
+    let mut ribbons = Vec::new();
+    let mut tied = Vec::new();
+    for (corner, side) in [
+        (0, [-1.0, -1.0]),
+        (N - 1, [1.0, -1.0]),
+        (N * (N - 1), [-1.0, 1.0]),
+        (N * N - 1, [1.0, 1.0]),
+    ] {
+        let from = points[corner as usize];
+        let to = [side[0] * half, top_of_box, side[1] * half];
+        let at = |t: f32| [0, 1, 2].map(|k| from[k] + (to[k] - from[k]) * t);
+        let beside = |p: Vec3| [p[0] - side[0] * wide, p[1], p[2]];
+        points.push(beside(from));
+        let (mut left, mut right) = (corner, points.len() as u32 - 1);
+        for step in 1..=8 {
+            let p = at(step as f32 / 8.0);
+            points.push(p);
+            points.push(beside(p));
+            let (l, r) = (points.len() as u32 - 2, points.len() as u32 - 1);
+            triangles.push([left, right, r]);
+            triangles.push([left, r, l]);
+            (left, right) = (l, r);
+        }
+        ribbons.push((corner as usize, left as usize, length(from, to)));
+        tied.extend([left, right]);
+    }
+    let mut desc = ClothDesc::new(ClothId(CLOTH), points, triangles);
+    desc.solver = solver;
+    desc.mass_per_area = 0.1;
+    desc.drag_normal = 10.0;
+    desc.push_bodies = true;
+    desc.attachments = vec![tie(GIFT, tied)];
+    let mut setup = scene(desc, SECOND);
+    let mut gift = body(GIFT, BodyKind::Dynamic, [0.0, 2.3, 0.0]);
+    gift.mass = MassSpec::Mass(1.0);
+    gift.may_sleep = false;
+    setup.bodies.push(gift);
+    setup.colliders.push(collider(
+        BodyId(GIFT),
+        ColliderShape::Box {
+            half_extents: [half; 3],
+        },
+    ));
+    (setup, ribbons)
+}
+
+both_solvers! {
+    fn light_ribbons_keep_their_length_under_a_heavy_box() {
+        // Each ribbon spring passed a point two thousandths of the box's
+        // share a sliver of the pull per substep: the ribbons stretched by
+        // a quarter (in the app to more than double), the canopy stayed up
+        // and the box fell nearly freely. (Before the box lands at frame 23.)
+        for solver in [ClothSolver::Xpbd, ClothSolver::VBD] {
+            let (setup, ribbons) = ribbon_chute(solver);
+            let sim = run(setup, 20);
+            for frame in [5, 10, 15, 20] {
+                let at = cloth(&sim, frame).positions;
+                for &(top, bottom, rest) in &ribbons {
+                    let stretch = length(at[top], at[bottom]) / rest;
+                    assert!(stretch < 1.03, "{solver:?}, frame {frame}: a ribbon is {stretch} × its length");
+                }
+            }
+        }
+    }
+
+    fn vbd_points_tied_to_a_box_stay_on_it() {
+        // VBD's contacts pushed tied points off the box they sit on, and
+        // the box followed them up: it flew 30 m high or turned NaN.
+        let (setup, _) = ribbon_chute(ClothSolver::VBD);
+        let sim = run(setup, 20);
+        for frame in 1..=20 {
+            let y = state(&sim, frame, GIFT).pose.position[1];
+            assert!(y.is_finite() && y <= 2.3 + 1.0e-3, "frame {frame}: the box is at {y} m");
+        }
+    }
+}
+
 /// A strip of cloth `nx` × `ny` points standing up from `base`, `size`
 /// long, leaning out along `dir` (x, z); its first row is its base.
 fn leaf(id: u64, base: Vec3, dir: [f32; 2], size: f32) -> ClothDesc {

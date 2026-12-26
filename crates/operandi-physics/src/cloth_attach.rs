@@ -342,6 +342,30 @@ pub(crate) fn spans(attached: &[Attached], along: impl Fn(u32) -> Vec<f32>) -> V
     out
 }
 
+/// Every free point held no farther from the nearest point tied to a
+/// dynamic body than the cloth between them is long (`nearest` gives each
+/// point's rest distance along the cloth to that point, and which point
+/// it is). Like the tethers to pins, but the tied end gives too: a long
+/// chain of light points tied to a heavy body passes on little of its pull
+/// in a substep's one pass (each spring hands the next point the pull of a
+/// point a thousandth of the body's weight), so ribbons and ropes
+/// stretched under the load and the drag on a canopy never reached the
+/// box under it. Held straight to the tied point, every point pulls on the
+/// body with its own momentum. (For XPBD cloth: VBD solves each point
+/// with its springs' full stiffness and holds such a chain already.)
+pub(crate) fn tethers(attached: &[Attached], nearest: &[(f32, u32)]) -> Vec<Span> {
+    (nearest.iter().enumerate())
+        .filter(|&(i, &(most, tied))| {
+            most.is_finite()
+                && i as u32 != tied
+                && attached
+                    .binary_search_by_key(&(i as u32), |a| a.point)
+                    .is_err()
+        })
+        .map(|(i, &(most, tied))| (i as u32, tied, most))
+        .collect()
+}
+
 /// Keeps every pair of attached points no farther apart than the cloth
 /// between them is long, moving each by its inverse mass `w` (one on a
 /// body the cloth can't move doesn't move). A light rope can't stretch

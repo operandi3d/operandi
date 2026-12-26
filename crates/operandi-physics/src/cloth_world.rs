@@ -309,7 +309,8 @@ pub(crate) struct ClothWorld {
     cloths: Vec<ClothRun>,
     /// Each cloth's points attached to bodies (cloth_attach.rs), in point
     /// order, and the pairs of them on two bodies with the cloth's rest
-    /// length between them.
+    /// length between them (on XPBD cloth also each free point and its
+    /// nearest point on a dynamic body, `cloth_attach::tethers`).
     attached: Vec<Vec<Attached>>,
     spans: Vec<Vec<Span>>,
     colliders: Vec<ClothCollider>,
@@ -455,7 +456,16 @@ impl ClothWorld {
                         .map(|d| d.0)
                         .collect()
                 };
-                cloth_attach::spans(a, along)
+                let mut spans = cloth_attach::spans(a, along);
+                let dynamic: Vec<u32> = (a.iter().filter(|t| t.dynamic)).map(|t| t.point).collect();
+                // VBD solves each point with its springs' full stiffness and
+                // holds such a chain already; held straight too, it fights them.
+                let xpbd = matches!(run.desc.solver, ClothSolver::Xpbd);
+                if xpbd && !dynamic.is_empty() && run.desc.stretch_compliance <= 0.0 {
+                    let nearest = geodesic_to_pins(n, &run.edges, &dynamic);
+                    spans.extend(cloth_attach::tethers(a, &nearest));
+                }
+                spans
             })
             .collect();
         Ok(Some(ClothWorld {
