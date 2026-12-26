@@ -144,6 +144,9 @@ struct ClothRun {
     bend_scale: Vec<f32>,
     /// The springs as VBD sees them; `None` with XPBD.
     springs: Option<crate::cloth_vbd::Springs>,
+    /// A solid's tetrahedra (`solid_tets.rs`), which take the place of the
+    /// stretch and bend springs; `None` for a skin.
+    solid: Option<Arc<crate::solid_tets::SolidTets>>,
     /// The cloth with its burnt points' and torn springs' triangles and
     /// lines gone, for the points last burnt (`ClothFrame::removed`) and
     /// the springs last torn: made again only when more burn or tear, and
@@ -173,6 +176,9 @@ impl ClothRun {
         desc.triangles.retain(|t| keep(t));
         desc.lines.retain(|l| keep(l));
         desc.pinned.retain(|&i| !gone(i));
+        if let Some(solid) = desc.solid.as_mut() {
+            solid.tets.retain(|t| keep(t));
+        }
         // A cut cloth is open: it no longer holds a volume to keep, and
         // the volume of an open mesh would push it about.
         desc.pressure = None;
@@ -220,7 +226,11 @@ impl ClothRun {
             })
         };
         let (edge_scale, bend_scale) = (scales(&edges), scales(&bends));
-        let springs = self.springs.as_ref().map(|_| {
+        let springs = self.springs.as_ref().map(|own| {
+            if self.solid.is_some() {
+                // A solid's elasticity is its tetrahedra's, not springs'.
+                return own.clone();
+            }
             crate::cloth_vbd::Springs::new(
                 self.mass.len(),
                 &[
@@ -229,6 +239,8 @@ impl ClothRun {
                 ],
             )
         });
+        let solid = (self.solid.as_ref())
+            .map(|s| Arc::new(s.driven(drive.stiffness.as_deref(), drive.rest_scale.as_deref())));
         ClothRun {
             inv_mass,
             edges,
@@ -238,6 +250,7 @@ impl ClothRun {
             edge_scale,
             bend_scale,
             springs,
+            solid,
             ..self.frame_copy()
         }
     }
@@ -260,6 +273,7 @@ impl ClothRun {
             edge_scale: self.edge_scale.clone(),
             bend_scale: self.bend_scale.clone(),
             springs: self.springs.clone(),
+            solid: self.solid.clone(),
             cut: Mutex::new(None),
         }
     }
@@ -422,6 +436,9 @@ impl ClothWorld {
         let attached: Vec<Vec<Attached>> = (descs.iter())
             .map(|d| cloth_attach::attached(d, setup, mass_of))
             .collect();
+        let descs = (descs.into_iter())
+            .map(crate::solid_fill::filled)
+            .collect::<Result<Vec<_>>>()?;
         let cloths: Vec<ClothRun> = (descs.into_iter().zip(&attached))
             .map(|(d, a)| {
                 let mut run = prepare(d);
@@ -576,6 +593,7 @@ impl ClothWorld {
                 && outside.grains.is_none()
                 && outside.cloths.is_none()
                 && attached.is_empty()
+                && run.solid.is_none()
                 && self.slice == Slice::WHOLE
                 && self.step_on_gpu(run, drive.as_ref(), cloth, states, frame);
             #[cfg(not(feature = "gpu"))]
@@ -653,6 +671,8 @@ impl ClothWorld {
         // far enough (`cloth_self::Near`).
         let mut near = crate::cloth_self::Near::default();
         let holding = cloth.values.get(crate::values::HOLDING);
+        // A solid's tetrahedra's turns, found from none each frame.
+        let mut turns = (run.solid.as_ref()).map_or_else(Vec::new, |s| s.rotations(&x));
         for k in 0..substeps {
             if abort.asked() {
                 return;
@@ -697,7 +717,7 @@ impl ClothWorld {
             } else {
                 Vec::new()
             };
-            solve_springs(run, &mut x, h, &planes);
+            solve_springs(run, (&mut x, &mut turns), h, &planes);
             if touches {
                 solved.copy_from_slice(&x);
             }
@@ -833,15 +853,25 @@ impl ClothWorld {
             );
         }
         if let Some((field, pressed)) = outside.liquid {
-            let sheet = Sheet {
-                triangles: &d.triangles,
-                pressed,
-                substeps: self.substeps_of(d),
-                thickness: d.thickness,
-                mass: &run.mass,
-                inv_mass: &run.inv_mass,
-            };
-            wet_cloth(field, &sheet, (x, v), self.gravity, h, &mut dv);
+            if let Some(solid) = run.solid.as_deref() {
+                // A solid floats by its volume, not its skin.
+                let body = crate::solid_float::Body {
+                    displaced: solid.displaced(),
+                    mass: &run.mass,
+                    inv_mass: &run.inv_mass,
+                };
+                crate::solid_float::float(field, &body, (x, v), self.gravity, h, &mut dv);
+            } else {
+                let sheet = Sheet {
+                    triangles: &d.triangles,
+                    pressed,
+                    substeps: self.substeps_of(d),
+                    thickness: d.thickness,
+                    mass: &run.mass,
+                    inv_mass: &run.inv_mass,
+                };
+                wet_cloth(field, &sheet, (x, v), self.gravity, h, &mut dv);
+            }
         }
         dv
     }
@@ -894,7 +924,7 @@ impl ClothWorld {
         // put them there): just past it they still touch.
         let reach = r * (1.0 + TOUCH_SLACK);
         for i in 0..x.len() {
-            if run.inv_mass[i] <= 0.0 {
+            if run.inv_mass[i] <= 0.0 || caged(run, i) {
                 continue;
             }
             for (ci, pose, lin, ang, aabb) in colliders {
@@ -981,6 +1011,78 @@ impl ClothWorld {
             h,
             (afloat, reaction),
         );
+        self.collide_riders(run, (x, prev), colliders, h, (afloat, reaction));
+    }
+
+    /// Pushes a caged solid's surface out of bodies: its points ride in
+    /// the cage and can't move themselves, so a point that comes closer
+    /// than `thickness` moves the four cage points around it (an XPBD
+    /// contact on the barycentric point, like a triangle's). Without it
+    /// the cage's corners rested on the ground and the mesh floated up to
+    /// half a cube over it.
+    fn collide_riders(
+        &self,
+        run: &ClothRun,
+        (x, prev): (&mut [Vector], &[Vector]),
+        colliders: &[PosedCollider],
+        h: f32,
+        (afloat, reaction): (&Afloat, &mut Reaction),
+    ) {
+        let Some(solid) = run.solid.as_deref() else {
+            return;
+        };
+        let d = &run.desc;
+        let r = d.thickness;
+        for (p, corners, weights) in solid.riders() {
+            for (ci, pose, lin, ang, aabb) in colliders {
+                let at: Vector = corners.iter().zip(weights).map(|(&i, b)| x[i] * b).sum();
+                if !aabb.loosened(r).contains_local_point(at) {
+                    continue;
+                }
+                let proj = self.colliders[*ci].shape.project_point(pose, at, false);
+                let offset = at - proj.point;
+                let distance = offset.length();
+                if distance <= TINY {
+                    continue;
+                }
+                let signed = if proj.is_inside { -distance } else { distance };
+                let depth = r - signed;
+                if depth <= 0.0 {
+                    continue;
+                }
+                let normal = if proj.is_inside { -offset } else { offset } / distance;
+                let contact = Contact {
+                    pose,
+                    lin: *lin,
+                    ang: *ang,
+                    friction: d.friction,
+                    h,
+                };
+                let was = corners.map(|i| x[i]);
+                contact.resolve(
+                    &corners,
+                    &weights,
+                    at,
+                    normal,
+                    depth,
+                    &run.inv_mass,
+                    x,
+                    prev,
+                );
+                if reaction.carries(*ci) {
+                    let mass: f32 = corners
+                        .iter()
+                        .zip(weights)
+                        .map(|(&i, b)| run.mass[i] * b)
+                        .sum();
+                    let gained: Vec<(usize, Vector)> = (corners.iter().zip(was))
+                        .map(|(&i, w)| (i, (x[i] - w) * (run.mass[i] / h)))
+                        .collect();
+                    reaction.add(afloat, *ci, proj.point, &gained, mass);
+                }
+            }
+            x[p] = corners.iter().zip(weights).map(|(&i, b)| x[i] * b).sum();
+        }
     }
 
     /// For VBD: each point's nearest body surface within twice the
@@ -997,7 +1099,7 @@ impl ClothWorld {
         x.iter()
             .enumerate()
             .map(|(i, &p)| {
-                if run.inv_mass[i] <= 0.0 {
+                if run.inv_mass[i] <= 0.0 || caged(run, i) {
                     return None;
                 }
                 let mut best: Option<(f32, crate::cloth_vbd::Plane)> = None;
@@ -1123,6 +1225,14 @@ impl ClothWorld {
     }
 }
 
+/// Whether point `i` is one of a caged solid's own points: the cage
+/// reaches past the mesh, so only the mesh's points riding in it touch
+/// bodies (`collide_riders`); a cage corner on the ground held a ball up
+/// to half a cube over it.
+fn caged(run: &ClothRun, i: usize) -> bool {
+    run.solid.as_ref().is_some_and(|s| s.cage_point(i))
+}
+
 /// A body collider at a moment of the step: its index, pose, linear and
 /// angular velocity, and bounding box.
 type PosedCollider = (
@@ -1225,7 +1335,19 @@ fn push_out(ids: &[usize], weights: &[f32], shift: Vector, w: &[f32], x: &mut [V
 fn point_masses(desc: &ClothDesc, keep: impl Fn(&[u32]) -> bool) -> Vec<f32> {
     let p: Vec<Vector> = desc.points.iter().map(|q| vector(*q)).collect();
     let mut mass = vec![0.0f32; p.len()];
-    for tri in desc.triangles.iter().filter(|t| keep(&t[..])) {
+    // A solid weighs by its volume; its skin weighs nothing more.
+    let solid = desc.solid.as_ref().filter(|s| !s.tets.is_empty());
+    if let Some(s) = solid {
+        for tet in s.tets.iter().filter(|t| keep(&t[..])) {
+            let [a, b, c, d] = tet.map(|v| p[v as usize]);
+            let volume = (b - a).dot((c - a).cross(d - a)).abs() / 6.0;
+            for &v in tet {
+                mass[v as usize] += 0.25 * volume * s.density;
+            }
+        }
+    }
+    let skin = desc.triangles.iter().filter(|_| solid.is_none());
+    for tri in skin.filter(|t| keep(&t[..])) {
         let [a, b, c] = tri.map(|v| p[v as usize]);
         let area = 0.5 * (b - a).cross(c - a).length();
         for &v in tri {
@@ -1248,6 +1370,9 @@ fn prepare(desc: ClothDesc) -> ClothRun {
     let n = desc.points.len();
     let p: Vec<Vector> = desc.points.iter().map(|q| vector(*q)).collect();
     let mass = point_masses(&desc, |_| true);
+    let solid = (desc.solid.as_ref())
+        .filter(|s| !s.tets.is_empty())
+        .map(|s| Arc::new(crate::solid_tets::SolidTets::new(&p, &desc.triangles, s)));
     let mut edge_tris: BTreeMap<(u32, u32), Vec<usize>> = BTreeMap::new();
     for (t, tri) in desc.triangles.iter().enumerate() {
         for (i, j) in [(tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])] {
@@ -1263,7 +1388,9 @@ fn prepare(desc: ClothDesc) -> ClothRun {
         along.entry(i).or_default().push(j);
         along.entry(j).or_default().push(i);
     }
-    let pinned: HashSet<u32> = desc.pinned.iter().copied().collect();
+    let mut pinned: HashSet<u32> = desc.pinned.iter().copied().collect();
+    // A point riding in a tetrahedron isn't simulated itself.
+    pinned.extend(solid.iter().flat_map(|s| s.follower_points()));
     let inv_mass: Vec<f32> = (0..n)
         .map(|i| {
             if pinned.contains(&(i as u32)) || mass[i] <= TINY {
@@ -1274,7 +1401,11 @@ fn prepare(desc: ClothDesc) -> ClothRun {
         })
         .collect();
     let length = |i: u32, j: u32| (p[i as usize] - p[j as usize]).length();
-    let edge_set: BTreeSet<(u32, u32)> = edge_tris.keys().copied().chain(line_set).collect();
+    let tet_edges = solid.as_ref().map_or_else(Vec::new, |s| s.edges(&p));
+    let edge_set: BTreeSet<(u32, u32)> = (edge_tris.keys().copied())
+        .chain(line_set)
+        .chain(tet_edges)
+        .collect();
     let edges: Vec<(u32, u32, f32)> = edge_set
         .into_iter()
         .map(|(i, j)| (i, j, length(i, j)))
@@ -1306,6 +1437,9 @@ fn prepare(desc: ClothDesc) -> ClothRun {
     }
     bend_set.sort_unstable();
     bend_set.dedup();
+    if solid.is_some() {
+        bend_set.clear();
+    }
     let bends: Vec<(u32, u32, f32)> = bend_set
         .into_iter()
         .map(|(i, j)| (i, j, length(i, j)))
@@ -1335,6 +1469,9 @@ fn prepare(desc: ClothDesc) -> ClothRun {
         Vec::new()
     };
     let springs = matches!(desc.solver, ClothSolver::Vbd { .. }).then(|| {
+        if solid.is_some() {
+            return crate::cloth_vbd::Springs::new(n, &[]);
+        }
         crate::cloth_vbd::Springs::new(
             n,
             &[
@@ -1347,6 +1484,7 @@ fn prepare(desc: ClothDesc) -> ClothRun {
         edge_scale: Vec::new(),
         bend_scale: Vec::new(),
         springs,
+        solid,
         closed: cloth_hold::closed(&desc.triangles),
         hold: 0.0,
         desc,
@@ -1380,16 +1518,19 @@ fn pin_pose(d: &ClothDesc, frame: i32, t: f32) -> RPose {
 /// the bodies near each point as contact planes (`planes`).
 fn solve_springs(
     run: &ClothRun,
-    x: &mut [Vector],
+    (x, turns): (&mut [Vector], &mut [Rotation]),
     h: f32,
     planes: &[Option<crate::cloth_vbd::Plane>],
 ) {
     let d = &run.desc;
+    if let Some(solid) = &run.solid {
+        solve_solid(run, solid, (x, turns), h, planes);
+        return;
+    }
     match (d.solver, &run.springs) {
         (ClothSolver::Vbd { passes }, Some(springs)) => {
             let predicted = x.to_vec();
             let step = crate::cloth_vbd::Step {
-                mass: &run.mass,
                 inv_mass: &run.inv_mass,
                 predicted: &predicted,
                 planes,
@@ -1416,6 +1557,33 @@ fn solve_springs(
             stretch(Sweep::Back, x);
         }
     }
+}
+
+/// A solid's tetrahedra for one substep (`solid_tets.rs`): in VBD's
+/// sweeps or as XPBD constraints; then the points that ride in them.
+fn solve_solid(
+    run: &ClothRun,
+    solid: &crate::solid_tets::SolidTets,
+    (x, turns): (&mut [Vector], &mut [Rotation]),
+    h: f32,
+    planes: &[Option<crate::cloth_vbd::Plane>],
+) {
+    match (run.desc.solver, &run.springs) {
+        (ClothSolver::Vbd { passes }, Some(springs)) => {
+            let predicted = x.to_vec();
+            let step = crate::cloth_vbd::Step {
+                inv_mass: &run.inv_mass,
+                predicted: &predicted,
+                planes,
+                h,
+                passes: passes.max(1) as usize,
+            };
+            let mut energy = crate::solid_tets::SolidStep { solid, rot: turns };
+            crate::cloth_vbd::descend_with(springs, &step, Some(&mut energy), x);
+        }
+        _ => solid.project(turns, &run.inv_mass, h, x),
+    }
+    solid.follow(x);
 }
 
 /// How [`project_pairs`] goes through its pairs.
