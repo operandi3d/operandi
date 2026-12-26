@@ -5,9 +5,6 @@
   ribbons stretched by a quarter in the test (in the app to more than
   twice their length), so the box fell away from the canopy. They now
   stay at their length and the box and canopy fall together.
-- **VBD cloth tied to a body no longer throws it.** Its contacts pushed
-  the tied points off the body they sit on, and the body followed: the
-  box flew up or the run stopped with NaN.
 
 ## Build log
 
@@ -23,8 +20,10 @@
   each point with its springs' full stiffness, holds the chain already
   (ribbons within 3 %), and held straight too it fought its springs (a
   sheet over a box fell 15 % fast).
-- `contact_planes` (VBD's contacts) now skips the body a point is tied
-  to, as the XPBD contacts did (`cloth_attach::ties`).
+- VBD cloth tied to a body used to throw it (its contacts pushed the tied
+  points off the box, which flew up or turned NaN). Main's "cloths tied to
+  one body don't meet it" already fixes that in `contact_planes`;
+  `vbd_points_tied_to_a_box_stay_on_it` keeps it covered.
 - What a folding canopy still doesn't do: a flat square on four corner
   lines folds up like a jellyfish once the lines take the load, because
   Air Drag pushes each triangle along its own normal and nothing fills the
