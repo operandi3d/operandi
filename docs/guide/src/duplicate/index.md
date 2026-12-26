@@ -23,6 +23,14 @@ its copies with it, about the Instancer's own position. Moving the mesh
 whose points it uses moves them too; a group that holds both moves them
 once. The **Prototype**'s own position doesn't matter.
 
+Each copy sits on its point by the Prototype's center. Moving or turning
+that center (**Center** mode, **Center to Bounding Box**, **Center to
+Pivot**) leaves the copies where they are, whatever makes the points.
+To put the copies on their points by the new center instead, for example
+to stand stones on a surface by their bottoms, click **Copies Follow
+Center** on the Instancer tab. The button shows only after such a center
+edit; it is one undo step.
+
 More on the **Instancer** tab:
 
 - **Point Source** can also be a **Surface Generator** (**Add Item ▾ ›

@@ -216,6 +216,11 @@ pub struct Replicator {
     /// Viewport level of detail (instance_lod.rs). Native version 99.
     #[serde(skip_serializing_if = "super::instance_lod::InstanceLod::is_default")]
     pub lod: super::instance_lod::InstanceLod,
+    /// What keeps the copies in place after their mesh's center moved, by
+    /// mesh item id (replica_center.rs): the last factor of each copy's
+    /// offset. Empty: the copies sit on their points by the mesh's center.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub center_offsets: std::collections::BTreeMap<u64, DMat4>,
 }
 
 impl Default for Replicator {
@@ -241,6 +246,7 @@ impl Default for Replicator {
             time: Default::default(),
             overrides: Default::default(),
             lod: Default::default(),
+            center_offsets: Default::default(),
         }
     }
 }
@@ -841,7 +847,8 @@ fn place(
         } else {
             DMat4::IDENTITY
         };
-        let offset = tweak * random_transform(rep, k) * own;
+        let kept = rep.center_offsets.get(&member).copied();
+        let offset = tweak * random_transform(rep, k) * own * kept.unwrap_or(DMat4::IDENTITY);
         out.push((
             v,
             Copy {
