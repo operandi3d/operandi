@@ -164,8 +164,8 @@ impl PatternLookup {
 impl Principled {
     /// This surface with every value it holds put through `change`: the
     /// inputs, the relief, the see-through part, a Node Material layer's
-    /// coverage and drivers, and the material values, in the order the
-    /// renderer reads them.
+    /// coverage and drivers, what feeds the graphs layers cover, and the
+    /// material values, in the order the renderer reads them.
     pub fn map_values(&self, change: &mut dyn FnMut(&Expr) -> Expr) -> Principled {
         let inputs = self.inputs.iter().map(|(i, e)| (*i, change(e))).collect();
         let bump = self.bump.as_ref().map(&mut *change);
@@ -188,6 +188,14 @@ impl Principled {
                 values: n.values.clone(),
             }
         });
+        let stack = self.stack.as_ref().map(|s| {
+            let drivers = s.drivers.iter().map(|(e, colour)| (change(e), *colour));
+            std::sync::Arc::new(GraphStack {
+                drivers: drivers.collect(),
+                coverage: change(&s.coverage),
+                flat: s.flat.clone(),
+            })
+        });
         let values = self.values.iter().map(|(v, e)| (*v, change(e))).collect();
         Principled {
             inputs,
@@ -196,6 +204,7 @@ impl Principled {
             displacement,
             see_through,
             node,
+            stack,
             values,
             shader: self.shader.clone(),
             ..*self

@@ -93,6 +93,7 @@ fn layered(coverage: Expr, drivers: Vec<(String, Expr)>) -> Principled {
             values: Default::default(),
             drivers,
         }),
+        stack: None,
         values: Vec::new(),
     }
 }
