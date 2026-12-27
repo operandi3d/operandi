@@ -1498,6 +1498,8 @@ mod stack_level;
 mod stack_steps;
 #[path = "stack_unfold.rs"]
 mod stack_unfold;
+#[path = "stack_values.rs"]
+mod stack_values;
 #[path = "state_query.rs"]
 mod state_query;
 #[path = "static_mesh.rs"]
@@ -1612,6 +1614,8 @@ mod undo_marks;
 mod undo_memory_budget;
 #[path = "unicode_file_names.rs"]
 mod unicode_file_names;
+#[path = "unit_item_place.rs"]
+mod unit_item_place;
 #[cfg(operandi_specs)]
 #[path = "unit_primitive_clean_spec.rs"]
 mod unit_primitive_clean_spec;
