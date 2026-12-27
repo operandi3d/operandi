@@ -25,4 +25,7 @@ jobs:
           cargo test --locked -p operandi-app --bin operandi-app --no-run
           t() { cargo test --locked -p operandi-app --bin operandi-app -- "$@" --nocapture 2>&1 | grep -E "AADIAG|used of|panicked|left:|right:|test result|advanced_progressive" | tail -n 400 || true; }
           for i in 1 2 3; do echo "=== alone $i"; t advanced_progressive_aa_refines; done
-          echo "=== with its neighbours"; t graphics::advanced_view_tests
+          export AADIAG_WAIT=1
+          for i in 1 2 3; do echo "=== past the idle packing $i"; t advanced_progressive_aa_refines; done
+          unset AADIAG_WAIT
+          echo "=== all graphics tests"; cargo test --locked -p operandi-app --bin operandi-app -- graphics:: 2>&1 | grep -vE "AADIAG|GPU |Graphics memory|\\.\\.\\. ok"
