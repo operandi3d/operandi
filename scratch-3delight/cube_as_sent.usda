@@ -1,0 +1,171 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+def Xform "World"
+{
+    def Camera "Camera"
+    {
+        float2 clippingRange = (0.01, 100000)
+        float focalLength = 30
+        float horizontalAperture = 32
+        float horizontalApertureOffset = 0
+        token projection = "perspective"
+        float verticalAperture = 24
+        float verticalApertureOffset = 0
+        matrix4d xformOp:transform = ( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 4, 1) )
+        uniform token[] xformOpOrder = ["xformOp:transform"]
+    }
+
+    def Scope "Lights"
+    {
+        def DistantLight "L0_Directional_Light"
+        {
+            float inputs:angle = 0
+            color3f inputs:color = (1, 1, 1)
+            float inputs:intensity = 3
+            bool inputs:normalize = 1
+            matrix4d xformOp:transform = ( (0.8660254, 5.551115e-17, -0.5, 0), (-0.38302222, 0.64278764, -0.66341394, 0), (0.32139382, 0.76604444, 0.5566704, 0), (0, 0, 0, 1) )
+            uniform token[] xformOpOrder = ["xformOp:transform"]
+        }
+    }
+
+    def Scope "Looks"
+    {
+        def Material "M0_m0" (
+            prepend apiSchemas = ["MaterialXConfigAPI"]
+        )
+        {
+            string config:mtlx:version = "1.39"
+            token outputs:mtlx:surface.connect = </World/Looks/M0_m0/Network.outputs:surface>
+            token outputs:surface.connect = </World/Looks/M0_m0/PreviewSurface.outputs:surface>
+
+            def Shader "PreviewSurface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                float inputs:clearcoat = 0
+                float inputs:clearcoatRoughness = 0
+                color3f inputs:diffuseColor = (0.6, 0.6, 0.6)
+                color3f inputs:emissiveColor = (0, 0, 0)
+                float inputs:ior = 1.5
+                float inputs:metallic = 0
+                normal3f inputs:normal.connect = </World/Looks/M0_m0/normal_texture.outputs:rgb>
+                float inputs:opacity = 1
+                float inputs:roughness = 0.4
+                token outputs:surface
+            }
+
+            def Shader "normal_texture"
+            {
+                uniform token info:id = "UsdUVTexture"
+                float4 inputs:bias = (-1, -1, -1, 0)
+                asset inputs:file = @/tmp/PICTURE.png@
+                float4 inputs:scale = (2, 2, 2, 1)
+                token inputs:sourceColorSpace = "raw"
+                float2 inputs:st.connect = </World/Looks/M0_m0/normal_st.outputs:result>
+                token inputs:wrapS = "repeat"
+                token inputs:wrapT = "repeat"
+                float3 outputs:rgb
+            }
+
+            def Shader "normal_st"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                token inputs:varname = "st"
+                float2 outputs:result
+            }
+
+            def NodeGraph "Network"
+            {
+                token outputs:surface.connect = </World/Looks/M0_m0/Network/surface.outputs:out>
+
+                def Shader "n1_texcoord1"
+                {
+                    uniform token info:id = "ND_texcoord_vector2"
+                    int inputs:index = 0
+                    float2 outputs:out
+                }
+
+                def Shader "n2_image4"
+                {
+                    uniform token info:id = "ND_image_color3"
+                    asset inputs:file = @/tmp/PICTURE.png@
+                    string inputs:filtertype = "linear"
+                    float2 inputs:texcoord.connect = </World/Looks/M0_m0/Network/n1_texcoord1.outputs:out>
+                    string inputs:uaddressmode = "periodic"
+                    string inputs:vaddressmode = "periodic"
+                    color3f outputs:out
+                }
+
+                def Shader "surface_normal_in1"
+                {
+                    uniform token info:id = "ND_convert_color3_vector3"
+                    color3f inputs:in.connect = </World/Looks/M0_m0/Network/n2_image4.outputs:out>
+                    float3 outputs:out
+                }
+
+                def Shader "surface_normalmap2"
+                {
+                    uniform token info:id = "ND_normalmap_float"
+                    float3 inputs:in.connect = </World/Looks/M0_m0/Network/surface_normal_in1.outputs:out>
+                    float3 outputs:out
+                }
+
+                def Shader "surface"
+                {
+                    uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                    color3f inputs:base_color = (0.6, 0.6, 0.6)
+                    float inputs:base_diffuse_roughness = 0
+                    float inputs:base_metalness = 0
+                    float inputs:coat_ior = 1.6
+                    float inputs:coat_roughness = 0
+                    float inputs:coat_weight = 0
+                    color3f inputs:emission_color = (1, 1, 1)
+                    float inputs:emission_luminance = 0
+                    float inputs:fuzz_weight = 0
+                    float3 inputs:geometry_normal.connect = </World/Looks/M0_m0/Network/surface_normalmap2.outputs:out>
+                    float inputs:geometry_opacity = 1
+                    color3f inputs:specular_color = (1, 1, 1)
+                    float inputs:specular_ior = 1.5
+                    float inputs:specular_roughness = 0.4
+                    float inputs:specular_roughness_anisotropy = 0
+                    float inputs:specular_weight = 1
+                    color3f inputs:subsurface_color = (0.6, 0.6, 0.6)
+                    float inputs:subsurface_radius = 0.005
+                    color3f inputs:subsurface_radius_scale = (0.8, 0.8, 0.8)
+                    float inputs:subsurface_weight = 0
+                    token outputs:out
+                }
+            }
+        }
+    }
+
+    def Scope "Geometry"
+    {
+        def Mesh "G0_Mesh" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform bool doubleSided = 1
+            float3[] extent = [(-0.5, -0.5, -0.5), (0.5, 0.5, 0.5)]
+            int[] faceVertexCounts = [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]
+            int[] faceVertexIndices = [0, 1, 2, 2, 3, 0, 4, 5, 6, 6, 7, 4, 2, 1, 5, 5, 4, 2, 6, 0, 3, 3, 7, 6, 5, 1, 0, 0, 6, 5, 3, 2, 4, 4, 7, 3]
+            rel material:binding = </World/Looks/M0_m0>
+            normal3f[] normals = [(0, 0, -1), (0, 0, -1), (0, 0, -1), (0, 0, -1), (0, 0, -1), (0, 0, -1), (0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1), (-1, 0, 0), (-1, 0, 0), (-1, 0, 0), (-1, 0, 0), (-1, 0, 0), (-1, 0, 0), (1, 0, 0), (1, 0, 0), (1, 0, 0), (1, 0, 0), (1, 0, 0), (1, 0, 0), (0, -1, 0), (0, -1, 0), (0, -1, 0), (0, -1, 0), (0, -1, 0), (0, -1, 0), (0, 1, 0), (0, 1, 0), (0, 1, 0), (0, 1, 0), (0, 1, 0), (0, 1, 0)] (
+                interpolation = "faceVarying"
+            )
+            uniform token orientation = "rightHanded"
+            point3f[] points = [(0.5, -0.5, -0.5), (-0.5, -0.5, -0.5), (-0.5, 0.5, -0.5), (0.5, 0.5, -0.5), (-0.5, 0.5, 0.5), (-0.5, -0.5, 0.5), (0.5, -0.5, 0.5), (0.5, 0.5, 0.5)]
+            texCoord2f[] primvars:st = [(1, 0), (0, 0), (0, 1), (0, 1), (1, 1), (1, 0), (0, 1), (0, 0), (1, 0), (1, 0), (1, 1), (0, 1), (0, 1), (-0.001, 0), (0, -0.001), (0, 0), (0.001, 1), (0, 1.001), (1, 0), (1.001, 0), (1, 1.001), (1, 1), (0.999, 1), (1, -0.001), (0, 0), (0.001, 0), (1, 0.001), (1, 0), (1.001, 0), (0, 0.001), (1, 1), (-0.001, 1), (0, 0.999), (0, 1), (1.001, 1), (1, 1.001)] (
+                interpolation = "faceVarying"
+            )
+            uniform token subdivisionScheme = "none"
+            matrix4d xformOp:transform = ( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1) )
+            uniform token[] xformOpOrder = ["xformOp:transform"]
+        }
+    }
+}
+
