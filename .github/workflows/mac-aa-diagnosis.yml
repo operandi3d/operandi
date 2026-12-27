@@ -1,0 +1,28 @@
+# Temporary, on this branch only: why one graphics test fails on GitHub's Mac.
+name: Mac AA diagnosis
+on:
+  push:
+    branches: [mac-aa-diagnosis]
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  RUST_MIN_STACK: "8388608"
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - run: scripts/fetch-python.sh
+      - name: Build and run
+        run: |
+          export PYO3_CONFIG_FILE="$PWD/development/python/pyo3-config.txt"
+          export OPERANDI_PYTHON_BUILD_HOME="$PWD/development/python/python"
+          cargo test --locked -p operandi-app --bin operandi-app --no-run
+          t() { cargo test --locked -p operandi-app --bin operandi-app -- "$@" --nocapture 2>&1 | grep -E "AADIAG|used of|panicked|left:|right:|test result|advanced_progressive" | tail -n 400 || true; }
+          for i in 1 2 3; do echo "=== alone $i"; t advanced_progressive_aa_refines; done
+          echo "=== with its neighbours"; t graphics::advanced_view_tests

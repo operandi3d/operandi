@@ -336,12 +336,23 @@ impl ViewportGpu {
             {
                 target.drawn = None;
             }
+            eprintln!("AADIAG {:?} off", std::thread::current().id());
             return 0;
         };
         self.ensure_target(view, size, false);
         let target = self.targets.get_mut(&view).unwrap();
         let stable = key.is_some() && target.drawn == key;
         let fits = History::bytes(size) <= self.optional_surface_headroom;
+        eprintln!(
+            "AADIAG {:?} key {key:?} drawn {:?} fits {fits} head {} samples {:?} limit {limit} changes {} theme {} compiling {}",
+            std::thread::current().id(),
+            target.drawn,
+            self.optional_surface_headroom,
+            target.progressive_aa.as_ref().map(|h| h.samples),
+            self.changes,
+            crate::theme::generation(),
+            self.materials.compiling(),
+        );
         if !stable {
             if let Some(history) = &mut target.progressive_aa {
                 history.samples = 0;

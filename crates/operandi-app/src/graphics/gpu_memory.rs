@@ -1293,6 +1293,12 @@ fn apply_optional_surface_budget(
     pending_triangles: u64,
     boxing: bool,
 ) -> bool {
+    eprintln!(
+        "AADIAG {:?} reading used {} budget {} pending {pending_triangles} boxing {boxing}",
+        std::thread::current().id(),
+        sample.used,
+        sample.budget
+    );
     let remaining = LOW * sample.budget as f64
         - sample.used as f64
         - pending_triangles as f64 * UNBUILT_PER_TRIANGLE;
