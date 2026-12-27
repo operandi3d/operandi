@@ -1,0 +1,185 @@
+#usda 1.0
+(
+    doc = """Four 50% grey cards facing the camera under an even white dome.
+    Left to right: OpenPBR as it comes, OpenPBR with specular_weight 0,
+    Standard Surface with specular 1, Standard Surface with specular 0.
+    /Cam shows all four; /Cam_1 to /Cam_4 each look at the middle of one."""
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+def Camera "Cam"
+{
+    token projection = "orthographic"
+    float horizontalAperture = 100
+    float verticalAperture = 25
+    float2 clippingRange = (0.1, 100)
+    double3 xformOp:translate = (0, 0, 5)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+
+def Camera "Cam_1"
+{
+    token projection = "orthographic"
+    float horizontalAperture = 10
+    float verticalAperture = 10
+    float2 clippingRange = (0.1, 100)
+    double3 xformOp:translate = (-3.75, 0, 5)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+
+def Camera "Cam_2"
+{
+    token projection = "orthographic"
+    float horizontalAperture = 10
+    float verticalAperture = 10
+    float2 clippingRange = (0.1, 100)
+    double3 xformOp:translate = (-1.25, 0, 5)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+
+def Camera "Cam_3"
+{
+    token projection = "orthographic"
+    float horizontalAperture = 10
+    float verticalAperture = 10
+    float2 clippingRange = (0.1, 100)
+    double3 xformOp:translate = (1.25, 0, 5)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+
+def Camera "Cam_4"
+{
+    token projection = "orthographic"
+    float horizontalAperture = 10
+    float verticalAperture = 10
+    float2 clippingRange = (0.1, 100)
+    double3 xformOp:translate = (3.75, 0, 5)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+
+def DomeLight "Dome"
+{
+    float inputs:intensity = 1
+}
+
+def Mesh "Card_OpenPBR_default" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    point3f[] points = [(-4.75, -1, 0), (-2.75, -1, 0), (-2.75, 1, 0), (-4.75, 1, 0)]
+    normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+        interpolation = "faceVarying"
+    )
+    uniform token subdivisionScheme = "none"
+    rel material:binding = </OpenPBR_default>
+}
+
+def Material "OpenPBR_default" (
+    prepend apiSchemas = ["MaterialXConfigAPI"]
+)
+{
+    uniform string config:mtlx:version = "1.39"
+    token outputs:mtlx:surface.connect = </OpenPBR_default/surface.outputs:out>
+
+    def Shader "surface"
+    {
+        uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+        color3f inputs:base_color = (0.5, 0.5, 0.5)
+        token outputs:out
+    }
+}
+
+def Mesh "Card_OpenPBR_specular_weight_0" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    point3f[] points = [(-2.25, -1, 0), (-0.25, -1, 0), (-0.25, 1, 0), (-2.25, 1, 0)]
+    normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+        interpolation = "faceVarying"
+    )
+    uniform token subdivisionScheme = "none"
+    rel material:binding = </OpenPBR_specular_weight_0>
+}
+
+def Material "OpenPBR_specular_weight_0" (
+    prepend apiSchemas = ["MaterialXConfigAPI"]
+)
+{
+    uniform string config:mtlx:version = "1.39"
+    token outputs:mtlx:surface.connect = </OpenPBR_specular_weight_0/surface.outputs:out>
+
+    def Shader "surface"
+    {
+        uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+        color3f inputs:base_color = (0.5, 0.5, 0.5)
+        float inputs:specular_weight = 0
+        token outputs:out
+    }
+}
+
+def Mesh "Card_StandardSurface_default" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    point3f[] points = [(0.25, -1, 0), (2.25, -1, 0), (2.25, 1, 0), (0.25, 1, 0)]
+    normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+        interpolation = "faceVarying"
+    )
+    uniform token subdivisionScheme = "none"
+    rel material:binding = </StandardSurface_default>
+}
+
+def Material "StandardSurface_default" (
+    prepend apiSchemas = ["MaterialXConfigAPI"]
+)
+{
+    uniform string config:mtlx:version = "1.39"
+    token outputs:mtlx:surface.connect = </StandardSurface_default/surface.outputs:out>
+
+    def Shader "surface"
+    {
+        uniform token info:id = "ND_standard_surface_surfaceshader"
+        float inputs:base = 1
+        color3f inputs:base_color = (0.5, 0.5, 0.5)
+        float inputs:specular = 1
+        token outputs:out
+    }
+}
+
+def Mesh "Card_StandardSurface_specular_0" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    point3f[] points = [(2.75, -1, 0), (4.75, -1, 0), (4.75, 1, 0), (2.75, 1, 0)]
+    normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+        interpolation = "faceVarying"
+    )
+    uniform token subdivisionScheme = "none"
+    rel material:binding = </StandardSurface_specular_0>
+}
+
+def Material "StandardSurface_specular_0" (
+    prepend apiSchemas = ["MaterialXConfigAPI"]
+)
+{
+    uniform string config:mtlx:version = "1.39"
+    token outputs:mtlx:surface.connect = </StandardSurface_specular_0/surface.outputs:out>
+
+    def Shader "surface"
+    {
+        uniform token info:id = "ND_standard_surface_surfaceshader"
+        float inputs:base = 1
+        color3f inputs:base_color = (0.5, 0.5, 0.5)
+        float inputs:specular = 0
+        token outputs:out
+    }
+}
