@@ -1250,6 +1250,14 @@ fn advanced_progressive_aa_refines_and_invalidates_the_gpu_picture() {
         progressive_frame(&mut app, &ctx, size);
     }
     assert_eq!(progressive_frame(&mut app, &ctx, size), 16);
+    if std::env::var_os("AADIAG_WAIT").is_some() {
+        eprintln!("AADIAG waiting");
+        for _ in 0..30 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            progressive_frame(&mut app, &ctx, size);
+        }
+        eprintln!("AADIAG waited");
+    }
     let after = progressive_picture(&app);
     assert_ne!(before, after);
     let partial =

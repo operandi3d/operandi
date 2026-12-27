@@ -5143,6 +5143,12 @@ impl Resident {
         geometry: Arc<ItemGeometry>,
         edited: bool,
     ) -> Drawn {
+        eprintln!(
+            "AADIAG {:?} built {id} same mesh {:?} same key {:?}",
+            std::thread::current().id(),
+            self.items.get(&id).map(|e| e.key.mesh == key.mesh),
+            self.items.get(&id).map(|e| e.key == key)
+        );
         self.full_builds += 1;
         self.next_generation = fresh_generation();
         let generation = self.next_generation;

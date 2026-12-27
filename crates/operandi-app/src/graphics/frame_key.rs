@@ -275,6 +275,17 @@ impl Key {
         if !kinds.is_empty() {
             return None;
         }
+        eprintln!(
+            "AADIAG parts items {:?} dots {:?} seams {:?} materials {:?} env {:?} inst {} xray {} overlay {}",
+            items.iter().map(|i| (i.0, i.1, i.3.is_some())).collect::<Vec<_>>(),
+            dots.iter().map(|d| (d.0, d.1)).collect::<Vec<_>>(),
+            seams.iter().map(|d| (d.0, d.1)).collect::<Vec<_>>(),
+            materials.as_ref().map(|m| m.generation),
+            env_picture.as_ref().map(|p| p.key),
+            instances.len(),
+            xray_edges.len(),
+            overlay.edges.len()
+        );
         self.floats(camera);
         self.flag(progressive.is_some());
         if let Some(sampling) = progressive {
