@@ -120,3 +120,37 @@ fn the_tool_drops_undoes_and_redoes_it() {
     e.dispatch(Command::Redo).unwrap();
     assert_eq!(e.scene.active().unwrap().mesh, shown);
 }
+
+#[test]
+fn bead_rises_on_flat_cylinder_loop() {
+    let mut mesh = grid(|_| 0.);
+    for point in &mut mesh.vertices {
+        let angle = point.x * std::f64::consts::TAU / 5.;
+        *point = DVec3::new(angle.cos(), angle.sin(), point.y);
+    }
+    for row in 0..4 {
+        let i = row * 5;
+        let mut face = mesh.faces[0].clone();
+        face.vertices = vec![i + 4, i, i + 5, i + 9];
+        mesh.faces.push(face);
+    }
+    let edges: Vec<_> = (0..5).map(|i| (10 + i, 10 + (i + 1) % 5)).collect();
+    let settings = EdgeBevelSettings {
+        width: 0.1,
+        rows: 1,
+        depth: 100.,
+        chamfer: true,
+        options: EdgeBevelOptions {
+            profile: ProfilePick {
+                shape: Some(ProfileShape::Bead.into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    };
+    let out = edge_bevel_with(&mesh, &edges, &settings, None)
+        .unwrap()
+        .mesh;
+    out.validate().unwrap();
+    assert!(out.vertices.iter().any(|p| p.x > 1.01));
+}

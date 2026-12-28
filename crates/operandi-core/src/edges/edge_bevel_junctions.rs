@@ -2699,6 +2699,23 @@ fn strip_ends(facts: &Strips, build: &mut Build) -> Result<()> {
                         && (keeps_point || end_in_cap(facts, v, (f1, f2), (a, b))),
                     ..shape
                 };
+                // On a flat run the two profile axes collapse onto the chord.
+                // Give a picked chamfer profile a square frame facing outward.
+                let upright = upright.or_else(|| {
+                    if chamfer
+                        && shaped.is_some()
+                        && (a - p(v))
+                            .normalize_or_zero()
+                            .dot((b - p(v)).normalize_or_zero())
+                            < -1. + 1e-12
+                    {
+                        let normal =
+                            (newell(facts.mesh, f1) + newell(facts.mesh, f2)).try_normalize()?;
+                        Some((a + b) * 0.5 + normal * (0.5 * a.distance(b)))
+                    } else {
+                        None
+                    }
+                });
                 let points = end_rows(p(v), p(other), turn, (a, b), upright, &shape);
                 for (k, q) in points.into_iter().enumerate() {
                     let id = push(out, q)?;
