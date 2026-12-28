@@ -17,10 +17,14 @@ impl Bench {
     pub(crate) fn frame(&self, a: &mut Operandi, events: Vec<Event>) -> f64 {
         let t = Instant::now();
         std::hint::black_box(crate::tests::draw(a, &self.ctx, self.size, events));
+        let _sw = crate::graphics::stopwatch::scope("gpu_wait");
         let _ = self
             .device
             .poll(egui_wgpu::wgpu::PollType::wait_indefinitely());
-        t.elapsed().as_secs_f64() * 1000.
+        {
+            drop(_sw);
+            t.elapsed().as_secs_f64() * 1000.
+        }
     }
 }
 

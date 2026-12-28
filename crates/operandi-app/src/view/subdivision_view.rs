@@ -151,6 +151,7 @@ impl SubdivisionCache {
     /// The item's smooth surface, or `None` when it can't be evaluated (the
     /// cage still draws).
     pub fn get(&self, item: &Item) -> Option<Surface> {
+        let _sw = crate::graphics::stopwatch::scope("subd.surface");
         let settings = item.subdivision.clone().unwrap_or_default();
         self.used.borrow_mut().insert(item.id);
         let mut entries = self.entries.borrow_mut();
@@ -245,6 +246,7 @@ impl SubdivisionCache {
         &self,
         item: &Item,
     ) -> Option<Arc<operandi_core::subdivision::patches::PatchNet>> {
+        let _sw = crate::graphics::stopwatch::scope("subd.net");
         use operandi_core::subdivision::patches;
         // A Static Mesh is plain triangles (static_mesh.rs, HS-14): no
         // patches, and asking would open its packed form every frame.

@@ -308,7 +308,10 @@ impl Operandi {
         // CP-D01: items whose Display Visible is No (or under No (Hide
         // Children)) leave the view; empty in the common case.
         let mut orbit_items = std::mem::take(&mut self.resident_cache.orbit_items);
-        orbit_items.prepare(self, display_scene, live_item, resident_on);
+        {
+            let _sw = crate::graphics::stopwatch::scope("view.items");
+            orbit_items.prepare(self, display_scene, live_item, resident_on);
+        }
         let mut sets = std::mem::take(&mut orbit_items.sets);
         let display_hidden = &orbit_items.hidden;
         let resident = &orbit_items.resident;
@@ -322,10 +325,14 @@ impl Operandi {
             active_now: &orbit_items.active,
             live_item,
         };
-        let projected = self.project_view_geometry(&items, response.hover_pos());
+        let projected = {
+            let _sw = crate::graphics::stopwatch::scope("view.projected");
+            self.project_view_geometry(&items, response.hover_pos())
+        };
         let mut resident_view =
             self.resident_view(ctx, &items, snapshots.lod_boxes(), resident_on, &mut sets);
         let world = resident_on.then(|| {
+            let _sw = crate::graphics::stopwatch::scope("view.world");
             view_world::WorldFrame {
                 editor: &self.editor,
                 camera: &self.camera,
@@ -409,6 +416,7 @@ impl Operandi {
                 },
             );
         }
+        let _sw = crate::graphics::stopwatch::scope("view.overlays");
         self.paint_view_overlays(
             ui,
             ctx,

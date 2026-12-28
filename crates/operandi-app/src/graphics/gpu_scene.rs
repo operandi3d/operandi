@@ -4724,6 +4724,7 @@ impl Resident {
         live: bool,
         pooled: bool,
     ) -> Option<Drawn> {
+        let _sw = crate::graphics::stopwatch::scope("mesh.0_all");
         if let Some(drawn) = self.reused(item, &key, matrix, live) {
             let ready = self.made_ready(item, matrix, &key, inputs, pooled);
             return Some(ready.unwrap_or(drawn));
@@ -4787,6 +4788,7 @@ impl Resident {
         {
             return Some(old);
         }
+        let _sw = crate::graphics::stopwatch::scope("mesh.9_built_whole");
         let mut geometry = build(
             item,
             matrix,
@@ -5060,7 +5062,11 @@ impl Resident {
         let Some(entry) = self.items.get(&item.id) else {
             return ControlFlow::Continue(key);
         };
-        let Some(dirty) = Self::edit_polygons(entry, item, &key, inputs.smooth.is_some()) else {
+        let moved = {
+            let _sw = crate::graphics::stopwatch::scope("mesh.1_what_moved");
+            Self::edit_polygons(entry, item, &key, inputs.smooth.is_some())
+        };
+        let Some(dirty) = moved else {
             return ControlFlow::Continue(key);
         };
         let same_selection = entry.key.selected == key.selected;
@@ -5079,7 +5085,11 @@ impl Resident {
             return ControlFlow::Continue(key);
         };
         let from = entry.generation;
-        let geometry = Arc::make_mut(&mut entry.geometry);
+        let geometry = {
+            let _sw = crate::graphics::stopwatch::scope("mesh.2_copy_lists");
+            Arc::make_mut(&mut entry.geometry)
+        };
+        let patching = crate::graphics::stopwatch::scope("mesh.3_patch_all");
         let Some(work) = patch(
             geometry,
             item,
@@ -5101,7 +5111,11 @@ impl Resident {
             return ControlFlow::Continue(key);
         };
         // The clusters were measured before the points moved.
-        let features = geometry.keep_clusters(&dirty);
+        drop(patching);
+        let features = {
+            let _sw = crate::graphics::stopwatch::scope("mesh.4_clusters");
+            geometry.keep_clusters(&dirty)
+        };
         self.patched_pieces += work.pieces;
         self.patch_piece_normals += work.piece_normals;
         let ranges = Patch {
@@ -7825,6 +7839,7 @@ fn patch(
     dirty: &[usize],
     same_selection: bool,
 ) -> Option<PatchWork> {
+    let setup = crate::graphics::stopwatch::scope("mesh.3a_setup");
     let source = Source::patched(
         item,
         matrix,
@@ -7836,6 +7851,7 @@ fn patch(
         false,
         None,
     );
+    drop(setup);
     // Untouched corners of a patch must keep the same source of colour.
     if geometry.diffuse_tag != source.diffuse_tag {
         return None;
@@ -7863,7 +7879,10 @@ fn patch(
             smoothing,
             materials,
         };
-        lent_normals = patch_in_parallel(geometry, &inputs, &source, dirty)?;
+        lent_normals = {
+            let _sw = crate::graphics::stopwatch::scope("mesh.3b_corners_and_wires");
+            patch_in_parallel(geometry, &inputs, &source, dirty)
+        }?;
     } else {
         for &f in dirty {
             fill.clear();

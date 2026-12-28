@@ -62,7 +62,10 @@ pub(super) fn draw_held(
     a.mcp_take_stroke_input(&mut raw);
     ctx.run(raw, |ctx| {
         a.begin_input(ctx);
-        a.compose(ctx);
+        {
+            let _sw = crate::graphics::stopwatch::scope("compose");
+            a.compose(ctx);
+        }
         a.finish_keyboard_input(ctx);
     })
 }

@@ -2021,11 +2021,15 @@ impl ViewportGpu {
         let mut uploaded = 0;
         // Adjacent blocks go up as one write: a large patch was
         // thousands of tiny writes a frame, which slowed long drags.
+        let _sw = crate::graphics::stopwatch::scope("send.0_all");
+        let bounding = crate::graphics::stopwatch::scope("send.1_bounds");
         let fill_ranges = merged(&patch.fill);
         for range in &fill_ranges {
             b.bounds = union(b.bounds, bounds_of(&geometry.fill[range.clone()]));
             b.programs |= geometry.fill[range.clone()].iter().any(|v| v.program != 0);
         }
+        drop(bounding);
+        let filling = crate::graphics::stopwatch::scope("send.2_corners");
         let (stride, write) = fill_form(b.slim);
         uploaded += upload_ranges(
             &b.fill,
@@ -2040,6 +2044,7 @@ impl ViewportGpu {
             stride,
             write,
         );
+        drop(filling);
         b.clear = geometry.clear;
         b.cut = geometry.cut;
         // The clusters as the edit left them (gpu_scene.rs
@@ -2056,6 +2061,7 @@ impl ViewportGpu {
         } else {
             &geometry.edges
         };
+        let wiring = crate::graphics::stopwatch::scope("send.3_wires");
         uploaded += upload_ranges(
             &b.edges,
             &self.edge_arena,
@@ -2065,6 +2071,7 @@ impl ViewportGpu {
             EDGE_STRIDE,
             edge_vertex,
         );
+        drop(wiring);
         if patch.highlight {
             let (highlight, sent) = highlight_chunks(device, geometry);
             uploaded += sent;
@@ -2085,6 +2092,7 @@ impl ViewportGpu {
                 buffer.write(queue, range.start as u32, &bytes);
             }
         }
+        let _sw2 = crate::graphics::stopwatch::scope("send.4_surface_net");
         uploaded += patch_patches(
             device,
             queue,
@@ -2108,6 +2116,7 @@ impl ViewportGpu {
         geometry: &crate::gpu_scene::ItemGeometry,
         lists: Option<Lists>,
     ) -> u64 {
+        let _sw = crate::graphics::stopwatch::scope("send.9_whole_mesh");
         let mut uploaded = 0;
         let (placement, old_patches) = match self.resident.remove(&id) {
             Some(old) => {
@@ -2693,6 +2702,7 @@ impl ViewportGpu {
         world: Option<&WorldDraw>,
         picture: Option<&crate::storm_gpu::ViewportPicture>,
     ) -> TextureId {
+        let _sw = crate::graphics::stopwatch::scope("draw.all");
         // A projected numeric tool preview replaces the resident scene.
         let picture = picture.filter(|frame| frame.depth.is_some() || world.is_some());
         // The grid follows the current camera even while Cycles displays a
@@ -2864,7 +2874,10 @@ impl ViewportGpu {
                 sample,
             );
         }
-        self.state.queue.submit([encoder.finish()]);
+        {
+            let _sw = crate::graphics::stopwatch::scope("draw.submit");
+            self.state.queue.submit([encoder.finish()]);
+        }
         target.drawn = key;
         if let Some(history) = &mut target.progressive_aa {
             history.samples = sample;

@@ -8,16 +8,41 @@ use crate::perf_drags_tests::{Bench, ms, report};
 use crate::*;
 use operandi_core::evaluate::Purpose;
 use operandi_core::meshop_morph_influence::{MorphInfluenceOp, add_morph_influence};
+use operandi_core::subdivision::Toggle;
 
 /// Rings and sides of the ball that stands in for the head: about the
 /// tester's 35,000 triangles.
 const SIDES: u32 = 132;
 /// Frames timed per case.
-const FRAMES: i64 = 15;
+const FRAMES: i64 = 40;
+/// Frames played before the timing, so first-time work is left out.
+const WARM: i64 = 5;
+
+struct Case {
+    name: &'static str,
+    morphs: i64,
+    smooth: Option<Toggle>,
+    /// The smooth surface is worked out on the card, whatever its size.
+    on_card: bool,
+    wires: bool,
+}
+const PLAIN: Case = Case {
+    name: "plain",
+    morphs: 1,
+    smooth: None,
+    on_card: false,
+    wires: true,
+};
 
 /// The app showing the ball with `morphs` keyed Morph Influences, each on
 /// every point, drawn a few times.
-fn head(morphs: i64, subdivided: bool) -> Option<(Bench, Operandi)> {
+fn head(case: &Case) -> Option<(Bench, Operandi)> {
+    let morphs = case.morphs;
+    crate::subd_gpu::set_min_pieces(if case.on_card {
+        0
+    } else {
+        operandi_core::subdivision::PATCH_MIN_PIECES
+    });
     let state = crate::performance_tests::headless_gpu()?;
     let ctx = Context::default();
     theme::install(&ctx);
@@ -52,19 +77,18 @@ fn head(morphs: i64, subdivided: bool) -> Option<(Bench, Operandi)> {
     let item = a.editor.scene.items.last_mut().unwrap();
     item.mesh = mesh.into();
     let id = item.id;
-    if subdivided {
+    if let Some(kind) = case.smooth {
         a.run(Command::Mode(Mode::Polygon));
-        a.run(Command::ToggleSubdivision(
-            operandi_core::subdivision::Toggle::CatmullClark,
-        ));
+        a.run(Command::ToggleSubdivision(kind));
     }
+    a.display.settings.drawing.item_mode_wireframe = case.wires;
     let rate = a.editor.scene.time.rate;
     for m in 0..morphs {
         let op = MorphInfluenceOp {
             map_name: format!("m{m}"),
             ..Default::default()
         };
-        let keys: Vec<_> = (0..=FRAMES)
+        let keys: Vec<_> = (0..=FRAMES + WARM)
             .map(|f| (rate.tick_of(f), ((f + m) as f64 * 0.7).sin().abs()))
             .collect();
         add_morph_influence(&mut a.editor.scene, id, &op, None, &keys, &[]).unwrap();
@@ -80,14 +104,33 @@ fn head(morphs: i64, subdivided: bool) -> Option<(Bench, Operandi)> {
     Some((b, a))
 }
 
+/// The stopwatch's sums since the last call, per frame.
+fn parts(name: &str) {
+    for (k, (ms, calls)) in crate::graphics::stopwatch::take() {
+        println!("PART {name} {k} ms={:.2} calls={calls}", ms / FRAMES as f64);
+    }
+}
+
 #[test]
 #[ignore = "opt-in whole-frame timings; run in release with --nocapture"]
 fn morph_frames() {
-    for (morphs, subdivided) in [(1, false), (50, false), (200, false), (200, true)] {
-        let name = format!("morphs{morphs}{}", if subdivided { "_subd" } else { "" });
-        let (b, mut a) = head(morphs, subdivided).expect("graphics device");
+    let (tab, shift_tab) = (Some(Toggle::Subdivision), Some(Toggle::CatmullClark));
+    #[rustfmt::skip]
+    let cases = [
+        PLAIN,
+        Case { name: "plain_no_wires", wires: false, ..PLAIN },
+        Case { name: "plain_200_morphs", morphs: 200, ..PLAIN },
+        Case { name: "shift_tab_smooth", smooth: shift_tab, ..PLAIN },
+        Case { name: "tab_smooth", smooth: tab, ..PLAIN },
+        Case { name: "tab_smooth_no_wires", smooth: tab, wires: false, ..PLAIN },
+        Case { name: "tab_smooth_on_card", smooth: tab, on_card: true, ..PLAIN },
+    ];
+    for case in &cases {
+        let name = case.name;
+        let (b, mut a) = head(case).expect("graphics device");
         let mut still: Vec<f64> = (0..FRAMES).map(|_| b.frame(&mut a, vec![])).collect();
         report(&format!("{name}/still_frame"), &mut still);
+        crate::graphics::stopwatch::take();
         // Turning the view draws the same mesh again: what is left of a
         // moved frame past this is the mesh made ready and sent.
         let mut turned: Vec<f64> = (0..FRAMES)
@@ -97,8 +140,13 @@ fn morph_frames() {
             })
             .collect();
         report(&format!("{name}/turned_frame"), &mut turned);
+        parts(&format!("{name}/turned"));
         let (mut keys, mut shape, mut draw) = (Vec::new(), Vec::new(), Vec::new());
-        for f in 1..=FRAMES {
+        for f in 1..=FRAMES + WARM {
+            if f == WARM + 1 {
+                crate::graphics::stopwatch::take();
+                (keys, shape, draw) = Default::default();
+            }
             let t = std::time::Instant::now();
             a.execute(&format!("operandi.time.set frame:{f}"));
             keys.push(ms(t));
@@ -108,6 +156,8 @@ fn morph_frames() {
             shape.push(ms(t));
             draw.push(b.frame(&mut a, vec![]));
         }
+        parts(&format!("{name}/moved"));
+        println!("PERF   rebuilds {:?}", a.rebuild_totals());
         report(&format!("{name}/keys"), &mut keys);
         report(&format!("{name}/add_up"), &mut shape);
         report(&format!("{name}/moved_frame"), &mut draw);
