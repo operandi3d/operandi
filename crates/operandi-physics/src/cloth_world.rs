@@ -747,14 +747,7 @@ impl ClothWorld {
             };
             // VBD holds the cloth's layers apart inside its solve; the
             // passes after it catch what it leaves.
-            let held_apart = if d.self_collide && d.thickness > 0.0 && run.springs.is_some() {
-                let contact = self_contact(run, &rest_points, &piece);
-                let stiff = crate::cloth_vbd::CONTACT / (h * h);
-                let stiffness = |p: u32| run.mass[p as usize] * stiff;
-                crate::cloth_self::touches(&contact, (&x, &prev), &mut near, stiffness)
-            } else {
-                Vec::new()
-            };
+            let held_apart = layer_touches(run, (&rest_points, &piece), (&x, &prev), &mut near, h);
             solve_springs(run, (&mut x, &prev), h, (&planes, &held_apart));
             if let Some(at) = turning.as_mut() {
                 let bend = (d.bend_compliance, pin_frame.rotation);
@@ -1331,6 +1324,25 @@ fn hold_layers_apart(
     for i in 0..x.len() {
         prev[i] += held_share(x[i] - before[i], still[i]);
     }
+}
+
+/// The touches between the cloth's own layers for VBD's solve over a
+/// substep of `h` seconds; none for XPBD or without self-collision.
+fn layer_touches(
+    run: &ClothRun,
+    (rest_points, piece): (&[Vector], &[u32]),
+    (x, prev): (&[Vector], &[Vector]),
+    near: &mut crate::cloth_self::Near,
+    h: f32,
+) -> Vec<crate::cloth_vbd::Touch> {
+    let d = &run.desc;
+    if !d.self_collide || d.thickness <= 0.0 || run.springs.is_none() {
+        return Vec::new();
+    }
+    let contact = self_contact(run, rest_points, piece);
+    let stiff = crate::cloth_vbd::CONTACT / (h * h);
+    let stiffness = |p: u32| run.mass[p as usize] * stiff;
+    crate::cloth_self::touches(&contact, (x, prev), near, stiffness)
 }
 
 /// Each point's mass from the triangles and lines of `desc` that `keep`
