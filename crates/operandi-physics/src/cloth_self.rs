@@ -588,6 +588,126 @@ fn separate(x: &mut [Vector], inv_mass: &[f32], ids: &[u32], k: &[f32], n: Vecto
     }
 }
 
+/// The point-triangle pairs within reach at the substep's start, as
+/// contacts VBD holds inside its solve (`cloth_vbd::Touch`): each with
+/// the side the point was on at the substep's start, as the passes
+/// below take it. The pairs come from `near`, kept as for the passes.
+pub(crate) fn touches(
+    c: &SelfContact,
+    (x, prev): (&[Vector], &[Vector]),
+    near: &mut Near,
+    stiffness: impl Fn(u32) -> f32,
+) -> Vec<crate::cloth_vbd::Touch> {
+    let mut out = Vec::new();
+    if c.gap <= TINY || c.triangles.is_empty() {
+        return out;
+    }
+    if near.triangles.holds(x, prev) {
+        near.triangles.age += 1;
+    } else {
+        let (share, idle) = (near.triangles.next_share(), near.triangles.idle_age());
+        near.triangles = near_triangles(c, x, prev, share);
+        near.triangles.age = idle;
+    }
+    let reach = TOUCH_REACH * c.gap;
+    for (t, tri) in c.triangles.iter().enumerate() {
+        for &p in near.triangles.of(t) {
+            if let Some((n, w)) = facing(c, x, prev, p, *tri, reach) {
+                out.push(crate::cloth_vbd::Touch {
+                    ids: [p, tri[0], tri[1], tri[2]],
+                    k: [1.0, -w[0], -w[1], -w[2]],
+                    normal: n,
+                    gap: c.gap,
+                    stiffness: stiffness(p),
+                });
+            }
+        }
+    }
+    out
+}
+
+/// Friction on the touches VBD held apart inside its solve, after it:
+/// how far each pair slid past each other this substep shrinks by
+/// friction × how far the touch's force in the solve (`load`, N) moves
+/// them apart in a substep, as [`rub`] takes the passes' pushes. Inside
+/// the solve the stiff springs hold each point while it is visited, so
+/// friction there hardly slowed a whole sheet sliding on another (2.5 cm
+/// down a 20° slope where this holds it to 2 mm).
+pub(crate) fn rub_touches(
+    c: &SelfContact,
+    (x, prev): (&mut [Vector], &[Vector]),
+    (touches, load): (&[crate::cloth_vbd::Touch], &[f32]),
+    h: f32,
+) {
+    for (touch, &load) in touches.iter().zip(load) {
+        if load <= 0.0 {
+            continue;
+        }
+        let free: f32 = (touch.ids.iter().zip(&touch.k))
+            .map(|(&j, &k)| c.inv_mass[j as usize] * k * k)
+            .sum();
+        let depth = load * h * h * free;
+        rub(x, prev, c, (&touch.ids, &touch.k), touch.normal, depth);
+    }
+}
+
+/// A contact is taken into the solve this many gaps out: the points
+/// may close in on each other within the substep. Provisional.
+const TOUCH_REACH: f32 = 2.0;
+
+/// Point `p` against triangle `tri` within `reach` at `x`: the normal it
+/// is held along (the face's, to the side the point was on at the
+/// substep's start, or off the face the line between them) and the
+/// closest point's weights. None for pairs the cloth is meant to have
+/// this close in its rest shape.
+fn facing(
+    c: &SelfContact,
+    x: &[Vector],
+    prev: &[Vector],
+    p: u32,
+    tri: [u32; 3],
+    reach: f32,
+) -> Option<(Vector, [f32; 3])> {
+    let at = |v: &[Vector], i: u32| v[i as usize];
+    let corners = |v: &[Vector]| (at(v, tri[0]), at(v, tri[1]), at(v, tri[2]));
+    let (a, b, cc) = corners(x);
+    let w = closest_on_triangle(at(x, p), a, b, cc);
+    let now = at(x, p) - (a * w[0] + b * w[1] + cc * w[2]);
+    if now.length() >= c.gap + reach {
+        return None;
+    }
+    let normal = (b - a).cross(cc - a);
+    if normal.length() <= TINY {
+        return None;
+    }
+    let (pa, pb, pc) = corners(prev);
+    let start = at(prev, p) - (pa * w[0] + pb * w[1] + pc * w[2]);
+    let before = (pb - pa).cross(pc - pa).dot(start);
+    let side = if before.abs() > TINY {
+        before
+    } else {
+        normal.dot(now)
+    };
+    let inside = w.iter().all(|&v| v > TINY);
+    let n = if inside {
+        normal.normalize() * if side >= 0.0 { 1.0 } else { -1.0 }
+    } else if start.length() > TINY {
+        start.normalize()
+    } else if now.length() > TINY {
+        now.normalize()
+    } else {
+        return None;
+    };
+    let (ra, rb, rc) = corners(c.rest);
+    let joined = c.piece[p as usize] == c.piece[tri[0] as usize];
+    let rw = closest_on_triangle(at(c.rest, p), ra, rb, rc);
+    let near = ra * rw[0] + rb * rw[1] + rc * rw[2];
+    if joined && (at(c.rest, p) - near).length() < c.gap {
+        return None;
+    }
+    Some((n, w))
+}
+
 fn points_against_triangles(
     c: &SelfContact,
     x: &mut [Vector],
