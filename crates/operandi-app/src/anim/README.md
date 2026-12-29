@@ -45,6 +45,7 @@ are in core's [`anim/`](../../../operandi-core/src/anim/README.md).
   the core drag while the tool is on (hooks in `viewport/pointer_input.rs`)
   and draws the overlay.
 - `clip_picker.rs`, `playblast_output.rs`, `anim_switch.rs`.
+- `playblast_view.rs`: which 3D view a Playblast records.
 - `playblast_alpha.rs`: transparent Playblast reads the posed 3D view's
   GPU target. The recorded view must draw each pose before readback.
 

@@ -695,8 +695,8 @@ impl Operandi {
             self.status = "A render is already running".into();
             return;
         }
-        if matches!(request, AnimRequest::Playblast { alpha: true, .. })
-            && let Err(e) = self.alpha_view_gpu(self.active_view)
+        if let AnimRequest::Playblast { alpha, .. } = request
+            && let Err(e) = self.ready_playblast_view(alpha)
         {
             self.status = format!("Playblast: {e}");
             return;
@@ -1023,6 +1023,9 @@ impl Operandi {
     }
 
     fn playblast_step(&mut self, ctx: &Context, job: &mut Job) -> std::result::Result<(), String> {
+        if job.alpha.is_none() && !self.records_view(self.active_view) {
+            return Err("stopped, because the 3D view was closed or hidden".into());
+        }
         if let Some(frame) = job.shot {
             let picture = if let Some(capture) = &mut job.alpha {
                 let (image, rect, ppp) = self.playblast_view_picture(capture)?;

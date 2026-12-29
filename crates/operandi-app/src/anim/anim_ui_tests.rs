@@ -281,6 +281,63 @@ fn render_frame_range_and_playblast_queue_their_jobs() {
     assert!(a.editor.anim.progress.is_none());
 }
 
+/// The picture comes from the active view's place in the window, so that has
+/// to be a 3D view: another one on screen is taken, and without one nothing
+/// is recorded.
+#[test]
+fn a_playblast_records_a_3d_view_or_says_that_none_is_open() {
+    let ctx = Context::default();
+    let (mut a, _) = items_app();
+    frames(&mut a, &ctx, 1);
+    let dir = std::env::temp_dir().join(format!("operandi-pb-view-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let line = format!(
+        "operandi.view.playblast start:0 end:2 format:images open:false folder:{{{}}}",
+        dir.display()
+    );
+    let model = a.active_view;
+    a.split_view();
+    frames(&mut a, &ctx, 2);
+    a.execute("operandi.panel.kind kind:{UV View}");
+    frames(&mut a, &ctx, 2);
+    assert!(a.is_uv_view(a.active_view), "{}", a.status);
+    a.execute(&line);
+    frames(&mut a, &ctx, 1);
+    assert!(a.playblasting(), "{}", a.status);
+    assert_eq!(a.active_view, model, "the 3D view beside it is recorded");
+
+    // Behind a maximised view, it can't be recorded.
+    a.execute("operandi.render.cancelRange");
+    frames(&mut a, &ctx, 1);
+    let uv = a
+        .views
+        .views()
+        .into_iter()
+        .find(|v| a.is_uv_view(*v))
+        .unwrap();
+    a.views.maximized = Some(uv);
+    a.execute(&line);
+    frames(&mut a, &ctx, 1);
+    assert!(!a.playblasting(), "the 3D view is hidden");
+    a.views.maximized = None;
+    a.execute(&line);
+    frames(&mut a, &ctx, 1);
+    assert!(a.playblasting(), "{}", a.status);
+
+    // The view goes while it records.
+    a.execute("operandi.panel.kind kind:{UV View}");
+    frames(&mut a, &ctx, 2);
+    assert!(!a.playblasting());
+    assert!(a.status.contains("closed or hidden"), "{}", a.status);
+    assert!(a.editor.anim.progress.is_none());
+
+    a.execute(&line);
+    frames(&mut a, &ctx, 1);
+    assert!(!a.playblasting(), "no 3D view is left");
+    assert!(a.status.contains("none is open"), "{}", a.status);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// TL-71: while a playblast records, the views leave out the wire over a
 /// filled style, the selection and the rollovers; a style made of lines
 /// keeps its own. All of it is back afterwards.

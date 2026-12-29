@@ -15,6 +15,8 @@ A playblast records the 3D view over a frame range as a movie, so you can check 
 
 When it is done the movie opens in your system's player.
 
+A playblast needs a 3D view on screen in the main window. If the active panel is something else, such as a UV view or a kit's view, it records a 3D view beside it. If no 3D view is open, or it is closed or hidden while recording, the playblast stops and the status line says why.
+
 ## What you get
 
 - **Through a camera** the movie is exactly the camera's render size (its Resolution Override, else the scene's Frame Width and Height) times the size multiplier. The dimmed band around the camera's frame is not in the movie. A movie larger than the 3D view on screen is scaled up from it, so for sharp results make the view large or pick a Size below 100 %.
