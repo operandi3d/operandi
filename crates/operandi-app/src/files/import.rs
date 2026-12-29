@@ -56,6 +56,7 @@ impl Operandi {
         }
         self.queued_open = Some(path);
         self.request_file(FileAction::Open);
+        self.finish_unattended_import();
     }
     pub(crate) fn begin_lxo(&mut self, path: PathBuf) {
         if self.import_job.is_some() {
@@ -134,7 +135,7 @@ impl Operandi {
                 }
                 Err(e) => {
                     self.status = e.to_string();
-                    self.import_message = Some(self.status.clone());
+                    self.report_import_error();
                 }
             }
         }
@@ -142,14 +143,14 @@ impl Operandi {
     pub(crate) fn commit_import(&mut self, mut ready: PreparedImport) {
         if self.editor != ready.before || self.path != ready.path || self.saved != ready.saved {
             self.status="Import result is stale: current work changed. Open the source again through unsaved-work protection.".into();
-            self.import_message = Some(self.status.clone());
+            self.report_import_error();
             return;
         }
         // LXO cameras and lights are not imported yet (CL-3): give the
         // scene the new-scene ones so Camera view is available.
         if let Err(e) = ready.candidate.scene.ensure_camera_and_light() {
             self.status = format!("LXO import: {e}");
-            self.import_message = Some(self.status.clone());
+            self.report_import_error();
             return;
         }
         // RI-05: a scene made from a file starts with new-scene render
@@ -161,7 +162,7 @@ impl Operandi {
         item_mode_after_import(&mut ready.candidate.scene);
         // Its textures are copied into the active project (project_files.rs).
         self.adopt_scene_files(&mut ready.candidate.scene);
-        self.import_message = Some(ready.candidate.report.summary());
+        let summary = ready.candidate.report.summary();
         self.make_room_for_document();
         self.editor = Editor {
             bevel_states: self.editor.bevel_states.clone(),
@@ -186,6 +187,7 @@ impl Operandi {
             .map(|i| i.name.clone())
             .unwrap_or_default();
         self.status = "LXO imported as an unsaved native document · review import results".into();
+        self.report_import_notes(summary);
         self.frame_opened_document();
     }
     /// Returns true while an import modal owns input.

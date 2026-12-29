@@ -147,6 +147,13 @@ impl Operandi {
             self.status = "Close the open dialog before importing USD".into();
             return;
         }
+        if !self.a_person_runs_this() {
+            // The defaults, not what the dialog last had: a script gives the
+            // same result on every machine (#2857).
+            let values = form::Dialog::with_defaults(TITLE, rows()).values;
+            self.execute(&command_line(&path, &values));
+            return;
+        }
         self.usd_import = Some(UsdImportDialog {
             path,
             form: self.form_dialog(TITLE, rows()),
@@ -194,6 +201,7 @@ impl Operandi {
         ) {
             Ok(b) => b,
             Err(e) => {
+                self.last_failure = Some(e.clone());
                 self.status = e;
                 return true;
             }
@@ -222,6 +230,7 @@ impl Operandi {
         let [up, units, materials, instances] = match picks {
             Ok(p) => p,
             Err(e) => {
+                self.last_failure = Some(e.clone());
                 self.status = e;
                 return true;
             }
@@ -233,6 +242,7 @@ impl Operandi {
         let payloads = match flag(9, "payloads") {
             Ok(p) => p,
             Err(e) => {
+                self.last_failure = Some(e.clone());
                 self.status = e;
                 return true;
             }
@@ -241,12 +251,14 @@ impl Operandi {
             match (flag(4, "cameras"), flag(5, "lights"), flag(6, "graphs")) {
                 (Ok(c), Ok(l), Ok(g)) => (c, l, g),
                 (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => {
+                    self.last_failure = Some(e.clone());
                     self.status = e;
                     return true;
                 }
             };
         if !interchange::is_usd(&path) {
             self.status = format!("{COMMAND} reads .usd, .usda, .usdc and .usdz files");
+            self.last_failure = Some(self.status.clone());
             return true;
         }
         if !self.confirm_fields() {

@@ -200,6 +200,7 @@ impl Operandi {
             Ok(r) => r,
             Err(e) => {
                 self.status = format!("Import {name}: {e}");
+                self.last_failure = Some(self.status.clone());
                 return false;
             }
         };

@@ -196,6 +196,11 @@ impl Operandi {
             self.status = "An import is still running; wait for it or cancel it".into();
             return;
         }
+        if !self.a_person_runs_this() {
+            // Its options' defaults, and all of its parts (#2857).
+            self.start_kit_import(path, importer, OptionValues::new(), to);
+            return;
+        }
         if importer.options.is_empty() {
             self.after_kit_options(path, importer, OptionValues::new(), to);
             return;
@@ -398,7 +403,7 @@ impl Operandi {
     }
 
     /// Publishes a finished import as `import_into_current` would.
-    fn poll_kit_import(&mut self) {
+    pub(crate) fn poll_kit_import(&mut self) {
         let Some(job) = &self.kit_import_job else {
             return;
         };
@@ -439,7 +444,7 @@ impl Operandi {
                 // In a window, as File > Open's failures are: the status
                 // line alone is easy to miss after minutes of importing.
                 self.status = format!("Import {name}: {e}");
-                self.import_message = Some(self.status.clone());
+                self.report_import_error();
             }
         }
     }
