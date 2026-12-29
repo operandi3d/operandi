@@ -68,3 +68,23 @@ fn bridge_values_save_and_reopen() {
     };
     assert_eq!(ok(&e2, id), before);
 }
+
+#[test]
+fn bridge_mesh_op_removes_selected_polygon_islands() {
+    use operandi_core::meshop_selection::{SelKind, SelOp};
+    use operandi_core::{Command, mesh_stack_editor::SelOpEdit, meshop_types::SelElement};
+
+    let (mut e, id) = with_base(caps());
+    let op = add(&mut e, id, "edge.bridge.item", json!({ "segments": 1 }));
+    let mut row = SelOp::new(SelKind::Index {
+        index: "0,1".into(),
+        made_on: None,
+    });
+    row.convert = Some(SelElement::Polygon);
+    e.dispatch(Command::MeshOpSelOp {
+        op,
+        edit: SelOpEdit::Add(row),
+    })
+    .unwrap();
+    assert_eq!(ok(&e, id).faces.len(), 4);
+}

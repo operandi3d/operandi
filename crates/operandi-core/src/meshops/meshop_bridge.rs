@@ -97,6 +97,19 @@ impl TypedOp for BridgeOp {
             close: self.close_loop,
             connect: self.connect,
         };
+        if let Some(faces) = ctx.selection
+            && ctx.element == SelElement::Polygon
+        {
+            let mut mesh = crate::bridge_geometry(ctx.input, faces, p)?.mesh;
+            if p.remove && faces.len() >= 2 {
+                let start = (ctx.input.faces.len() - faces.len()) as u32;
+                let end = mesh.faces.len() as u32;
+                ctx.tag(&mut mesh, "new", start..end);
+            } else {
+                return Ok(new_polygons(ctx, mesh));
+            }
+            return Ok(mesh);
+        }
         let edges = if ctx.selection.is_some() {
             chosen_edges(ctx)
         } else {

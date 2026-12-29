@@ -739,8 +739,20 @@ fn run_op(
     {
         return Ok((input.clone(), Vec::new()));
     }
-    let element = def.selection_element();
+    use crate::meshop_types::SelElement;
     let rows: Vec<SelOp> = selection.iter().flatten().cloned().collect();
+    // #2916: converting polygon islands to edges loses the caps Bridge
+    // must remove. Keep explicit polygon rows in their native domain.
+    let element = if def.id() == "edge.bridge.item"
+        && !rows.is_empty()
+        && rows
+            .iter()
+            .all(|row| row.convert == Some(SelElement::Polygon))
+    {
+        SelElement::Polygon
+    } else {
+        def.selection_element()
+    };
     let selection_len = selection.len();
     let selection = if def.takes_selection() {
         crate::meshop_selection::resolve_in(&rows, input, element, selection_world)?
