@@ -24,6 +24,7 @@ mod commands;
 mod lookup;
 pub mod scene_sample;
 pub mod scene_snapshot;
+mod scene_snapshot_cuts;
 mod scene_snapshot_lights;
 mod scene_snapshot_maps;
 pub mod selection_query;

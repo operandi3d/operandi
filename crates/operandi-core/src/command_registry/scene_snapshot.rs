@@ -634,7 +634,8 @@ fn lights(scene: &crate::Scene, full: bool) -> Value {
 
 /// The evaluated shape: subdivision at its render level (`surface`, from
 /// `maps::render_surface`), shading normals as the viewport (and Cycles)
-/// shade it, the polygon's UVs from its named first map, else its own.
+/// shade it, the polygon's UVs from its named first map, else its own, and
+/// `cuts` for the polygons a renderer could fill wrongly.
 fn mesh_geometry(
     scene: &crate::Scene,
     item: &crate::Item,
@@ -681,6 +682,10 @@ fn mesh_geometry(
     out.insert("normals".into(), json!(corner_normals));
     if has_uvs {
         out.insert("uvs".into(), json!(uvs));
+    }
+    let cuts = super::scene_snapshot_cuts::cuts(mesh);
+    if !cuts.is_empty() {
+        out.insert("cuts".into(), json!(cuts));
     }
     out
 }
