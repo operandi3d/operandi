@@ -15,7 +15,7 @@
 //! geometry meshes (scene_snapshot_maps.rs).
 use super::scene_snapshot_maps::{self as maps, Surface};
 use crate::camera_light::Projection;
-use crate::shader_eval::{Context, Expr, Input, Principled};
+use crate::shader_eval::{Context, Expr, Input, Principled, SeeThrough, SeeThroughKind};
 use glam::DMat4;
 use serde::Serialize;
 use serde_json::{Map, Value, json, value::RawValue};
@@ -766,7 +766,42 @@ fn material(scene: &crate::Scene, p: &Principled) -> Value {
     if let Some(path) = p.normal_map.as_ref().and_then(|e| image_of(scene, e)) {
         m.insert("normal_tex".into(), json!(path));
     }
+    if let Some(v) = input(Input::Ior).and_then(scalar) {
+        m.insert("ior".into(), json!(v));
+    }
+    if let Some(s) = p.see_through.as_ref() {
+        see_through(scene, s, &mut m);
+    }
     Value::Object(m)
+}
+
+/// The see-through part of a transparent surface: how much of it shows
+/// (`transmission`, Transparent Amount), its colour, index and roughness.
+/// An opaque surface has none of these keys.
+fn see_through(scene: &crate::Scene, s: &SeeThrough, m: &mut Map<String, Value>) {
+    if let Some(c) = s.amount.constant() {
+        m.insert("transmission".into(), json!(c[0]));
+    }
+    if let Some(path) = image_of(scene, &s.amount) {
+        m.insert("transmission_tex".into(), json!(path));
+    }
+    if let Some(code) = osl_of(scene, &s.amount) {
+        m.insert("transmission_osl".into(), json!(code));
+    }
+    if let Some(c) = s.color.constant() {
+        m.insert("transmission_color".into(), json!(c));
+    }
+    // Refractive Index 1.0 lets light straight through.
+    let ior = match s.kind {
+        SeeThroughKind::Transparent => Some(1.0),
+        SeeThroughKind::Glass => s.ior.constant().map(|c| c[0]),
+    };
+    if let Some(v) = ior {
+        m.insert("transmission_ior".into(), json!(v));
+    }
+    if let Some(c) = s.roughness.constant() {
+        m.insert("transmission_roughness".into(), json!(c[0]));
+    }
 }
 
 /// The render camera: its frame as rows (row 2 the camera's back, so −row 2
@@ -936,6 +971,50 @@ mod tests {
         let m = material(&e.scene, &p);
         let code = m["albedo_osl"].as_str().expect("osl");
         assert!(code.contains("shader OperandiTexture(") && code.contains("op_pat(0,"));
+    }
+
+    fn change_materials(
+        e: &mut crate::Editor,
+        change: impl Fn(&mut crate::shader_tree::MaterialChannels),
+    ) {
+        for node in &mut e.scene.shader_tree.nodes {
+            if let crate::shader_tree::NodeKind::Material(m) = &mut node.kind {
+                change(m);
+            }
+        }
+    }
+
+    /// Glass comes with its see-through part; an opaque surface has none of
+    /// those keys.
+    #[test]
+    fn a_see_through_material_gives_its_glass_values() {
+        let mut e = editor_with_cube();
+        let tag = {
+            let s = ask(&e, json!({}));
+            let tags = s["materials"].as_object().expect("materials");
+            tags.keys().next().expect("a tag").clone()
+        };
+        let before = ask(&e, json!({}))["materials"][&tag].clone();
+        assert!(before["ior"].as_f64().is_some());
+        for key in ["transmission", "transmission_ior", "transmission_color"] {
+            assert!(before.get(key).is_none(), "{key} on an opaque surface");
+        }
+        change_materials(&mut e, |m| {
+            m.transparent_amount = 0.75;
+            m.transparent_color = [0.5, 1., 1.];
+            m.refractive_index = 1.33;
+            m.refraction_roughness = 0.2;
+        });
+        let glass = ask(&e, json!({}))["materials"][&tag].clone();
+        assert_eq!(glass["transmission"], json!(0.75));
+        // Light crosses the glass twice, so each side takes the root.
+        let red = glass["transmission_color"][0].as_f64().expect("red");
+        assert!((red - 0.5f64.sqrt()).abs() < 1e-9);
+        assert_eq!(glass["transmission_ior"], json!(1.33));
+        assert_eq!(glass["transmission_roughness"], json!(0.2));
+        change_materials(&mut e, |m| m.refractive_index = 1.);
+        let clear = ask(&e, json!({}))["materials"][&tag].clone();
+        assert_eq!(clear["transmission_ior"], json!(1.0));
     }
 
     #[test]

@@ -149,6 +149,14 @@ roughness, metallic, specular or bump when available.
 can supply `opacity_tex`. For a Dissolve image, use `opacity_osl` to
 evaluate one minus Dissolve, including any cutouts or masks.
 
+`ior` is the index the surface reflects with. A see-through material
+(Transparent Amount above 0) also has `transmission`, the share of glass in
+the surface from 0 to 1, or `transmission_tex` and `transmission_osl` when
+the amount is textured. `transmission_color`, `transmission_ior` (1.0 lets
+light straight through) and `transmission_roughness` describe that glass;
+each is left out when it is textured. An opaque material has none of the
+`transmission` keys, and `opacity` stays 1 for glass.
+
 ## Finding and adding Material Groups
 
 A kit that turns a scene's materials into its own (say, from a file
