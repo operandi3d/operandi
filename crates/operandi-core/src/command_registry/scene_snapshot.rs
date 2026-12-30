@@ -769,10 +769,42 @@ fn material(scene: &crate::Scene, p: &Principled) -> Value {
     if let Some(v) = input(Input::Ior).and_then(scalar) {
         m.insert("ior".into(), json!(v));
     }
+    if let (Some(color), Some(strength)) =
+        (input(Input::EmissionColor), input(Input::EmissionStrength))
+    {
+        emission(scene, color, strength, &mut m);
+    }
     if let Some(s) = p.see_through.as_ref() {
         see_through(scene, s, &mut m);
     }
     Value::Object(m)
+}
+
+/// The light a surface gives off: `emission_strength` (Luminous Intensity,
+/// W/sr/m²) times its colour. A textured strength is folded into the
+/// colour's shader, its strength then 1. A dark surface has none of these
+/// keys.
+fn emission(scene: &crate::Scene, color: &Expr, strength: &Expr, m: &mut Map<String, Value>) {
+    let level = strength.constant().map(|c| c[0]);
+    if level.is_some_and(|v| v <= 0.) || color.constant().is_some_and(|c| c == [0.; 3]) {
+        return;
+    }
+    let color = match level {
+        Some(_) => color.clone(),
+        None => Expr::times(color.clone(), strength.clone()),
+    };
+    m.insert("emission_strength".into(), json!(level.unwrap_or(1.)));
+    if let Some(c) = color.constant() {
+        m.insert("emission_color".into(), json!(c));
+    }
+    if level.is_some()
+        && let Some(path) = image_of(scene, &color)
+    {
+        m.insert("emission_tex".into(), json!(path));
+    }
+    if let Some(code) = osl_of(scene, &color) {
+        m.insert("emission_osl".into(), json!(code));
+    }
 }
 
 /// The see-through part of a transparent surface: how much of it shows
@@ -1015,6 +1047,29 @@ mod tests {
         change_materials(&mut e, |m| m.refractive_index = 1.);
         let clear = ask(&e, json!({}))["materials"][&tag].clone();
         assert_eq!(clear["transmission_ior"], json!(1.0));
+    }
+
+    /// A glowing surface comes with its colour and strength, a dark one
+    /// without either.
+    #[test]
+    fn a_luminous_material_gives_its_emission() {
+        let mut e = editor_with_cube();
+        let body = |e: &crate::Editor| {
+            let s = ask(e, json!({}));
+            let materials = s["materials"].as_object().expect("materials");
+            materials.values().next().expect("a tag").clone()
+        };
+        assert!(body(&e).get("emission_strength").is_none());
+        change_materials(&mut e, |m| {
+            m.luminous_intensity = 3.;
+            m.luminous_color = [1., 0.5, 0.25];
+        });
+        let lit = body(&e);
+        assert_eq!(lit["emission_strength"], json!(3.0));
+        assert_eq!(lit["emission_color"], json!([1.0, 0.5, 0.25]));
+        assert!(lit.get("emission_osl").is_none());
+        change_materials(&mut e, |m| m.luminous_color = [0.; 3]);
+        assert!(body(&e).get("emission_strength").is_none());
     }
 
     #[test]
