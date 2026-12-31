@@ -156,7 +156,7 @@ fn read(
     item(&mut body, "translation", OUT_MOVE, "", &out);
     item(&mut body, "rotation", OUT_TURN, "", &out);
     for (kind, id, records) in more {
-        item(&mut body, kind, *id, "", records);
+        item(&mut body, kind, *id, kind, records);
     }
     if let Some((kind, records)) = node {
         item(&mut body, kind, NODE, "", records);
@@ -189,7 +189,16 @@ fn key(e: &Editor, name: &str, channel: &str) -> animation::ChannelKey {
 
 /// Sets Panel's `channel` to `v` and checks “Out”'s, before and after a
 /// save and reopen.
-fn gives(mut e: Editor, (channel, v): (&str, f64), (driven, expected): (&str, f64)) {
+fn gives(e: Editor, from: (&str, f64), to: (&str, f64)) {
+    item_gets(e, from, "Out", to);
+}
+
+fn item_gets(
+    mut e: Editor,
+    (channel, v): (&str, f64),
+    item: &str,
+    (driven, expected): (&str, f64),
+) {
     let set = key(&e, "Panel", channel);
     animation::write(&mut e.scene, &set, v).unwrap();
     let reopened = Editor {
@@ -198,7 +207,7 @@ fn gives(mut e: Editor, (channel, v): (&str, f64), (driven, expected): (&str, f6
     };
     for e in [&e, &reopened] {
         let shown = e.evaluated(evaluate::Purpose::Final);
-        let actual = animation::read(&shown, &key(e, "Out", driven)).unwrap();
+        let actual = animation::read(&shown, &key(e, item, driven)).unwrap();
         assert!(
             (actual - expected).abs() < 1e-9,
             "{channel} at {v} gives {driven} {actual}, not {expected}"
@@ -315,6 +324,42 @@ fn an_angle_and_any_other_kind_convert_once() {
     every_way(("Distance", 1.5), ("Turn", 1.5_f64.to_radians()));
     every_way(("Percent", 0.5), ("Turn", 0.5_f64.to_radians()));
     every_way(("Angle", 0.5), ("Turn", 0.5));
+}
+
+const LIGHT: u32 = 30;
+
+/// [`read`], with a light whose own wires are `from_light`.
+fn light(
+    wires: &[Record],
+    from_light: &[Record],
+    node: Option<(&str, &[Record])>,
+    kind: &str,
+) -> Editor {
+    read(wires, &[], node, &[(kind, LIGHT, from_light)])
+}
+
+/// A light's angles, driven and read, straight and through a node.
+#[test]
+fn a_lights_angles_go_over_in_degrees() {
+    for (kind, channel, here) in [
+        ("spotLight", "cone", "coneAngle"),
+        ("spotLight", "edge", "softEdge"),
+        ("sunLight", "spread", "spread"),
+    ] {
+        let to = (here, 30_f64.to_radians());
+        let e = light(&[wire("Number", LIGHT, channel)], &[], None, kind);
+        item_gets(e, ("Number", 30.), kind, to);
+        let math = add_zero(LIGHT, channel);
+        let wires = [wire("Number", NODE, "input1")];
+        let e = light(&wires, &[], Some(("cmMathBasic", &math)), kind);
+        item_gets(e, ("Number", 30.), kind, to);
+        let e = light(&[wire("Angle", LIGHT, channel)], &[], None, kind);
+        item_gets(e, ("Angle", 0.5), kind, (here, 0.5));
+        // Panel's Number drives the light, which drives Out.
+        let on = [wire(channel, OUT_MOVE, "pos.X")];
+        let e = light(&[wire("Number", LIGHT, channel)], &on, None, kind);
+        gives(e, ("Number", 30.), ("pos.X", 30.));
+    }
 }
 
 /// Trigonometry works in radians there and here, so an angle that arrives

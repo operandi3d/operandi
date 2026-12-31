@@ -14,13 +14,20 @@ use crate::rig::UserType;
 /// An item's own rotation, its pivot's and the pivot's compensation.
 const ROTATIONS: [&str; 3] = ["rot.", "pivot.rot.", "pivot.rotComp."];
 
-/// Whether `key` holds an angle: a rotation, or a user channel of that type.
+/// A light's angles.
+const LIGHT_ANGLES: [&str; 3] = ["coneAngle", "softEdge", "spread"];
+
+/// Whether `key` holds an angle: a rotation, a light's angle, or a user
+/// channel of that type.
 pub(super) fn is_angle(scene: &Scene, key: &ChannelKey) -> bool {
     if ROTATIONS.iter().any(|r| key.channel.starts_with(r)) {
         return true;
     }
-    let user = scene.animation.rig.user_channel(key.item, &key.channel);
-    user.is_some_and(|u| u.ty == UserType::Angle)
+    if let Some(user) = scene.animation.rig.user_channel(key.item, &key.channel) {
+        return user.ty == UserType::Angle;
+    }
+    let light = scene.item(key.item).is_some_and(|i| i.light.is_some());
+    light && LIGHT_ANGLES.contains(&key.channel.as_str())
 }
 
 /// The modifier inputs in `wired` that read an angle.
