@@ -340,8 +340,72 @@ Input Map under the kit, one click to assign. Today `[[menu]] key` is read and i
 - New field kinds for panels, items and steps: `color`, `gradient`, `curve`, `list` and `tree` (columns,
   selection, drag to reorder, fed by `panel_set`), `image`, `tabs`. Stack views stay for layer stacks.
 - The API 4 widget caps (32 controls, 128 primitives, 256 bytes of text; `kit_widget/content.rs`,
-  `kit_draw_check.rs`) [code] become size-aware budgets (P7).
+  `kit_draw_check.rs`) [code] become size-aware budgets (P7). Section 3.4.1 is the spec for the canvas.
 - Icons: a control may use an image from the kit folder, as UIC-314 allows for a custom image (KP-Q5).
+
+#### 3.4.1 The widget canvas grows up (spec, 31 December) [new]
+
+Asked for by Leo on #2346: filled boxes and pictures in the kit's own colours, text that wraps, the full
+panel height, and files dropped onto the canvas. The uses are pose pickers and visual libraries. The
+maintainer said to write it up as a spec to build from. It fits P6: the kit describes, Operandi draws.
+
+**Today** [code, main 982407fa9]. A widget reply is a flat form plus a draw list
+(`operandi-app/src/kits/kit_widget/content.rs`). The list is checked by `Profile::widget()` in
+`operandi-core/src/kits/kit_draw_check.rs`: logical points from the canvas's top left, at most 128
+primitives, kit colours refused. The canvas is at most 240 points high, and the kit is never told its
+size. Primitives are `line`, `ring`, `point`, `label` and `polyline`, drawn one point wide in a theme role's
+colour. A kit gets only the inputs its widget declares.
+
+**Opt-in (P8).** Everything below belongs to a new capability, `ui.widget@2`. A kit that asks for
+`ui.widget@1` gets exactly today's canvas: 240 points, theme colours, the same checks. An older Operandi
+refuses a kit that asks for `@2` when it loads, with a plain message.
+
+| Addition | Shape | Notes |
+|---|---|---|
+| Filled shapes | `{"kind": "rect", "min", "size", "radius"}`, and `filled` on `rect` and `ring` | `radius` rounds the corners, default 0. Points are the same three numbers other primitives use |
+| Pictures | `{"kind": "image", "file", "min", "size", "fit"}` with `fit` = `contain` (default), `cover` or `stretch` | A path inside the kit folder, or a full path. Pixels never travel in a reply (P4): a kit that makes thumbnails writes files |
+| Wrapping text | `width` on `label` | Wraps at that many points. A line break in the text is allowed; other control characters stay refused |
+| Kit colours | the existing `color` on a draw entry (sRGB, 0 to 1) | **Proposed, the maintainer's call (KP-Q11).** Canvas only. Without one the theme role's colour is used |
+| Full height | the canvas takes all the height the form rows leave | Anything outside it is clipped, as now |
+| Canvas size | input `{"kind": "resize", "size": [w, h]}` | Sent when the widget first shows and whenever its size changes, to widgets that declare it |
+| Dropped files | input `{"kind": "drop", "point", "files": [paths]}` | To widgets that declare the file endings they take |
+| Budgets | a byte budget for the draw list and the form | Replaces the counts of 128 primitives, 32 controls and 256 bytes of text (P7), as item drawings already have |
+
+**Rules that keep it safe and ours**
+
+- **Colours.** Focus rings, hit region outlines and every form row keep theme colours whatever the kit
+  sends. The guide tells authors to check a light colour scheme. Allowing this widens UIC-331, which today
+  gives kit colours to item drawings only, so it needs a line in both copies of the bible.
+- **Pictures** load through the existing loader (`kits/kit_picture.rs`): a picture larger than the
+  graphics card's biggest texture is scaled down, and one that took the app down is not loaded again
+  until its file changes [code]. Decoding happens off the interface's thread. Until a picture is ready,
+  or when it can't be read, its box is drawn with the reason in the widget's status. Pictures are kept at
+  the size they are drawn, count toward the kit's whole drawing budget, and the ones not drawn for longest
+  go first.
+- **Drops.** The canvas takes a drop only when the pointer is over it, the widget declares drops, and a
+  dropped file has a declared ending. Otherwise the drop goes where it goes today: the Shader Tree, then
+  the general import [code, `materials/shading_panel/file_drop.rs`, `render/backdrop_ui.rs`]. While such
+  files hover over the canvas, Operandi draws its usual drop highlight. Operandi hands over paths and
+  opens nothing itself. A kit already runs with the user's file access, so this gives it nothing new.
+- **Speed.** Operandi keeps the last reply and redraws it itself, so drawing costs nothing in the kit.
+  Every press and drag still goes through the kit's own code, so authors should expect clicks to be
+  instant and long live drags to trail on a slow kit.
+- **Agents.** A command returns the checked canvas as JSON, as `operandi.kit.itemDraw` does for item
+  drawings, and an agent can send the widget a press or a drop by command (section 6).
+- **Not for node editors (proposed, KP-Q12).** Graphs belong in the one Schematic. Talk first.
+- Not in scope: pixels drawn by the kit, kit fonts, web content.
+
+**Who builds what.** The canvas, the draw check and the kit API types are in the kit folders, so Leo can
+build them. Deciding which panel a dropped file lands on is outside those folders, so the maintainer's
+side adds that hook: the router asks the kit widgets first. Because this changes how kit panels can look,
+it is reviewed and merged on the maintainer's word, not automatically.
+
+**Tests.** The published kits' report stays the same. A fixture kit draws every new entry. A picture test
+covers a missing, a broken and an oversized file. A drop that misses the canvas still imports as before.
+One picture of the fixture in a light colour scheme.
+
+**Size, a guess:** 3 to 5 agent-days. Boxes and colours half a day, pictures one to two, wrapping a few
+hours, height and size half a day, drops half a day to one, budgets half a day.
 
 ### 3.5 Own windows
 
@@ -564,6 +628,8 @@ repository on 24 December.
 | KP-Q8 | Help pages for kit commands (F1)? | Later; tooltips and descriptions now |
 | KP-Q9 | Who builds which step, and when against the freeze? | Maintainer |
 | KP-Q10 | Does 5% native overhead still define "built-in speed" (KIT_API_2 question 1)? | Unchanged, open |
+| KP-Q11 | May a kit use its own colours on a widget canvas (3.4.1)? | Yes, on the canvas only, theme colours as the default. Proposed 31 December, not yet confirmed |
+| KP-Q12 | May a kit build a node editor on a widget canvas (3.4.1)? | No: graphs go in the one Schematic, so talk first. Proposed 31 December, not yet confirmed |
 
 ## 10. What changes for kit authors
 
