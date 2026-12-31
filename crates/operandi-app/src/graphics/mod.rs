@@ -49,6 +49,8 @@ pub(crate) mod gpu_memory;
 pub(crate) mod gpu_requirements;
 pub(crate) mod gpu_reset;
 pub(crate) mod gpu_scene;
+#[cfg(test)]
+mod gradient_speed_tests;
 pub(crate) mod grid;
 #[cfg(test)]
 pub(crate) mod grid_depth_tests;
