@@ -121,6 +121,8 @@ pub(crate) mod volume_deform_cache;
 #[cfg(test)]
 pub(crate) mod volume_draw_tests;
 pub(crate) mod volume_gpu;
+#[cfg(test)]
+mod volume_speed_tests;
 pub(crate) mod volume_light;
 pub(crate) mod wire_crowd;
 #[cfg(test)]
