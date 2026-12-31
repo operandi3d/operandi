@@ -286,6 +286,14 @@ pub fn apply(
         {
             dropped_edits += 1;
         }
+        // An operation on several meshes: the same keys on each step.
+        for copy in steps.copies(item, name) {
+            let channel = AnimChannel {
+                curve: curve.clone(),
+                rest,
+            };
+            scene.animation.channels.insert(copy, channel);
+        }
         scene
             .animation
             .channels
