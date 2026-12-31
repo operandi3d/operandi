@@ -149,6 +149,11 @@ except operandi.CommandError as error:
 A file that can't be opened or saved is such an error too. No dialog opens,
 so nothing waits for a click, and the scene you had stays open.
 
+`scene.open` on a model file, such as OBJ, USD or LXO, doesn't ask for import
+options either. OBJ files follow **Preferences > File I/O**, and other types
+use their defaults. To choose the options, use `operandi.obj.import` or
+`operandi.usd.import`.
+
 Through the MCP bridge's `python_run`, a mistyped command reports
 `Unknown command` with its name. A command that needs the app's command
 handler, such as `copy`, reports that it is unavailable in this Python

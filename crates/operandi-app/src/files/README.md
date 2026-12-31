@@ -42,6 +42,8 @@ crash reports.
 - `app_environment.rs`: launch inputs and paths (data folder, dev data).
 - `file_error.rs`: what a failed Save or Open tells, a dialog for a person and
   an error for a script, macro or the MCP bridge.
+- `unattended_import.rs`: a model file opened by a script, macro or the MCP
+  bridge: no options, progress or result dialog.
 - `recent_scenes.rs`, `image_decode.rs`, `resource_write.rs`, `about.rs`.
 
 ## Testing

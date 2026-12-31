@@ -161,7 +161,8 @@ impl Operandi {
     /// Dialog on it imports at once with the preferences (OI-11). Callers
     /// have already passed unsaved-work protection (Open/Import).
     pub(crate) fn ask_obj_import(&mut self, path: PathBuf, to: Destination) {
-        if self.file_io_preferences.obj_suppress_dialog {
+        // A script follows the preferences too (OI-12, #2857).
+        if self.file_io_preferences.obj_suppress_dialog || !self.a_person_runs_this() {
             self.execute(&line(&path, to, Asked::default()));
             return;
         }
@@ -192,6 +193,7 @@ impl Operandi {
     fn import_obj(&mut self, path: PathBuf, to: Destination, io: IoOptions) {
         if crate::files::background_import::reads_in_background(&path) {
             self.start_file_import_with(&path, to, io);
+            self.finish_unattended_import();
             return;
         }
         let before = interchange::io_options();
@@ -220,6 +222,7 @@ impl Operandi {
             return false;
         }
         if let Err(e) = self.run_obj_import(&args[1..]) {
+            self.last_failure = Some(e.clone());
             self.status = e;
         }
         true

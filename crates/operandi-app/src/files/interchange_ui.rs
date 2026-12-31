@@ -48,7 +48,7 @@ impl Operandi {
                 // Add defaults only where the file supplied no camera or light.
                 if let Err(e) = imported.scene.ensure_camera_and_light() {
                     self.status = format!("Import {}: {e}", path.display());
-                    self.import_message = Some(self.status.clone());
+                    self.report_import_error();
                     return;
                 }
                 // RI-05 initializes new-scene settings. An LWS camera can
@@ -97,14 +97,13 @@ impl Operandi {
                     .unwrap_or_default();
                 self.status = format!("Imported {file} as an unsaved scene");
                 if !imported.notes.is_empty() {
-                    self.import_message =
-                        Some(format!("{}\n\n{}", self.status, imported.notes.join("\n")));
+                    self.report_import_notes(imported.notes.join("\n"));
                 }
                 self.frame_opened_document();
             }
             Err(e) => {
                 self.status = format!("Import {}: {e}", path.display());
-                self.import_message = Some(self.status.clone());
+                self.report_import_error();
             }
         }
     }
