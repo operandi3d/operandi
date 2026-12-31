@@ -1423,10 +1423,14 @@ mod replicator_move;
 mod rig_bake;
 #[path = "rig_expression.rs"]
 mod rig_expression;
+#[path = "rig_intersect.rs"]
+mod rig_intersect;
 #[path = "rig_links.rs"]
 mod rig_links;
 #[path = "rig_list.rs"]
 mod rig_list;
+#[path = "rig_logic.rs"]
+mod rig_logic;
 #[path = "rig_milestones.rs"]
 mod rig_milestones;
 #[path = "rig_modifiers.rs"]

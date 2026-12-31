@@ -1,4 +1,5 @@
-//! Value nodes (NG-253): Math, Clamp, Expression, Linear Blend and Switch.
+//! Value nodes (NG-253): Math, Clamp, Expression, Linear Blend, Switch and
+//! the rest of [`SET`].
 //!
 //! One shared set every domain offers, with the same names, inputs,
 //! settings and behaviour (Sylvain, 2026-12-13, Q23), so a mesh level would
@@ -7,13 +8,21 @@
 //! `mod.<id>` pieces (`rigging/rig.rs`), materials save them as the
 //! matching MaterialX nodes ([`ValueNode::materialx`], [`MathOp::materialx`]).
 //!
-//! They work on value types only (NG-21): every input and the output is a
-//! `number`.
+//! They work on value types only (NG-21): every input and output is a
+//! `number`, except Intersect's [`MESH_INPUT`]. Only the rig offers that one
+//! (it works out a ray, `rigging/rig_intersect.rs`). A truth value is a
+//! number too: 0 is false, anything else true.
+//! A point is three of them named like an item's parts (`A.X`, `A.Y`, `A.Z`),
+//! so one wire can carry it whole later (NG-27).
+//! A node with no MaterialX counterpart (Logic...) isn't offered on materials.
 
 use super::graph_types::PortType;
 
 /// The output every value node has.
 pub const OUTPUT: &str = "out";
+
+/// The input that takes a mesh item (its `world` port) instead of a number.
+pub const MESH_INPUT: &str = "Mesh";
 
 /// An input a value node always shows.
 #[derive(Clone, Debug, PartialEq)]
@@ -31,7 +40,7 @@ pub struct Input {
 pub enum MoreInputs {
     None,
     /// Switch: any number of choices; it picks among its wired inputs other
-    /// than `Index`, in name order.
+    /// than `Index`, in name order. Math Multi: it combines all of them.
     Choices,
     /// Expression: one input per variable its formula reads.
     Formula,
@@ -56,6 +65,8 @@ pub struct ValueNode {
     pub inputs: &'static [Input],
     pub more: MoreInputs,
     pub settings: &'static [Setting],
+    /// The outputs it has besides [`OUTPUT`]; each is a number.
+    pub more_outputs: &'static [&'static str],
     /// The MaterialX node it saves as on materials; `None` when there is
     /// none (an expression), or when it depends on the setting (Math: see
     /// [`MathOp::materialx`]).
@@ -70,6 +81,10 @@ const fn num(name: &'static str, setting: Option<&'static str>) -> Input {
     }
 }
 
+const fn set(name: &'static str, default: f64) -> Setting {
+    Setting { name, default }
+}
+
 /// The shared set, in Add menu order.
 pub const SET: &[ValueNode] = &[
     ValueNode {
@@ -79,27 +94,61 @@ pub const SET: &[ValueNode] = &[
         inputs: &[],
         more: MoreInputs::Formula,
         settings: &[],
+        more_outputs: &[],
         materialx: None,
     },
     ValueNode {
         id: "blend",
         name: "Linear Blend",
         about: "Out goes from A to B as Blend goes from 0 to 1.",
-        inputs: &[num("A", None), num("B", None), num("Blend", Some("blend"))],
+        inputs: &[
+            num("A", Some("a")),
+            num("B", Some("b")),
+            num("Blend", Some("blend")),
+        ],
         more: MoreInputs::None,
-        settings: &[Setting {
-            name: "blend",
-            default: 0.,
-        }],
+        settings: &[set("a", 0.), set("b", 0.), set("blend", 0.)],
+        more_outputs: &[],
         materialx: Some("mix"),
     },
     ValueNode {
         id: "math",
         name: "Math",
         about: "Out is A and B combined by one operation: add, subtract, multiply, divide, min, max or power.",
-        inputs: &[num("A", None), num("B", None)],
+        inputs: &[num("A", Some("a")), num("B", Some("b"))],
         more: MoreInputs::None,
+        settings: &[set("a", 0.), set("b", 0.)],
+        more_outputs: &[],
+        materialx: None,
+    },
+    ValueNode {
+        id: "mathMulti",
+        name: "Math Multi",
+        about: "Out is all wired inputs combined by one operation, in name order: add, subtract, multiply, divide, min, max or average.",
+        inputs: &[num("A", None), num("B", None)],
+        more: MoreInputs::Choices,
         settings: &[],
+        more_outputs: &[],
+        materialx: None,
+    },
+    ValueNode {
+        id: "logic",
+        name: "Logic",
+        about: "Out is True when the comparison of A and B holds, False when it doesn't.",
+        inputs: &[
+            num("A", Some("a")),
+            num("B", Some("b")),
+            num("True", Some("true")),
+            num("False", Some("false")),
+        ],
+        more: MoreInputs::None,
+        settings: &[
+            set("a", 0.),
+            set("b", 0.),
+            set("true", 1.),
+            set("false", 0.),
+        ],
+        more_outputs: &[],
         materialx: None,
     },
     ValueNode {
@@ -107,21 +156,13 @@ pub const SET: &[ValueNode] = &[
         name: "Clamp",
         about: "Out is A held between Min and Max.",
         inputs: &[
-            num("A", None),
+            num("A", Some("a")),
             num("Min", Some("min")),
             num("Max", Some("max")),
         ],
         more: MoreInputs::None,
-        settings: &[
-            Setting {
-                name: "min",
-                default: 0.,
-            },
-            Setting {
-                name: "max",
-                default: 1.,
-            },
-        ],
+        settings: &[set("a", 0.), set("min", 0.), set("max", 1.)],
+        more_outputs: &[],
         materialx: Some("clamp"),
     },
     ValueNode {
@@ -130,11 +171,84 @@ pub const SET: &[ValueNode] = &[
         about: "Out is the input Index picks among the others, in name order, counting from 0.",
         inputs: &[num("Index", Some("index")), num("A", None), num("B", None)],
         more: MoreInputs::Choices,
-        settings: &[Setting {
-            name: "index",
-            default: 0.,
-        }],
+        settings: &[set("index", 0.)],
+        more_outputs: &[],
         materialx: Some("switch"),
+    },
+    ValueNode {
+        id: "measureDistance",
+        name: "Measure Distance",
+        about: "Out is the distance between point A and point B, each given as X, Y and Z.",
+        inputs: &[
+            num("A.X", Some("a.X")),
+            num("A.Y", Some("a.Y")),
+            num("A.Z", Some("a.Z")),
+            num("B.X", Some("b.X")),
+            num("B.Y", Some("b.Y")),
+            num("B.Z", Some("b.Z")),
+        ],
+        more: MoreInputs::None,
+        settings: &[
+            set("a.X", 0.),
+            set("a.Y", 0.),
+            set("a.Z", 0.),
+            set("b.X", 0.),
+            set("b.Y", 0.),
+            set("b.Z", 0.),
+        ],
+        more_outputs: &[],
+        materialx: None,
+    },
+    ValueNode {
+        id: "random",
+        name: "Random",
+        about: "Out is a random number from Min to Max; the same Seed always gives the same one.",
+        inputs: &[
+            num("Seed", Some("seed")),
+            num("Min", Some("min")),
+            num("Max", Some("max")),
+        ],
+        more: MoreInputs::None,
+        settings: &[set("seed", 0.), set("min", 0.), set("max", 1.)],
+        more_outputs: &[],
+        materialx: None,
+    },
+    ValueNode {
+        id: "intersect",
+        name: "Intersect",
+        about: "Sends a ray from a point in a direction onto Mesh: Out is 1 when it hits, 0 when it doesn't, with the distance, the point it hits and the surface's normal there.",
+        inputs: &[
+            Input {
+                name: MESH_INPUT,
+                ty: PortType::Matrix,
+                setting: None,
+            },
+            num("Origin.X", Some("origin.X")),
+            num("Origin.Y", Some("origin.Y")),
+            num("Origin.Z", Some("origin.Z")),
+            num("Direction.X", Some("direction.X")),
+            num("Direction.Y", Some("direction.Y")),
+            num("Direction.Z", Some("direction.Z")),
+        ],
+        more: MoreInputs::None,
+        settings: &[
+            set("origin.X", 0.),
+            set("origin.Y", 0.),
+            set("origin.Z", 0.),
+            set("direction.X", 0.),
+            set("direction.Y", -1.),
+            set("direction.Z", 0.),
+        ],
+        more_outputs: &[
+            "Distance",
+            "Position.X",
+            "Position.Y",
+            "Position.Z",
+            "Normal.X",
+            "Normal.Y",
+            "Normal.Z",
+        ],
+        materialx: None,
     },
 ];
 
@@ -143,7 +257,7 @@ pub fn get(id: &str) -> Option<&'static ValueNode> {
     SET.iter().find(|n| n.id == id)
 }
 
-/// A Math operation.
+/// An operation of Math, Math Multi or Logic.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MathOp {
     /// The `op` setting's value.
@@ -152,8 +266,72 @@ pub struct MathOp {
     pub label: &'static str,
     /// What it computes, written with its inputs (#1193).
     pub formula: &'static str,
-    /// The MaterialX node it saves as.
+    /// The MaterialX node it saves as; empty when there is none.
     pub materialx: &'static str,
+}
+
+const fn op(name: &'static str, label: &'static str, formula: &'static str) -> MathOp {
+    MathOp {
+        name,
+        label,
+        formula,
+        materialx: "",
+    }
+}
+
+/// Math Multi's operations, in menu order; the first is the default.
+pub const MULTI_OPS: &[MathOp] = &[
+    op("add", "Add", "A + B + …"),
+    op("subtract", "Subtract", "A − B − …"),
+    op("multiply", "Multiply", "A × B × …"),
+    op("divide", "Divide", "A ÷ B ÷ …"),
+    op("min", "Minimum", "min(A, B, …)"),
+    op("max", "Maximum", "max(A, B, …)"),
+    op("average", "Average", "(A + B + …) ÷ count"),
+];
+
+/// Logic's comparisons, in menu order; the first is the default.
+pub const LOGIC_OPS: &[MathOp] = &[
+    op("equal", "Equal", "A = B"),
+    op("notEqual", "Not Equal", "A ≠ B"),
+    op("greaterThan", "Greater Than", "A > B"),
+    op("greaterThanOrEqual", "Greater Than or Equal", "A ≥ B"),
+    op("lessThan", "Less Than", "A < B"),
+    op("lessThanOrEqual", "Less Than or Equal", "A ≤ B"),
+    op("and", "And", "A and B"),
+    op("or", "Or", "A or B"),
+];
+
+impl ValueNode {
+    /// Every output, [`OUTPUT`] first.
+    pub fn outputs(&self) -> impl Iterator<Item = &'static str> + use<> {
+        std::iter::once(OUTPUT).chain(self.more_outputs.iter().copied())
+    }
+
+    /// Whether input `name` takes a mesh item, not a number.
+    pub fn takes_mesh(&self, name: &str) -> bool {
+        name == MESH_INPUT && self.inputs.iter().any(|i| i.name == MESH_INPUT)
+    }
+}
+
+/// The operations a kind of node offers, in menu order; none for a kind
+/// without an `op` setting.
+pub fn ops(id: &str) -> &'static [MathOp] {
+    match id {
+        "math" => MATH_OPS,
+        "mathMulti" => MULTI_OPS,
+        "logic" => LOGIC_OPS,
+        _ => &[],
+    }
+}
+
+/// The operation a node of kind `id` runs with its `op` setting: the
+/// kind's default (its first) for any other name, `None` for a kind
+/// without one.
+pub fn operation(id: &str, op: Option<&str>) -> Option<&'static MathOp> {
+    let all = ops(id);
+    op.and_then(|o| all.iter().find(|m| m.name == o))
+        .or(all.first())
 }
 
 /// Math's operations, in menu order; the first is the default.
@@ -220,11 +398,12 @@ pub fn default_setting(id: &str, setting: &str) -> Option<f64> {
 /// What a value node reads while it's evaluated. Each domain fills it from
 /// its own storage.
 pub struct Eval<'a> {
-    /// A wired input's value; `None` while unwired.
+    /// A wired input's value; `None` while unwired, or when what it is wired
+    /// to gives none.
     pub input: &'a dyn Fn(&str) -> Option<f64>,
     /// A stored number setting (`blend`, `min`...), its default when unset.
     pub setting: &'a dyn Fn(&str) -> f64,
-    /// Math's `op` setting.
+    /// The `op` setting of Math, Math Multi or Logic.
     pub op: Option<&'a str>,
     /// The names of the wired inputs (Switch picks among them).
     pub wired: &'a [String],
@@ -234,7 +413,7 @@ pub struct Eval<'a> {
 }
 
 /// The node's output from its inputs (NG-253; RG-60..62). Unwired inputs
-/// read their setting, or 0.
+/// read their setting, or 0. `None` when the node gives no value.
 pub fn evaluate(id: &str, ev: &Eval) -> Option<f64> {
     let node = get(id)?;
     let read = |name: &str| -> f64 {
@@ -263,6 +442,29 @@ pub fn evaluate(id: &str, ev: &Eval) -> Option<f64> {
                 _ => a + b,
             }
         }
+        "mathMulti" => {
+            let mut names: Vec<&String> = ev.wired.iter().collect();
+            names.sort();
+            // One whose source gives no value isn't counted, like an unwired one.
+            let values: Vec<f64> = names.iter().filter_map(|n| (ev.input)(n)).collect();
+            combine(operation(id, ev.op)?.name, &values)
+        }
+        "logic" => {
+            let port = if holds(operation(id, ev.op)?.name, read("A"), read("B")) {
+                "True"
+            } else {
+                "False"
+            };
+            read(port)
+        }
+        "measureDistance" => ["X", "Y", "Z"]
+            .iter()
+            .map(|c| read(&format!("A.{c}")) - read(&format!("B.{c}")))
+            .fold(0., f64::hypot),
+        "random" => {
+            let (lo, hi) = (read("Min"), read("Max"));
+            lo + (hi - lo) * random(read("Seed"))
+        }
         "clamp" => {
             let (lo, hi) = (read("Min"), read("Max"));
             read("A").max(lo.min(hi)).min(hi.max(lo))
@@ -271,9 +473,59 @@ pub fn evaluate(id: &str, ev: &Eval) -> Option<f64> {
             let index = read("Index").round().max(0.) as usize;
             let mut names: Vec<&String> = ev.wired.iter().filter(|n| *n != "Index").collect();
             names.sort();
-            names.get(index).map_or(0., |n| read(n))
+            match names.get(index) {
+                // The choice's source may give no value: then Switch gives none.
+                Some(n) => (ev.input)(n)?,
+                None => 0.,
+            }
         }
         "expression" => (ev.expression)(),
         _ => return None,
     })
+}
+
+/// Math Multi: `values` combined from the first to the last; 0 for none.
+fn combine(op: &str, values: &[f64]) -> f64 {
+    let step: fn(f64, f64) -> f64 = match op {
+        "subtract" => |a, b| a - b,
+        "multiply" => |a, b| a * b,
+        "divide" => |a, b| a / b,
+        "min" => f64::min,
+        "max" => f64::max,
+        _ => |a, b| a + b,
+    };
+    let all = values.iter().copied().reduce(step).unwrap_or(0.);
+    if op == "average" && !values.is_empty() {
+        all / values.len() as f64
+    } else {
+        all
+    }
+}
+
+/// Whether Logic's comparison holds. Values that differ only by the
+/// rounding of a calculation (a billionth of their size) count as equal,
+/// so 0.1 + 0.2 equals 0.3.
+fn holds(op: &str, a: f64, b: f64) -> bool {
+    let same = (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.);
+    match op {
+        "notEqual" => !same,
+        "greaterThan" => a > b && !same,
+        "greaterThanOrEqual" => a > b || same,
+        "lessThan" => a < b && !same,
+        "lessThanOrEqual" => a < b || same,
+        "and" => a != 0. && b != 0.,
+        "or" => a != 0. || b != 0.,
+        _ => same,
+    }
+}
+
+/// A number from 0 up to 1 that depends on `seed` alone (SplitMix64's
+/// mixing steps, public domain), the same on every computer.
+fn random(seed: f64) -> f64 {
+    // -0 and 0 are the same seed.
+    let mut z = (seed + 0.).to_bits().wrapping_add(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^= z >> 31;
+    (z >> 11) as f64 / (1u64 << 53) as f64
 }
