@@ -18,6 +18,8 @@ mod face_looks;
 mod graph_views;
 pub(crate) mod looked_up_weights;
 mod picture_reads;
+#[cfg(test)]
+mod surface_inputs_tests;
 pub(crate) mod triangle_counts;
 pub(crate) use face_looks::FaceLooks;
 

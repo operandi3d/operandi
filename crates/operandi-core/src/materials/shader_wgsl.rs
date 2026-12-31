@@ -82,11 +82,20 @@ pub struct Program {
     /// pattern changes across a polygon, so per pixel shows it where the
     /// per-corner colour smears it (a low-poly mesh showed next to nothing).
     pub reads_pattern: bool,
+    /// Whether it reads the surface at the point itself, outside a picture
+    /// or a pattern: its UV, place or normal (a Gradient on Texture U or on
+    /// a distance). The CPU colour is one point's, so it would show the
+    /// polygon in a single colour (#3075).
+    pub reads_point: bool,
 }
 impl Program {
     /// Whether the GPU program is worth running instead of the CPU colour.
     pub fn per_pixel(&self) -> bool {
-        self.reads_images || self.reads_view || self.reads_graph || self.reads_pattern
+        self.reads_images
+            || self.reads_view
+            || self.reads_graph
+            || self.reads_pattern
+            || self.reads_point
     }
 }
 
@@ -108,6 +117,7 @@ pub fn translate(e: &Expr, image: &mut dyn FnMut(u64) -> Picture) -> Option<Prog
         reads_view: false,
         reads_graph: false,
         reads_pattern: false,
+        reads_point: false,
     };
     let out = g.emit(e, 0);
     if g.failed || g.lines.len() > MAX_STATEMENTS {
@@ -127,6 +137,7 @@ pub fn translate(e: &Expr, image: &mut dyn FnMut(u64) -> Picture) -> Option<Prog
         reads_view: g.reads_view,
         reads_graph: g.reads_graph,
         reads_pattern: g.reads_pattern,
+        reads_point: g.reads_point,
     })
 }
 
@@ -164,6 +175,7 @@ pub fn translate_list(
         reads_view: false,
         reads_graph: false,
         reads_pattern: false,
+        reads_point: false,
     };
     let outs: Vec<String> = items.iter().map(|(e, s)| g.emit(e, (*s).min(2))).collect();
     if g.failed || g.slot.is_some() || g.lines.len() > MAX_STATEMENTS {
@@ -189,6 +201,7 @@ pub fn translate_list(
         reads_view: g.reads_view,
         reads_graph: g.reads_graph,
         reads_pattern: g.reads_pattern,
+        reads_point: g.reads_point,
     })
 }
 
@@ -270,6 +283,7 @@ struct Gen<'a> {
     reads_view: bool,
     reads_graph: bool,
     reads_pattern: bool,
+    reads_point: bool,
 }
 
 const AXES: [&str; 3] = ["x", "y", "z"];
@@ -375,6 +389,7 @@ impl Gen<'_> {
                 self.bind(format!("a|{t}"), "vec3<f32>", format!("vec3<f32>({t}.a)"))
             }
             Expr::Locator(m) => {
+                self.reads_point = true;
                 let r: Vec<String> = (0..3)
                     .map(|k| self.param([m[k * 4], m[k * 4 + 1], m[k * 4 + 2], m[k * 4 + 3]]))
                     .collect();
@@ -445,6 +460,7 @@ impl Gen<'_> {
                 )
             }
             Expr::Normal(m) => {
+                self.reads_point = true;
                 let r: Vec<String> = (0..3)
                     .map(|k| self.param([m[k * 3], m[k * 3 + 1], m[k * 3 + 2], 0.]))
                     .collect();
@@ -515,6 +531,7 @@ impl Gen<'_> {
                 repeat,
                 rotation,
             } => {
+                self.reads_point = true;
                 if self.uv_map.is_none() {
                     self.uv_map = map.clone();
                 }
@@ -675,6 +692,7 @@ impl Gen<'_> {
             }
             Expr::Occlusion { .. } => self.bind("one".into(), "vec3<f32>", "vec3<f32>(1.0)".into()),
             Expr::LocatorIncidence(p) => {
+                self.reads_point = true;
                 let q = self.param([p[0], p[1], p[2], 0.]);
                 self.bind(
                     format!("li|{q}|{sp}"),
@@ -685,6 +703,7 @@ impl Gen<'_> {
                 )
             }
             Expr::DistanceTo(p) => {
+                self.reads_point = true;
                 let q = self.param([p[0], p[1], p[2], 0.]);
                 self.bind(
                     format!("di|{q}|{sp}"),
