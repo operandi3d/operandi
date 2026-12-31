@@ -102,6 +102,7 @@ pub fn update_snapshot(new: &Snapshot, update: &Update) -> Snapshot {
         instances: Vec::new(),
         materials: Vec::new(),
         images: Vec::new(),
+        item_channels: new.item_channels.clone(),
         notes: Vec::new(),
     }
 }
@@ -118,6 +119,7 @@ fn same_shape(old: &Snapshot, new: &Snapshot) -> bool {
         && old.instances == new.instances
         && old.materials == new.materials
         && old.images == new.images
+        && old.item_channels == new.item_channels
         && old.render.renderer_settings == new.render.renderer_settings
         && old.render.transparent_film == new.render.transparent_film
 }

@@ -5,6 +5,7 @@
 use super::kit_manifest::{KitManifest, MeshOpField, check_inside};
 use super::kit_setting_rows::{SettingDecl, check_decls};
 use crate::Result;
+use crate::camera_light::LightKind;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -72,6 +73,10 @@ pub struct FieldDecl {
     /// (`kit_channel_rows.rs`).
     #[serde(default)]
     pub create: bool,
+    /// `item:light` only: the kinds of light the row shows for, by the
+    /// words of a snapshot's `kind` (`area`, `spot`); empty for all.
+    #[serde(default)]
+    pub light_kinds: Vec<String>,
     /// Member of the current tag's object in the section's material map.
     #[serde(default)]
     pub material: Option<String>,
@@ -142,6 +147,7 @@ impl SectionDecl {
                 || field.setting.is_some()
                 || field.channel.is_some()
                 || field.create
+                || !field.light_kinds.is_empty()
                 || field.kind.as_deref() == Some("file")
             {
                 return Err("material_map takes only material fields, without files".into());
@@ -184,7 +190,38 @@ impl SectionDecl {
     }
 }
 
+/// A kind of light as `light_kinds` and the scene snapshot write it.
+fn light_word(kind: LightKind) -> String {
+    kind.label().to_ascii_lowercase()
+}
+
 impl FieldDecl {
+    /// Whether the row is for `item`: its `light_kinds` name its light.
+    pub fn shows_for(&self, item: &crate::Item) -> bool {
+        self.light_kinds.is_empty()
+            || item
+                .light
+                .as_ref()
+                .is_some_and(|l| self.light_kinds.contains(&light_word(l.kind)))
+    }
+
+    fn check_light_kinds(&self, place: &Place) -> Result<()> {
+        if self.light_kinds.is_empty() {
+            return Ok(());
+        }
+        if *place != Place::Item(Some("light".into())) {
+            return Err("light_kinds needs target = \"item:light\"".into());
+        }
+        let words = LightKind::ALL.map(light_word);
+        match self.light_kinds.iter().find(|k| !words.contains(k)) {
+            None => Ok(()),
+            Some(kind) => Err(format!(
+                "there is no kind of light \"{kind}\"; use {}",
+                words.join(", ")
+            )),
+        }
+    }
+
     /// The row of a channel or material field, as a setting's row: same kinds, ranges
     /// and text. `None` for a setting field.
     pub fn row(&self) -> Option<SettingDecl> {
@@ -251,6 +288,7 @@ impl FieldDecl {
                 let own = Self {
                     channel: None,
                     create: false,
+                    light_kinds: self.light_kinds.clone(),
                     setting: Some(key.clone()),
                     material: None,
                     enabled_by: None,
@@ -347,6 +385,7 @@ impl KitManifest {
         if section.material_map.is_none() {
             for field in &section.fields {
                 field.check(self, on_item)?;
+                field.check_light_kinds(&place)?;
             }
         }
         for button in &section.buttons {
@@ -429,11 +468,19 @@ command = "Bevel"
         };
         let color = "channel = \"toy.tint\"\nkind = \"color\"\n";
         let good = row(&format!("{color}create = true\ndefault = [1.0, 1, 0.5]")).unwrap();
+        row(&format!(
+            "{color}create = true\nlight_kinds = [\"area\", \"spot\"]"
+        ))
+        .unwrap();
         assert!(good.properties[0].fields[0].create);
         for (rest, says) in [
             (color.to_owned(), "kind \"color\""),
             (format!("{color}create = true\nmax = 1.0"), "min and max"),
             (format!("{color}create = true\ndefault = 1.0"), "colour"),
+            (
+                format!("{color}create = true\nlight_kinds = [\"lamp\"]"),
+                "no kind of light \"lamp\"",
+            ),
             (
                 "channel = \"toy:tint\"\nkind = \"number\"\ncreate = true".into(),
                 "colon",

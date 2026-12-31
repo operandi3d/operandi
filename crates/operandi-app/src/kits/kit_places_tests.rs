@@ -708,6 +708,96 @@ fn a_drag_in_the_system_colour_panel_is_one_undo_step() {
     assert_eq!(a.editor.scene, before, "back to no channel at all");
 }
 
+/// UIC-112: a click on the light of a row whose item has no channel yet
+/// adds the channel and keys it, as one step.
+#[test]
+fn the_status_light_keys_a_channel_that_isnt_there_yet() {
+    let _turn = turn();
+    let root = Root(data_root());
+    put_kit(&root.0, "toy", CREATED, &[]);
+    let (mut a, ctx) = start(&root.0);
+    let id = on_a_light(&mut a, &ctx);
+    let halo = operandi_core::animation::ChannelKey::new(id, "toy.halo");
+    let (before, steps) = (a.editor.scene.clone(), a.editor.history.undo.len());
+    let field = a.form_rects[&key("Beam", "toy.halo")];
+    // The light is just left of the field.
+    for left in (2..24).step_by(3) {
+        if a.editor.scene.animation.is_animated(&halo) {
+            break;
+        }
+        click_at(
+            &mut a,
+            &ctx,
+            pos2(field.left() - left as f32, field.center().y),
+        );
+    }
+    assert!(a.editor.scene.animation.is_animated(&halo), "{}", a.status);
+    assert_eq!(channel(&a, id, "toy.halo"), "0", "its default");
+    assert_eq!(a.editor.history.undo.len(), steps + 1);
+    a.execute("Undo");
+    assert_eq!(a.editor.scene, before);
+}
+
+const LIGHT_KINDS: &str = r#"
+[[properties]]
+target = "item:light"
+tab = "Toy"
+label = "Beam"
+[[properties.field]]
+channel = "toy.halo"
+label = "Halo"
+kind = "check"
+create = true
+[[properties.field]]
+channel = "toy.doors"
+label = "Doors"
+kind = "check"
+create = true
+light_kinds = ["spot"]
+
+[[properties]]
+target = "item:light"
+tab = "Toy"
+label = "Sheet"
+[[properties.field]]
+channel = "toy.sheet"
+label = "Sheet"
+kind = "check"
+create = true
+light_kinds = ["area"]
+"#;
+
+#[test]
+fn a_row_shows_for_its_kinds_of_light_and_edits_all_selected() {
+    let _turn = turn();
+    let root = Root(data_root());
+    put_kit(&root.0, "toy", LIGHT_KINDS, &[]);
+    let (mut a, ctx) = start(&root.0);
+    assert!(a.kits.problems.is_empty(), "{:?}", a.kits.problems);
+    let point = on_a_light(&mut a, &ctx);
+    assert!(a.form_rects.contains_key(&key("Beam", "toy.halo")));
+    assert!(!a.form_rects.contains_key(&key("Beam", "toy.doors")));
+    assert!(!a.form_rects.contains_key(&key("Sheet", "toy.sheet")));
+
+    a.execute("item.create light.spot");
+    let spot = a.editor.scene.active().unwrap().id;
+    a.editor.scene.selection.also.push(point);
+    settle(&mut a, &ctx);
+    let steps = a.editor.history.undo.len();
+    tick(&mut a, &ctx, &key("Beam", "toy.halo"));
+    for id in [point, spot] {
+        assert_eq!(channel(&a, id, "toy.halo"), "1", "{}", a.status);
+    }
+    assert_eq!(a.editor.history.undo.len(), steps + 1);
+    tick(&mut a, &ctx, &key("Beam", "toy.doors"));
+    assert_eq!(channel(&a, spot, "toy.doors"), "1", "{}", a.status);
+    let has = |id| {
+        operandi_core::kits::kit_channel_rows::user_channel(&a.editor.scene, id, "toy.doors")
+            .is_some()
+    };
+    assert!(has(spot) && !has(point), "a point light has no doors");
+}
+
 #[test]
 fn a_locked_items_rows_are_grey() {
     let _turn = turn();

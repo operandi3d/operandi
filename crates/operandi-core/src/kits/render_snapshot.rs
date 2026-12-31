@@ -216,6 +216,11 @@ pub struct Snapshot {
     /// Every image file the materials, lights and world name.
     #[serde(default)]
     pub images: Vec<ImageFile>,
+    /// The user channels of the meshes and cameras that have any, by item
+    /// id, as `lights[].user_channels` holds a light's. Copies of an item
+    /// have their prototype's.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub item_channels: BTreeMap<u64, BTreeMap<String, serde_json::Value>>,
     /// What Operandi couldn't carry over into the snapshot, for the
     /// renderer to show or log.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -241,6 +246,7 @@ impl Default for Snapshot {
             instances: Vec::new(),
             materials: Vec::new(),
             images: Vec::new(),
+            item_channels: BTreeMap::new(),
             notes: Vec::new(),
         }
     }

@@ -80,7 +80,11 @@ impl FieldDecl {
         );
         if field.kind == COLOR {
             line.push_str(" mode:rgb");
-        } else if let Some(x) = number(&default) {
+        }
+        // A user channel has one default for all its components, so only a
+        // grey (white too) resets to the kit's.
+        let whole = number(&default).or_else(|| grey(&default));
+        if let Some(x) = whole {
             line.push_str(&format!(" default:{x}"));
         }
         for (word, limit) in [("min", self.min), ("max", self.max)] {
@@ -92,7 +96,7 @@ impl FieldDecl {
             line.push_str(&format!(" choices:{}", quoted(&self.choices.join(","))));
         }
         let mut lines = vec![line];
-        if number(&default).is_none() {
+        if whole.is_none() {
             lines.extend(set_lines(item, name, &default));
         }
         Ok(lines)
@@ -104,6 +108,27 @@ fn number(value: &Value) -> Option<f64> {
     value
         .as_f64()
         .or_else(|| value.as_bool().map(|on| on.into()))
+}
+
+/// The one number a colour with equal components is made of.
+fn grey(value: &Value) -> Option<f64> {
+    let rgb = value.as_array()?;
+    let first = rgb.first()?;
+    rgb.iter().all(|x| x == first).then(|| first.as_f64())?
+}
+
+/// The channels a row of `kind` keeps its value in, whether or not `item`
+/// has them yet: none for text, which holds no keys.
+pub fn row_keys(item: u64, name: &str, kind: &str) -> Vec<ChannelKey> {
+    let parts: &[&str] = match kind {
+        COLOR => &[".R", ".G", ".B"],
+        "text" => &[],
+        _ => &[""],
+    };
+    parts
+        .iter()
+        .map(|part| ChannelKey::new(item, &format!("{name}{part}")))
+        .collect()
 }
 
 /// The lines that set user channel `name` of `item` to a row's `value`.
@@ -157,10 +182,62 @@ pub fn user_values(scene: &crate::Scene, item: u64) -> BTreeMap<String, Value> {
         .collect()
 }
 
+/// The user channels of every item a renderer draws or looks through (a
+/// mesh or a camera), by item id. Lights carry their own (`user_values`).
+pub fn item_values(scene: &crate::Scene) -> BTreeMap<u64, BTreeMap<String, Value>> {
+    let mut out: BTreeMap<u64, BTreeMap<String, Value>> = BTreeMap::new();
+    for channel in &scene.animation.rig.user {
+        let drawn = |i: &crate::Item| i.light.is_none() && (i.is_mesh() || i.camera.is_some());
+        if scene.item(channel.item).is_some_and(drawn)
+            && let Some(value) = user_value(scene, channel)
+        {
+            let values = out.entry(channel.item).or_default();
+            values.insert(channel.name.clone(), value);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::Editor;
+
+    /// Reset goes back to the kit's white, not to the channel's black.
+    #[test]
+    fn a_grey_colour_is_the_channels_own_default() {
+        let mut e = Editor::default();
+        let item = e.scene.add_group_locator().unwrap();
+        let white = toml::Value::Array([1., 1., 1.].map(toml::Value::from).to_vec());
+        let lines = field(COLOR, Some(white)).create_lines(item).unwrap();
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        crate::command_line::run_line(&mut e, &lines[0])
+            .unwrap()
+            .unwrap();
+        let channel = user_channel(&e.scene, item, "toy.value").unwrap();
+        assert_eq!(channel.default, 1.);
+        assert_eq!(user_value(&e.scene, channel), Some(json!([1., 1., 1.])));
+    }
+
+    #[test]
+    fn meshes_and_cameras_hand_on_their_channels() {
+        let mut e = Editor::default();
+        let run = |e: &mut Editor, line: String| {
+            crate::command_line::run_line(e, &line).unwrap().unwrap();
+        };
+        let locator = e.scene.add_group_locator().unwrap();
+        e.scene.new_mesh().unwrap();
+        let mesh = e.scene.selection.item.unwrap();
+        for item in [locator, mesh] {
+            run(
+                &mut e,
+                format!("operandi.rig.userChannelAdd item:{item} name:toy.x type:float default:2"),
+            );
+        }
+        let held = item_values(&e.scene);
+        assert_eq!(held.len(), 1, "a locator draws nothing");
+        assert_eq!(held[&mesh]["toy.x"], json!(2.));
+    }
 
     fn field(kind: &str, default: Option<toml::Value>) -> FieldDecl {
         let mut table = toml::Table::new();

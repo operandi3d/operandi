@@ -80,6 +80,7 @@ Big arrays live in `scene.bin`. The JSON gives each as
 | `frame` | The frame number. |
 | `time` | The frame's time in seconds. |
 | `render`, `camera`, `lights`, `world`, `meshes`, `instances`, `materials`, `images` | The sections below. |
+| `item_channels` | The [user channels](forms-and-keys.md#rows-that-add-their-channel) of meshes and cameras, by item id and then by name, or absent if none has any. The values are as in a light's `user_channels`. A copy in `instances` has its prototype's. |
 | `notes` | What Operandi couldn't carry over, as lines to log or show (left out when there are none). |
 
 ## render
