@@ -20,6 +20,7 @@ use std::path::Path;
 pub(super) fn inner_script(staged: &Staged, pid: u32) -> String {
     format!(
         r#"$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 $env:PSModulePath = Join-Path $PSHOME 'Modules'
 $target = {target}
 $id = [Guid]::NewGuid().ToString('N')
@@ -54,9 +55,13 @@ try {{
     catch {{ [IO.Directory]::Move($backup, $target); throw }}
     $code = 0
 }} catch {{}}
-foreach ($old in @($temp) + @($backup | Where-Object {{ $code -eq 0 }})) {{
-    try {{ [IO.Directory]::Delete($old, $true) }} catch {{}}
+$done = @($temp)
+if ($code -eq 0) {{
+    # Also what an earlier update couldn't delete: a program from the old
+    # copy that was still running then (an AI app's connection).
+    $done += [IO.Directory]::GetDirectories([IO.Path]::GetDirectoryName($target), [IO.Path]::GetFileName($target) + '.previous-*')
 }}
+foreach ($old in $done) {{ try {{ [IO.Directory]::Delete($old, $true) }} catch {{}} }}
 exit $code
 "#,
         target = ps_quote(&staged.place.path),
@@ -178,6 +183,7 @@ mod tests {
             .arg("Operandi new")
             .status();
         assert!(zipped.unwrap().success());
+        let left = target.with_file_name("Operandi's.previous-1");
         let run = |sha256: String| {
             // A process that has already ended: nothing to wait for.
             let mut gone = Command::new("cmd").args(["/c", "exit"]).spawn().unwrap();
@@ -191,13 +197,16 @@ mod tests {
                 .args(["Bypass", "-File"])
                 .arg(&script)
                 .status();
+            let _ = fs::remove_file(&script);
             let beside = fs::read_dir(target.parent().unwrap()).unwrap().count();
             assert_eq!(beside, 1, "nothing is left beside Operandi");
             let exe = fs::read_to_string(target.join("Operandi.exe")).unwrap();
             (status.unwrap().code(), exe)
         };
         assert_eq!(run("0".repeat(64)), (Some(11), "old".into()));
+        // What an earlier update left behind goes with the next one.
         let sha256 = sha256_hex(&zip).unwrap();
+        fs::create_dir_all(&left).unwrap();
         assert_eq!(run(sha256), (Some(0), "new".into()));
         let _ = fs::remove_dir_all(&root);
     }
