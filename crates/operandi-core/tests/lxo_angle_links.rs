@@ -339,6 +339,19 @@ fn trigonometry_in_a_formula_stays_in_radians() {
     }
 }
 
+/// Division by 0 gives an angle of 0, as main's rig rule says (RNB-20),
+/// also where the Math comes in as an Expression.
+#[test]
+fn a_division_by_zero_gives_an_angle_of_zero() {
+    let math = [word("operation", "div"), wire("output", OUT_TURN, "rot.X")];
+    let wires = [
+        wire("Number", NODE, "input1"),
+        wire("Distance", NODE, "input2"),
+    ];
+    let e = import(&wires, &[], Some(("cmMathBasic", &math)));
+    gives(e, ("Number", 90.), ("rot.X", 0.));
+}
+
 /// Two wired numbers and no angle: still a Math you can edit.
 #[test]
 fn a_math_without_angles_stays_a_math() {
