@@ -266,6 +266,7 @@
     - [Python scripting](scripting/python.md)
     - [Python reference](scripting/python-reference.md)
     - [Python Mesh Op](scripting/python-mesh-op.md)
+    - [Python Expression](scripting/python-expression.md)
     - [Kits and extensions](scripting/kits.md)
     - [Making kits](kits/README.md)
         - [Tutorial 1: your first kit](kits/first-kit.md)

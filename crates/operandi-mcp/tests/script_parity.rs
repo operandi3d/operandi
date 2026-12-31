@@ -39,6 +39,16 @@ const OTHER: &[(&str, Instead)] = &[
         NotNeeded("drives the mouse to test the app; a kit calls the tool itself with tool_run"),
     ),
     (
+        "pyexpress_list",
+        Gap("listing the scene's Python Expressions with their scripts and results"),
+    ),
+    (
+        "pyexpress_set",
+        Gap(
+            "writing a Python Expression's script; it also approves it, which a kit must not do unasked",
+        ),
+    ),
+    (
         "pymeshop_help",
         NotNeeded("notes for an agent writing a Python Mesh Op"),
     ),

@@ -42,6 +42,8 @@ use std::time::{Duration, Instant};
 
 #[cfg(feature = "python")]
 mod embed;
+#[cfg(feature = "python")]
+mod expression;
 pub mod kit_jobs;
 #[cfg_attr(not(feature = "python"), allow(dead_code))]
 mod kit_wire;
@@ -69,6 +71,7 @@ pub fn install_meshop_engine() {
         static ONCE: std::sync::Once = std::sync::Once::new();
         ONCE.call_once(|| {
             operandi_core::meshop_python::install_engine(std::sync::Arc::new(meshop::Engine));
+            operandi_core::rig_python::install_engine(std::sync::Arc::new(expression::Engine));
         });
     }
 }
@@ -1325,6 +1328,8 @@ pub fn run_to_end(host: &mut dyn Host, mut script: Script) -> Outcome {
     }
 }
 
+#[cfg(all(test, feature = "python"))]
+mod expression_tests;
 #[cfg(all(test, feature = "python"))]
 mod meshop_history_tests;
 #[cfg(all(test, feature = "python"))]

@@ -57,6 +57,11 @@ Edge (crates/operandi-core/src/meshops/python_presets/) are rewritten
 from its presets of those names for Operandi's mesh API, and the
 particles a script reads follow its particle_list.
 
+The Python Expression rig modifier (crates/operandi-core/src/rigging/
+rig_python.rs, run_expression in meshop_runtime.py) follows the idea of
+its PyExpress channel modifier (py_nodes/py_express), and its remap()
+keeps PyExpress's argument order and arithmetic.
+
 aisPhysics 0.23.9 (Modo kit, Python)
 Copyright (c) 2026 Leonard Billeke. MIT licence
 (LICENSES/MIT-aisPhysics.txt). The physics stepper with checkpoints and the
