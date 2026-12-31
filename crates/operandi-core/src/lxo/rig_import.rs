@@ -366,6 +366,7 @@ pub fn pieces(
     plan: &Plan,
     report: &mut Report,
 ) -> Result<Pieces> {
+    super::rig_import_report::dropped_links(items, &extras.clinks, report);
     let mut maker = Maker {
         scene,
         items,

@@ -61,6 +61,7 @@ The import report lists everything it didn't bring in, by kind. The common ones:
 - **Folders in the list of Mesh Operations.** Their steps come in at the folder's place, without the folder; if the folder was switched off, so are they. Steps in a folder inside another folder, or in one that several meshes share, come in switched off: check their place in the Mesh Stack before you switch them on.
 - Mesh Operations Operandi doesn't have. They keep their place in the Mesh Stack and do nothing.
 - In **Merge Meshes**, the **Mesh Layer** choice and item groups as sources.
+- Channel links from an assembly's own controls, links that switch a Math or Expression on or off, world position links between items, and a second link into the same modifier input. The report counts each kind.
 - Deformers other than skins, most rig modifiers (including matrix blends, and Math's remainder and average), physics, particles and baked point caches.
 - Texture layers made by plug-ins, texture types Operandi doesn't have, and layers that show a movie or an image sequence. Operandi never swaps in something that only looks similar. A **Process** layer or a layer mask that worked on one of these is left out too, so it doesn't change another layer instead.
 - A few texture settings: **Random Offsets** with a strength, **Use Real World Size** and **Triplanar Blending Hardness**. The report counts the layers where the file had changed them.
