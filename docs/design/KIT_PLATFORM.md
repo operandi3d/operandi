@@ -568,7 +568,7 @@ Each already has a design section in KIT_API_2. Build one when a real kit is wai
 | Renderer-owned render outputs | Octane kit (#1029) | J |
 | `[[exporter]]` in File > Export | bridges, batch exporters, After Effects export | K, 2 to 4 |
 | Shader layers | Octane node trees, Tex | J |
-| Simulation, particles, replicator sources | NeDO port, Emmy, IES Viz | F and M, 9 to 14 |
+| Simulation, particles, replicator sources | NeDO port, Emmy, one kit not yet published | F and M, 9 to 14 |
 | Node kinds for the node graph | #1412 | node graph roadmap (Sylvain) |
 | Paint inks, sculpt brushes, bake items | nobody yet | stay "No" in Kit reach |
 
