@@ -67,7 +67,8 @@ watching.
 - `onion_gpu.rs`: onion skins (`anim/onion_view.rs`), see-through copies
   drawn over the scene through the item-kind hook.
 - `splat_*.rs`, `volume_*.rs`, `item_kinds_gpu.rs`: non-mesh items, read
-  in the background.
+  in the background. `volume_scene_lights.rs` lights VDB Volumes with the
+  Advanced view's light table and shadow maps (Use Scene Lights).
 - `storm_gpu.rs`: Storm and Cycles pictures in a view. Storm supplies depth and Cycles uses raster depth.
 - `frame_stats.rs`: Window > Frame Time and scripted timing.
 
