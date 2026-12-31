@@ -211,6 +211,7 @@ fn here(name: &str) -> &str {
     match name {
         "segs" | "level" => "segments",
         "curveCage" => "cage",
+        "enable" => crate::step_switch::SWITCH,
         _ => name,
     }
 }
