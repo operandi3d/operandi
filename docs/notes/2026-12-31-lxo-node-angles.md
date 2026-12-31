@@ -10,5 +10,6 @@
 - LXO-AR-Q03, answered by measurement (branch lxo-node-angles).
   `lxo/angle_units.rs`: links carry degrees, so a modifier that reads or
   drives an angle becomes an Expression that converts; an angle to an angle
-  stays a plain link. Tests: `lxo_angle_links`. Not covered: a light's cone
-  angle, and controls on assemblies. Not checked by hand.
+  stays a plain link. A pivot's rotation counts as an angle too. Tests:
+  `lxo_angle_links`. Not covered: a light's angles, controls on assemblies,
+  and Channel Relationships, whose units aren't known. Not checked by hand.

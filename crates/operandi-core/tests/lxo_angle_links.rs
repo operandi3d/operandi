@@ -91,12 +91,40 @@ const PANEL: u32 = 1;
 const OUT_MOVE: u32 = 12;
 const OUT_TURN: u32 = 13;
 const NODE: u32 = 20;
+/// In [`import_with_pivot`]'s files.
+const OUT_PIVOT_TURN: u32 = 14;
 
 /// “Panel” with a number and an angle to set and a rotation of its own, and
-/// “Out” with a position and a rotation to drive. `from_panel` and
+/// “Out” with a position, a rotation and controls to drive. `from_panel` and
 /// `from_turn` are the wires out of Panel's controls and its rotation;
 /// `node` is a modifier's type and what it holds.
 fn import(from_panel: &[Record], from_turn: &[Record], node: Option<(&str, &[Record])>) -> Editor {
+    read(from_panel, from_turn, node, &[])
+}
+
+/// [`import`], with a turned pivot on “Out”.
+fn import_with_pivot(from_panel: &[Record], node: Option<(&str, &[Record])>) -> Editor {
+    let inverse = 15;
+    let undo = [word("type", "inv"), of(2)];
+    let local = record(b"LINK", |d| {
+        text(d, "xfrmLocal");
+        long(d, inverse);
+        long(d, 0);
+    });
+    let turn = [word("type", "sys"), of(2), local];
+    let pivot = [
+        ("transform", inverse, &undo[..]),
+        ("rotation", OUT_PIVOT_TURN, &turn[..]),
+    ];
+    read(from_panel, &[], node, &pivot)
+}
+
+fn read(
+    from_panel: &[Record],
+    from_turn: &[Record],
+    node: Option<(&str, &[Record])>,
+    more: &[(&str, u32, &[Record])],
+) -> Editor {
     let mut body = Vec::new();
     let mut version = Vec::new();
     long(&mut version, 16);
@@ -106,16 +134,30 @@ fn import(from_panel: &[Record], from_turn: &[Record], node: Option<(&str, &[Rec
     chunk(&mut body, b"ENCO", &2_u32.to_be_bytes());
     chunk(&mut body, b"IASS", &[]);
     chunk(&mut body, b"CHNM", &0_u32.to_be_bytes());
-    let mut panel = vec![control("Number", "float"), control("Angle", "angle")];
+    let mut panel = vec![
+        control("Number", "float"),
+        control("Angle", "angle"),
+        control("Distance", "distance"),
+        control("Percent", "percent"),
+    ];
     panel.extend_from_slice(from_panel);
     item(&mut body, "locator", PANEL, "Panel", &panel);
-    item(&mut body, "locator", 2, "Out", &[]);
+    let driven = [
+        control("Plain", "float"),
+        control("Length", "distance"),
+        control("Share", "percent"),
+        control("Turn", "angle"),
+    ];
+    item(&mut body, "locator", 2, "Out", &driven);
     let mut turn = vec![word("type", "core"), of(PANEL)];
     turn.extend_from_slice(from_turn);
     item(&mut body, "rotation", 11, "", &turn);
     let out = [word("type", "core"), of(2)];
     item(&mut body, "translation", OUT_MOVE, "", &out);
     item(&mut body, "rotation", OUT_TURN, "", &out);
+    for (kind, id, records) in more {
+        item(&mut body, kind, *id, "", records);
+    }
     if let Some((kind, records)) = node {
         item(&mut body, kind, NODE, "", records);
     }
@@ -226,6 +268,75 @@ fn an_angle_linked_straight_to_a_rotation_passes_unchanged() {
 fn a_number_linked_straight_to_a_rotation_is_degrees() {
     let e = import(&[wire("Number", OUT_TURN, "rot.Y")], &[], None);
     gives(e, ("Number", 90.), ("rot.Y", FRAC_PI_2));
+}
+
+#[test]
+fn a_pivots_rotation_is_driven_in_degrees() {
+    let wires = [wire("Number", OUT_PIVOT_TURN, "rot.X")];
+    let e = import_with_pivot(&wires, None);
+    gives(e, ("Number", 90.), ("pivot.rot.X", FRAC_PI_2));
+    let wires = [wire("Number", NODE, "input1")];
+    let math = add_zero(OUT_PIVOT_TURN, "rot.X");
+    let e = import_with_pivot(&wires, Some(("cmMathBasic", &math)));
+    gives(e, ("Number", 90.), ("pivot.rot.X", FRAC_PI_2));
+}
+
+/// Every way from `from` to “Out”'s control `to`: linked straight, through
+/// a Math and through an Expression.
+fn every_way(from: (&str, f64), to: (&str, f64)) {
+    gives(import(&[wire(from.0, 2, to.0)], &[], None), from, to);
+    let math = add_zero(2, to.0);
+    let wires = [wire(from.0, NODE, "input1")];
+    gives(import(&wires, &[], Some(("cmMathBasic", &math))), from, to);
+    let expression = just_a(2, to.0);
+    let wires = [wire(from.0, NODE, "inputA")];
+    let e = import(&wires, &[], Some(("Expression", &expression)));
+    gives(e, from, to);
+}
+
+/// Distances go over in metres and percentages as fractions, so neither is
+/// converted.
+#[test]
+fn distances_and_percentages_are_not_converted() {
+    every_way(("Distance", 1.5), ("Plain", 1.5));
+    every_way(("Distance", 1.5), ("Length", 1.5));
+    every_way(("Number", 1.5), ("Length", 1.5));
+    every_way(("Percent", 0.5), ("Plain", 0.5));
+    every_way(("Percent", 0.5), ("Share", 0.5));
+    every_way(("Number", 0.5), ("Share", 0.5));
+}
+
+/// Between an angle and any other kind there is one conversion.
+#[test]
+fn an_angle_and_any_other_kind_convert_once() {
+    every_way(("Angle", FRAC_PI_2), ("Plain", 90.));
+    every_way(("Angle", FRAC_PI_2), ("Length", 90.));
+    every_way(("Number", 90.), ("Turn", FRAC_PI_2));
+    every_way(("Distance", 1.5), ("Turn", 1.5_f64.to_radians()));
+    every_way(("Percent", 0.5), ("Turn", 0.5_f64.to_radians()));
+    every_way(("Angle", 0.5), ("Turn", 0.5));
+}
+
+/// Trigonometry works in radians there and here, so an angle that arrives
+/// in degrees isn't turned back for it, and a result isn't either.
+#[test]
+fn trigonometry_in_a_formula_stays_in_radians() {
+    for (formula, from, to) in [
+        ("sin(A)", ("Angle", FRAC_PI_2), ("Plain", 90_f64.sin())),
+        (
+            "atan(A)",
+            ("Number", 1.),
+            ("Turn", 1_f64.atan().to_radians()),
+        ),
+    ] {
+        let records = [word("expression", formula), wire("output", 2, to.0)];
+        let wires = [wire(from.0, NODE, "inputA")];
+        gives(
+            import(&wires, &[], Some(("Expression", &records))),
+            from,
+            to,
+        );
+    }
 }
 
 /// Two wired numbers and no angle: still a Math you can edit.

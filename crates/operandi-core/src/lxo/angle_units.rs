@@ -1,6 +1,6 @@
 //! LXO import: degrees and radians. The file keeps an angle in radians, as
 //! Operandi does, but its links carry the number of degrees (measured,
-//! LXO-AR-Q03): a plain number of 90 linked into a rotation turns the item
+//! LXO-AR-Q03 and PL-C4, handoff 1.7): a plain number of 90 linked into a rotation turns the item
 //! 90 degrees, and a rotation of 90 degrees gives a Math or an Expression
 //! 90. An angle linked straight into an angle passes unchanged.
 //!
@@ -11,9 +11,12 @@ use crate::Scene;
 use crate::animation::ChannelKey;
 use crate::rig::UserType;
 
+/// An item's own rotation, its pivot's and the pivot's compensation.
+const ROTATIONS: [&str; 3] = ["rot.", "pivot.rot.", "pivot.rotComp."];
+
 /// Whether `key` holds an angle: a rotation, or a user channel of that type.
 pub(super) fn is_angle(scene: &Scene, key: &ChannelKey) -> bool {
-    if key.channel.starts_with("rot.") {
+    if ROTATIONS.iter().any(|r| key.channel.starts_with(r)) {
         return true;
     }
     let user = scene.animation.rig.user_channel(key.item, &key.channel);
