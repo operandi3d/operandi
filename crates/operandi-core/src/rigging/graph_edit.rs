@@ -24,7 +24,9 @@ use serde_json::Value;
 use crate::Editor;
 use crate::rig_schematic::{self, Schematic};
 use crate::rigging::graph_query::{level_arg, nodes_arg, page_arg, split_port};
-use crate::rigging::{graph_connect, graph_delete, graph_names, rig, schematic_elbows};
+use crate::rigging::{
+    formula_node, graph_connect, graph_delete, graph_names, rig, schematic_elbows,
+};
 use crate::schematic_layout::Metrics;
 use crate::schematic_pages::{self, PageId};
 use crate::stack_level;
@@ -470,6 +472,21 @@ fn set(e: &Editor, a: &Args) -> Result<Plan, String> {
     let at = need(a, "port", "an input, <node>.<port>")?;
     let (node, port) = split_port(at)?;
     let value = number(a.get("value").ok_or("Give value (a number)")?, "value")?;
+    // A modifier's unwired input: its fixed value.
+    let id = node.strip_prefix("piece:").and_then(|i| i.parse().ok());
+    let piece = id.and_then(|id| e.scene.animation.rig.piece(id));
+    if let Some((p, setting)) = piece.and_then(|p| Some((p, rig::fixed_input(p, port)?))) {
+        if p.names.contains_key(&format!("in.{port}")) {
+            return Err(format!("{at} takes its value from its wire"));
+        }
+        return Ok(Plan::new(
+            "Set Value",
+            vec![format!(
+                "operandi.rig.set piece:{} channel:{setting} value:{value}",
+                p.id
+            )],
+        ));
+    }
     let Some(item) = node
         .strip_prefix("item:")
         .and_then(|i| i.parse::<u64>().ok())
@@ -510,13 +527,27 @@ fn setting(e: &Editor, a: &Args) -> Result<Plan, String> {
         .piece(id)
         .ok_or_else(|| format!("No rig piece {id}"))?;
     let line = match (piece.kind.as_str(), name) {
-        ("mod.math", "operation" | "op") => {
+        (_, "operation" | "op") if rig::operation(piece).is_some() => {
             format!("operandi.rig.modifierSet piece:{id} op:{value}")
         }
         ("mod.expression", "expression" | "formula" | "expr") => {
             format!("operandi.rig.modifierSet piece:{id} expr:{{{value}}}")
         }
-        ("mod.math", _) => return Err(format!("A Math node's setting is operation, not {name}")),
+        (formula_node::MULTI, n) if formula_node::MULTI_FORMULAS.contains(&n) => {
+            format!("operandi.rig.modifierSet piece:{id} {n}:{{{value}}}")
+        }
+        (formula_node::MULTI, _) => {
+            return Err(format!(
+                "An Expression Multi node's settings are {}, not {name}",
+                formula_node::MULTI_FORMULAS.join(", ")
+            ));
+        }
+        (kind, _) if rig::operation(piece).is_some() => {
+            return Err(format!(
+                "A {} node's setting is operation, not {name}",
+                rig::label(kind)
+            ));
+        }
         ("mod.expression", _) => {
             return Err(format!(
                 "An Expression node's setting is expression, not {name}"

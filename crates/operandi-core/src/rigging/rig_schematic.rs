@@ -10,6 +10,7 @@ use crate::Scene;
 use crate::eval_state::driver_records::Catalog;
 use crate::nodes::value_nodes::MoreInputs;
 use crate::rig::{self, Piece};
+use crate::rigging::formula_node;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -77,6 +78,40 @@ fn item_key(id: u64) -> String {
 }
 fn piece_key(id: u64) -> String {
     format!("piece:{id}")
+}
+/// The node that holds `channel` of `id`: a modifier for its own output
+/// (`<piece>:out`), else the item.
+fn source_key(scene: &Scene, id: u64, channel: &str) -> String {
+    if rig::is_modifier_output(scene, &crate::animation::ChannelKey::new(id, channel)) {
+        piece_key(id)
+    } else {
+        item_key(id)
+    }
+}
+
+/// The names a new choice of Switch or Math Multi takes, in order.
+const CHOICE_NAMES: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+/// The port a node that takes any number of inputs offers for one more
+/// (NG-253): the next free letter, once every input it shows is wired.
+fn next_choice(shown: &[String], wired: &[String]) -> Option<String> {
+    let choice = |n: &&String| *n != "Index";
+    if shown.iter().filter(choice).any(|n| !wired.contains(n)) {
+        return None;
+    }
+    let mut names = CHOICE_NAMES.chars().map(String::from);
+    names.find(|n| !shown.contains(n))
+}
+
+/// Whether input `port` of node `n` is only the offer of one more input
+/// ([`next_choice`]), not one the node has (NG-26).
+pub fn is_offer(scene: &Scene, n: &Node, port: &str) -> bool {
+    let piece = scene.animation.rig.piece(n.id).filter(|_| n.piece);
+    piece.is_some_and(|p| {
+        rig::modifier(&p.kind).is_some_and(|kind| {
+            kind.more == MoreInputs::Choices && kind.inputs.iter().all(|i| i.name != port)
+        }) && !p.names.contains_key(&format!("in.{port}"))
+    })
 }
 
 /// What a piece reads: (input port, item, item port).
@@ -170,10 +205,21 @@ pub fn build_with_drivers(scene: &Scene, catalog: &Catalog) -> Schematic {
     out
 }
 
-/// The width an item node's widest value needs (NG-91, NG-95). A rig
-/// piece's node has no value column: its ports aren't channels.
+/// The width a node's widest value needs (NG-91, NG-95). A rig piece's
+/// node has none, as its ports aren't channels, except an Expression
+/// Multi's, whose unwired inputs hold values.
 pub fn value_w(scene: &Scene, n: &Node) -> f32 {
-    if n.piece || driver_projection::parse(&n.key).is_some() {
+    if n.piece {
+        let piece = scene.animation.rig.piece(n.id);
+        let holds =
+            |port: &String| piece.is_some_and(|p| formula_node::value_channel(p, port).is_some());
+        return if n.inputs.iter().any(holds) {
+            crate::rigging::node_rows::value_width(&crate::nodes::graph_model::PortType::Number)
+        } else {
+            0.
+        };
+    }
+    if driver_projection::parse(&n.key).is_some() {
         return 0.;
     }
     let ports = n.inputs.iter().chain(&n.outputs);
@@ -186,14 +232,9 @@ pub fn value_w(scene: &Scene, n: &Node) -> f32 {
 /// A piece node's second header line (`Node::detail`).
 fn piece_detail(p: &Piece) -> Option<String> {
     match p.kind.as_str() {
-        "mod.expression" => p
-            .names
-            .get("expr")
-            .map(|x| x.trim().to_owned())
-            .filter(|x| !x.is_empty()),
+        k if !formula_node::formula_names(k).is_empty() => formula_node::detail(p),
         // #1193: which operation, so a Math node doesn't read as "+" only.
-        "mod.math" => Some(rig::math_formula(rig::math_op(p)).to_owned()),
-        _ => None,
+        _ => rig::operation(p).map(|op| op.formula.to_owned()),
     }
 }
 
@@ -211,14 +252,17 @@ fn build_rig(scene: &Scene) -> Schematic {
             // A plain link is just a wire between the two items (Sylvain
             // 2026-12-16): no node of its own. Deleting the wire removes
             // the link, as before (RG-72).
-            let d = item_ports.entry(driver).or_default();
-            add_port(&mut d.1, &port);
-            d.2 = true;
+            let from = source_key(scene, driver, &port);
+            if from == item_key(driver) {
+                let d = item_ports.entry(driver).or_default();
+                add_port(&mut d.1, &port);
+                d.2 = true;
+            }
             let e = item_ports.entry(p.item).or_default();
             add_port(&mut e.0, &driven);
             e.3 = true;
             out.wires.push(Wire {
-                from: item_key(driver),
+                from,
                 from_port: port,
                 to: item_key(p.item),
                 to_port: driven,
@@ -236,7 +280,10 @@ fn build_rig(scene: &Scene) -> Schematic {
             kind: Some(p.kind.clone()),
             detail: piece_detail(p),
             inputs: Vec::new(),
-            outputs: vec!["out".into()],
+            outputs: match rig::modifier_outputs(&p.kind) {
+                [] => vec!["out".into()],
+                own => own.iter().map(|o| (*o).to_owned()).collect(),
+            },
             broken: broken.contains(&p.id) || p.is_missing(),
             column: 1,
             value_w: 0.,
@@ -247,7 +294,7 @@ fn build_rig(scene: &Scene) -> Schematic {
             // expression's are its formula's variables (#1194).
             // The shared value node's own inputs (NG-253).
             let named: Vec<String> = match rig::modifier(&p.kind) {
-                Some(node) if node.more == MoreInputs::Formula => rig::expression_inputs(p),
+                Some(node) if node.more == MoreInputs::Formula => formula_node::inputs(p),
                 Some(node) => node.inputs.iter().map(|i| i.name.to_owned()).collect(),
                 None => Vec::new(),
             };
@@ -257,17 +304,26 @@ fn build_rig(scene: &Scene) -> Schematic {
         }
         for (port, item, item_port) in &inputs {
             add_port(&mut node.inputs, port);
-            let e = item_ports.entry(*item).or_default();
-            add_port(&mut e.1, item_port);
-            e.2 = true;
+            let from = source_key(scene, *item, item_port);
+            if from == item_key(*item) {
+                let e = item_ports.entry(*item).or_default();
+                add_port(&mut e.1, item_port);
+                e.2 = true;
+            }
             out.wires.push(Wire {
-                from: item_key(*item),
+                from,
                 from_port: item_port.clone(),
                 to: piece_key(p.id),
                 to_port: port.clone(),
                 piece: p.id,
                 locked: false,
             });
+        }
+        if rig::modifier(&p.kind).is_some_and(|n| n.more == MoreInputs::Choices) {
+            let wired: Vec<String> = inputs.iter().map(|(port, ..)| port.clone()).collect();
+            if let Some(port) = next_choice(&node.inputs, &wired) {
+                node.inputs.push(port);
+            }
         }
         if let Some((item, port)) = piece_output(p) {
             let e = item_ports.entry(item).or_default();

@@ -493,6 +493,8 @@ mod eval_probe;
 mod every_tool_falloff;
 #[path = "expand_selection_ops.rs"]
 mod expand_selection_ops;
+#[path = "expression_multi.rs"]
+mod expression_multi;
 #[cfg(operandi_specs)]
 #[path = "extrude_clean_spec.rs"]
 mod extrude_clean_spec;
@@ -1449,6 +1451,8 @@ mod rig_expression;
 mod rig_links;
 #[path = "rig_list.rs"]
 mod rig_list;
+#[path = "rig_logic.rs"]
+mod rig_logic;
 #[path = "rig_milestones.rs"]
 mod rig_milestones;
 #[path = "rig_modifiers.rs"]
