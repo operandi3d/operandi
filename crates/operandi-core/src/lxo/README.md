@@ -18,6 +18,7 @@ Export writes the minimal "LXE" profile Operandi reads back.
 - `phase1.rs`: modelling content (meshes, points, polygons, maps).
 - `convert.rs`: turns decoded chunks into an Operandi `Scene` and
   validates it.
+- `angle_units.rs`: degrees and radians across links and modifiers.
 - `anim_import.rs`, `envelope.rs`, `actions.rs`: keys, envelopes, action
   layers.
 - `actor_import.rs`: actors, their actions, drivers and onion skinning
