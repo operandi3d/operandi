@@ -137,7 +137,10 @@ fn smoke_speed() {
     let sources: Vec<_> = files.clone();
     let mut play = |a: &mut Operandi, i: usize| {
         let f = &sources[i % 4];
-        channels::set(&mut a.editor, Target::Item(id), "vdbFile", f).unwrap();
+        // The first file may be the one already shown.
+        if let Err(why) = channels::set(&mut a.editor, Target::Item(id), "vdbFile", f) {
+            assert!(why.contains("already"), "{why}");
+        }
     };
     let orbit = &mut |a: &mut Operandi, _: usize| a.camera.yaw += 0.01;
     for count in [1, 4] {
