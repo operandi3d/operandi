@@ -5,7 +5,7 @@
 //! wire is to be imported, not reported.
 use super::Report;
 use super::anim_import::target;
-use super::phase1::{ChannelLink, RawItem};
+use super::phase1::{ChannelLink, RawItem, scene_kind};
 use std::collections::{BTreeMap, BTreeSet};
 
 const FROM_ASSEMBLY: &str = "channel links to or from an assembly's controls";
@@ -42,7 +42,7 @@ fn skipped(
         return Some(FROM_ASSEMBLY);
     }
     let matrix = |channel: &str| channel.contains("Matrix");
-    if !rig_kind(from) && !rig_kind(to) {
+    if scene_kind(from) && scene_kind(to) {
         let world = matrix(&link.from_channel) || matrix(&link.to_channel);
         return world.then_some(WORLD_POSITION);
     }
