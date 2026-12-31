@@ -119,6 +119,8 @@ pub(crate) mod volume_light;
 pub(crate) mod volume_scene_lights;
 #[cfg(test)]
 mod volume_scene_lights_tests;
+#[cfg(test)]
+mod volume_speed_tests;
 pub(crate) mod wire_crowd;
 #[cfg(test)]
 pub(crate) mod wire_fade_tests;
