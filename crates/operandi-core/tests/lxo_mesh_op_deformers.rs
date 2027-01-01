@@ -205,6 +205,32 @@ fn a_group_is_a_source() {
     assert_eq!(file(false).0, json!([]));
 }
 
+/// A mesh hidden in every view still comes in, hidden, and still feeds
+/// the Merge Meshes that reads it (PL-B5 §7). Made-up sizes.
+#[test]
+fn a_hidden_source_still_feeds_the_step_that_reads_it() {
+    let file = |eye: &str| {
+        let mut f = File::with_paint();
+        f.item("mesh", "Out", 10, &[], &[]);
+        f.item("pmodel.meshmerge", "Merge", 20, &[("deformers", 10, 0)], &[]);
+        let helper = [("pmodel.meshmerge.graph", 20, 0)];
+        f.item("mesh", "Helper", 11, &helper, &[("visible", T(eye))]);
+        let size = [("sizeX", N(0.5)), ("sizeY", N(0.25)), ("sizeZ", N(0.75))];
+        f.item("prim.cube.item", "Box", 21, &[("deformers", 11, 0)], &size);
+        f.import()
+    };
+    let shown = editor(file("default"));
+    let want = finished(&shown, "Out").0.len();
+    assert_eq!(want, 8, "the helper's box is merged in");
+    let e = editor(file("off"));
+    let again = reopened(&e);
+    for e in [&e, &again] {
+        let helper = e.scene.item(id(&e.scene, "Helper")).unwrap();
+        assert!(!helper.visible, "it stays hidden");
+        assert_eq!(finished(e, "Out").0.len(), want, "hidden, it still feeds");
+    }
+}
+
 /// Without rows the steps run in the order they were made, and the report
 /// says so; with rows, the rows count (LMO-02, LMO-02b).
 #[test]
