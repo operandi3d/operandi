@@ -481,6 +481,19 @@ Rendered like Offset Cut: the archived model studio `ink-satin-silver` at
 1024 samples with `--small-aa --charcoal-outline` and `diagram normal`.
 For 14 and 28 px, render the stack's 14 point scene in list mode.
 
+## Spiral
+
+`curve-spiral` is an ice blue coil that widens as it rises, with an ivory
+point at each end (maintainer's pick, 2027-01-01; UIC-22, UIC-23). The
+toolbox uses the blue scenes under `icons/`, the Mesh Stack the violet ones
+under `icons/mesh-stack/`. Rendered like Offset Cut: the archived model
+studio `ink-satin-silver` at 1024 samples with `--small-aa --charcoal-outline`,
+and `fine none`.
+The 14, 16, 20 and 24 point scenes leave out the bottom turn. They are only
+for the PNGs of 24 pixels or fewer. The `16@2x`, 28, 40 and 48 px files come
+from the full scene, so all large sizes show the same drawing. A plain
+install would take them from the small scenes; put the full ones back after it.
+
 ## Preset browser
 
 The Folder Tiles layout uses `preset-browser-folder` and

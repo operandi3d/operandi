@@ -162,6 +162,7 @@ curve-replica satin-silver
 curve-scatter-clone satin-silver
 curve-slice satin-silver
 curve-speed satin-charcoal
+curve-spiral satin-silver
 curve-transform satin-silver
 curve-winding satin-silver
 cut satin-silver
