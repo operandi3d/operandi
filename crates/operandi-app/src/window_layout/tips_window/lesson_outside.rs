@@ -228,6 +228,15 @@ impl Operandi {
         let lesson = on.lesson();
         let here = self.in_lesson(on);
         let now = lesson.steps.get(on.done).filter(|_| !on.showing() && here);
+        // As the person reads it, with their own keys.
+        let step = lesson.steps.get(on.done).map(|step| {
+            json!({
+                "number": on.done + 1,
+                "text": self.words(&step.text),
+                "why": self.words(&step.why),
+                "at": step.at,
+            })
+        });
         json!({
             "playing": true,
             "title": lesson.title,
@@ -235,11 +244,12 @@ impl Operandi {
             "written_by_ai": lesson.from_ai,
             "in_practice_scene": here,
             "showing": on.showing(),
+            "step": step,
             "steps_done": on.done,
-            "steps": lesson.steps.iter().map(|step| &step.text).collect::<Vec<_>>(),
+            "steps": lesson.steps.iter().map(|step| self.words(&step.text)).collect::<Vec<_>>(),
             "finished": on.finished(),
             "not_so_yet": now.and_then(|step| step.done.missing(&Seen::of(self))),
-            "hint": on.hint,
+            "hint": on.hint.as_deref().map(|hint| self.words(hint)),
         })
     }
 

@@ -204,7 +204,7 @@ fn a_lesson_that_no_longer_fits_says_which_step_and_leaves_the_list() {
 /// A scene that can't be made is named too, not only a step.
 #[test]
 fn a_scene_line_that_fails_is_named() {
-    let mut lesson = Lesson::all()[0].clone();
+    let mut lesson = Lesson::clone(&Lesson::all()[0]);
     lesson.scene.push("item.name".into());
     let mut a = box_app();
     let why = a.try_this_lesson(&lesson).unwrap_err();

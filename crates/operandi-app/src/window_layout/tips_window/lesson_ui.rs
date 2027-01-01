@@ -68,7 +68,7 @@ impl Operandi {
         did.map(Did::Lesson)
     }
 
-    fn words(&self, text: &str) -> String {
+    pub(super) fn words(&self, text: &str) -> String {
         with_keys(text, |action| self.tip_key(action))
     }
 

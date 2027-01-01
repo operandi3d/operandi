@@ -331,8 +331,10 @@ key, at most 90 seconds.
 scene of its own. `play` takes `about` (a command with a built-in lesson) or
 `lesson` (one you wrote, as
 [the lesson README](../crates/operandi-app/assets/lessons/README.md) says).
-`status` says how far the person got: `steps_done`, `not_so_yet` (what the
-step still lacks) and `hint`, and once it is over, how the `last` one went.
+`status` says how far the person got, so "I'm stuck" is enough for you to help:
+`step` is the one to do now (`number`, `text` and `why` as they read them, and
+`at`, which `help_point` takes), then `steps_done`, `not_so_yet` (what the step
+still lacks) and `hint`. Once it is over, it says how the `last` one went.
 `stop` closes the practice scene.
 
 A lesson you hand over is checked before any of it runs:

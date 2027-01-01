@@ -199,7 +199,10 @@ fn lesson_schema() -> Value {
         "facing": {"enum": ["up", "down", "side"], "description": "Every selected polygon faces this way."},
         "heightOver": {"type": "number", "description": "The middle of the selected polygons is higher than this, in metres."},
         "heightUnder": {"type": "number"},
-        "areaUnder": {"type": "number", "description": "The selected polygons cover less than this, in square metres."}
+        "areaUnder": {"type": "number", "description": "The selected polygons cover less than this, in square metres."},
+        "polygonsOver": {"type": "integer", "description": "The mesh has more polygons than this."},
+        "falloff": {"type": "string", "description": "The falloff that is on, as its button says it (Linear, Radial), or none."},
+        "meshStack": {"type": "array", "items": {"type": "string"}, "description": "Steps the mesh's Mesh Stack has, by name, such as Polygon Bevel. Others may be there too."}
     }, "additionalProperties": false});
     json!({"type": "object", "description": "play: the lesson. Short plain sentences; never name another app. {key:Action} in any text becomes the person's key for that command. scene and show take only commands that change the scene as an undo step: no files, settings, scripts or kit Python.", "properties": {
         "title": {"type": "string"},
@@ -217,6 +220,28 @@ fn lesson_schema() -> Value {
             "hints": {"type": "array", "description": "What to say when something is off; the first whose if holds shows.", "items": {"type": "object", "properties": {"if": done, "say": {"type": "string"}}, "required": ["if", "say"], "additionalProperties": false}}
         }, "required": ["text", "at", "show", "done"], "additionalProperties": false}}
     }, "required": ["title", "about", "scene", "goal", "finished", "steps"], "additionalProperties": false})
+}
+
+fn help_point_definition() -> Value {
+    def(
+        "help_point",
+        "Running app only: show the person where a command is, for questions like \"where is the bevel tool?\". Opens its tool bar tab, scrolls to the button and rings it; a command with no button on show gets its menu path or key in words on the 3D view. Runs nothing. The ring stays until the person's next click or key, at most 90 seconds. Answers once it points: ringed, tool_bar_tab, and said (the words, when there is no button to ring).",
+        json!({"type": "object", "properties": {
+                    "command": {"type": "string", "description": "A command as command_help or app_command names it, e.g. \"Bevel\", \"Falloff Linear\", a kit's own command, or \"3D View\" for the view."}
+                }, "required": ["command"], "additionalProperties": false}),
+    )
+}
+
+fn lesson_definition() -> Value {
+    def(
+        "lesson",
+        "Running app only: play the person an interactive lesson in the Tips window or panel, and read how far they got. It runs in a practice scene of its own, so their scene stays as it is. play takes about (a command that has a built-in lesson) or lesson (one you wrote). Yours is checked and rehearsed first: every step's show lines must make its done true. If not, the answer names the step and why, so you can mend it and hand it over again. The person sees that AI wrote it; it isn't kept. Refused while the person is in the middle of a lesson. status (when the person says they are stuck, start here): step (number, text, why, at: what help_point can show them), steps_done, not_so_yet (what the step still lacks), hint, and after the end how the last one went.",
+        json!({"type": "object", "properties": {
+                    "action": {"enum": ["play", "status", "stop"], "description": "stop closes the practice scene: only when the person asks."},
+                    "about": {"type": "string", "description": "play: the command whose built-in lesson to play, e.g. \"Bevel\"."},
+                    "lesson": lesson_schema()
+                }, "required": ["action"], "additionalProperties": false}),
+    )
 }
 
 impl Bridge {
@@ -465,22 +490,8 @@ impl Bridge {
                     "panel": {"enum": PANEL_NAMES, "description": "items (Items list), shader_tree (Shader Tree), groups, properties, mesh_stack (Mesh Stack), images (Images), preset_browser (Preset Browser), uv_maps (UV Maps), vertex_maps (Vertex Maps), command_history (Command History), vertex_normal_tools (Vertex Normal Tools), smoothing_groups (Smoothing Group Manager), statistics (Statistics), tips (Tips), tool_presets (Tool Presets), import_structure (Import Structure), render_passes (Render Passes), bake_items (Bake Items), shots (Shots), tool_properties (Tool Properties), schematic (Schematic, also the material Node View), preview (Preview), render (Render)."}
                 }, "required": ["panel"], "additionalProperties": false}),
             ),
-            def(
-                "help_point",
-                "Running app only: show the person where a command is, for questions like \"where is the bevel tool?\". Opens its tool bar tab, scrolls to the button and rings it; a command with no button on show gets its menu path or key in words on the 3D view. Runs nothing. The ring stays until the person's next click or key, at most 90 seconds. Answers once it points: ringed, tool_bar_tab, and said (the words, when there is no button to ring).",
-                json!({"type": "object", "properties": {
-                    "command": {"type": "string", "description": "A command as command_help or app_command names it, e.g. \"Bevel\", \"Falloff Linear\", a kit's own command, or \"3D View\" for the view."}
-                }, "required": ["command"], "additionalProperties": false}),
-            ),
-            def(
-                "lesson",
-                "Running app only: play the person an interactive lesson in the Tips window or panel, and read how far they got. It runs in a practice scene of its own, so their scene stays as it is. play takes about (a command that has a built-in lesson) or lesson (one you wrote). Yours is checked and rehearsed first: every step's show lines must make its done true. If not, the answer names the step and why, so you can mend it and hand it over again. The person sees that AI wrote it; it isn't kept. Refused while the person is in the middle of a lesson. status: steps_done, not_so_yet (what the step still lacks), hint, and after the end how the last one went.",
-                json!({"type": "object", "properties": {
-                    "action": {"enum": ["play", "status", "stop"], "description": "stop closes the practice scene: only when the person asks."},
-                    "about": {"type": "string", "description": "play: the command whose built-in lesson to play, e.g. \"Bevel\"."},
-                    "lesson": lesson_schema()
-                }, "required": ["action"], "additionalProperties": false}),
-            ),
+            help_point_definition(),
+            lesson_definition(),
             def(
                 "app_command",
                 "Running app only: run one of the app's own command lines, as typed on its command line: the paint tools (operandi.paint.airbrush, operandi.paint.set size:30 fg:1,1,1), image commands (operandi.paint.addTexture kind:color resolution:1024 color:0,0,0, operandi.image.new resolution:512 name:Skin, operandi.image.saveAs filename:/x/skin.png, operandi.image.save) and every other app command that command_run can't reach (Duplicate Item, Duplicate Hierarchy, Instance and Instance Without Children copy the selected items; without the app, python_run's operandi.put_items makes copies with instance_of or mesh_from). Recorded in the History tab as a bridge line. A line that would open a dialog (a bare operandi.image.new) is an error and the dialog waits in the app for the person: give the command its values. Runs while a tool is on (it may be what turns the tool on). Answers the scene echo, the line and the status line.",
