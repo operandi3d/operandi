@@ -216,7 +216,7 @@ impl Operandi {
     }
 
     /// The lesson on the command `name`, if one fits this version.
-    pub(super) fn lesson_about(&self, name: &str) -> Option<usize> {
+    pub(crate) fn lesson_about(&self, name: &str) -> Option<usize> {
         let named = |n: &str| find(n).map(|entry| entry.name);
         let wanted = named(name)?;
         let mut lessons = self.tips.lessons.usable();

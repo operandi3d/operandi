@@ -245,10 +245,10 @@ impl Operandi {
                     "{} is with the {home} tools, but not in the mode you are in now",
                     on.name
                 ),
-                (None, Some(_)) => format!(
+                (None, Some(key)) => format!(
                     "{} has no button here. Its key is {}",
                     on.name,
-                    self.shortcut(&on.line)
+                    input::display_chord(key)
                 ),
                 (None, None) => format!("{} has no button here. Run it from Find", on.name),
             },
