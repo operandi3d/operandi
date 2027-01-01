@@ -269,6 +269,13 @@ fn keys_on_a_steps_switch() {
         s.animation.channels.get(&key).map(|k| k.curve.keys.len()),
         Some(2)
     );
+    // The keys switch the step off at 0 and on at 1, and back.
+    let mut s = s;
+    for (second, on) in [(0., false), (1., true), (0., false)] {
+        let at = operandi_core::time_tick::Tick::from_seconds(second);
+        operandi_core::animation::pose(&mut s, at);
+        assert_eq!(steps(&s, "Box")[0].enabled, on, "at {second} s");
+    }
 }
 
 /// What the reference measured of a finished mesh.

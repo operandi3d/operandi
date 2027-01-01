@@ -1,9 +1,9 @@
 //! LXO import of channel links into or out of a Mesh Operation's setting:
 //! each becomes a link to its Mesh Stack step's op channel
 //! (`op<id>.<name>`, meshop_channels.rs), so a control in the file still
-//! drives the procedural mesh. A link into an operation on several meshes
-//! drives its step on each; a link out of one reads its first step, which
-//! the same links and keys drive. The steps are made after the rig pieces
+//! drives the procedural mesh. An operation on several meshes has one step
+//! here, on the first (a later change makes one on each, and this loop
+//! must then link every copy). The steps are made after the rig pieces
 //! (keys on them need the pieces), so `rig_import` leaves these links to
 //! this module.
 use super::anim_import::target;
@@ -19,6 +19,11 @@ use std::collections::BTreeMap;
 /// `rig_import`'s for other links.
 const LOST: &str = "channel links between channels Operandi doesn't have not imported";
 
+/// What a wire between a step setting and a rig node is counted as: the
+/// modifier import doesn't read or drive step settings yet (that needs
+/// its rework, #2863), so the rig node would see its stored value instead.
+const RIG_NODE: &str = "wires between a Mesh Operation setting and a rig node not imported (the rig node uses its own value)";
+
 /// Whether Modo item `id` is (part of) a Mesh Operation.
 pub(super) fn on_step(items: &BTreeMap<u32, RawItem>, id: u32) -> bool {
     items
@@ -26,8 +31,7 @@ pub(super) fn on_step(items: &BTreeMap<u32, RawItem>, id: u32) -> bool {
         .is_some_and(|i| mesh_stack_import::handled(&i.kind))
 }
 
-/// Whether Modo item `id` is a rig node (a modifier or constraint): its
-/// wires are the modifier import's, which reports what it leaves out.
+/// Whether Modo item `id` is a rig node (a modifier or constraint).
 fn rig_node(items: &BTreeMap<u32, RawItem>, id: u32) -> bool {
     items
         .get(&id)
@@ -43,11 +47,20 @@ pub(super) fn apply(
     report: &mut Report,
 ) -> Result<()> {
     let links = extras.clinks.iter().filter(|l| l.graph == "chanLinks");
-    let ours = |l: &&super::phase1::ChannelLink| {
-        let step = on_step(items, l.from) || on_step(items, l.to);
-        step && !rig_node(items, l.from) && !rig_node(items, l.to)
-    };
-    for l in links.filter(ours) {
+    let step = |l: &&super::phase1::ChannelLink| on_step(items, l.from) || on_step(items, l.to);
+    for l in links.filter(step) {
+        if rig_node(items, l.from) || rig_node(items, l.to) {
+            // Only a number setting is lost; others (a Loop Slice's string
+            // of positions) the stack import reads from the node itself.
+            let (id, channel) = match on_step(items, l.from) {
+                true => (l.from, &l.from_channel),
+                false => (l.to, &l.to_channel),
+            };
+            if end(scene, items, steps, id, channel).is_some() {
+                *report.omissions.entry(RIG_NODE.into()).or_default() += 1;
+            }
+            continue;
+        }
         let (Some(from), Some(to)) = (
             end(scene, items, steps, l.from, &l.from_channel),
             end(scene, items, steps, l.to, &l.to_channel),

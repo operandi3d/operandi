@@ -10,8 +10,10 @@
 
 - Channel links on Mesh Operation settings (branch lxo-step-links, on
   main with #3110). `lxo/step_links.rs` runs once the stacks are made;
-  `rig_import.rs` leaves these links to it, and wires to rig nodes stay
-  the modifier import's. The file's `enable` maps to the step switch
+  `rig_import.rs` leaves these links to it. A wire between a step
+  setting and a rig node is reported and not made: the modifier import
+  can't read step settings until its rework (#2863), so the rig node keeps
+  its own value (found by independent review). The file's `enable` maps to the step switch
   channel `op<id>.enabled` (step_switch.rs), for links and keys; its rule
   (on above 0, a negative number from a channel is off) is kept as it is.
   Tests: `tests/lxo_mesh_step_links.rs`, `keys_on_a_steps_switch`. An

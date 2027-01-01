@@ -418,18 +418,35 @@ fn a_step_value_can_drive_another_channel() {
 }
 
 #[test]
-fn wires_between_a_step_and_a_rig_node_are_left_to_the_modifier_import() {
-    // A Math reading the box's height: its wires are the modifier import's
-    // (and reported there if it can't make them), never counted twice.
+fn a_rig_node_reading_a_step_setting_is_reported() {
+    // A Math reading the box's height: the modifier import can't read a
+    // step setting yet, so the Math keeps its own input (0) and the wire
+    // is reported once, never silently dropped.
     let mut f = wired_box_with(&[wire("sizeY", 40, "input1")]);
     f.item("cmMathBasic", 40, "", &[wire("output", CONTROLS, "Deep")]);
     let c = f.import();
+    let rig = "wires between a Mesh Operation setting and a rig node not imported (the rig node uses its own value)";
+    assert_eq!(
+        c.report.omissions.get(rig),
+        Some(&1),
+        "{:?}",
+        c.report.omissions
+    );
     let lost = "channel links between channels Operandi doesn't have not imported";
     assert_eq!(
         c.report.omissions.get(lost),
         None,
         "{:?}",
         c.report.omissions
+    );
+    let e = Editor {
+        scene: c.scene.clone(),
+        ..Default::default()
+    };
+    let shown = e.evaluated(Purpose::Final);
+    assert_eq!(
+        animation::read(&shown, &control(&c.scene, "Deep")),
+        Some(0.)
     );
 }
 
@@ -576,4 +593,17 @@ fn one_control_switches_several_steps() {
     assert_eq!(points(&switched(1., true)), 16);
     assert_eq!(points(&switched(0., true)), 0);
     assert_eq!(points(&reopen(&switched(0., true))), 0);
+}
+
+#[test]
+fn importing_switched_steps_undoes_and_redoes() {
+    let mut e = Editor::default();
+    let before = e.scene.items.len();
+    let scene = Box::new(switched(1., true));
+    e.dispatch(Command::ImportScene { scene }).unwrap();
+    assert_eq!(points(&e.scene), 16);
+    e.dispatch(Command::Undo).unwrap();
+    assert_eq!(e.scene.items.len(), before);
+    e.dispatch(Command::Redo).unwrap();
+    assert_eq!(points(&reopen(&e.scene)), 16);
 }
