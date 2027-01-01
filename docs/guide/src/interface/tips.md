@@ -37,6 +37,8 @@ lesson says so.
 
 - **Goal Only**, **Short** and **Detailed** choose how much it tells you.
   Operandi remembers your choice.
+- **Show Me Where** draws a ring around the button or the view the step is
+  about. Your next click or key ends it.
 - **Show Me** does the step once, then undoes it so you can do it. A click or a
   key stops it early. While it plays, **Next Step** goes straight on to the next
   step and **Show the Rest** plays the lesson to its end. All of it is undone

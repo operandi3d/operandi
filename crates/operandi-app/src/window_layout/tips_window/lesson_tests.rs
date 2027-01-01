@@ -324,6 +324,24 @@ fn it_says_what_is_off_until_it_is_put_right() {
 }
 
 #[test]
+fn show_me_where_points_at_the_step() {
+    let mut t = Test::new(false);
+    t.start("Bevel");
+    for step in 0..5 {
+        t.click("Show Me Where");
+        for _ in 0..40 {
+            t.frame(vec![]);
+            if t.a.pointing().is_some() {
+                break;
+            }
+        }
+        assert_eq!(t.a.pointing(), Some(Ok(())), "step {step}");
+        t.click("Skip Step");
+        assert!(!t.a.show_where_on());
+    }
+}
+
+#[test]
 fn a_press_ends_show_me() {
     let mut t = Test::new(false);
     t.start("Bevel");

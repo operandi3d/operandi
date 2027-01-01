@@ -877,6 +877,8 @@ operandi_state! {
     show_diagnostics: bool,
     /// The Tips window (tips_window/).
     tips: window_layout::tips_window::TipsWindow,
+    /// The button Show Me Where points at (show_where.rs).
+    show_where: window_layout::show_where::ShowWhere,
     /// Help > About Operandi (about.rs).
     show_about: bool,
     /// Text a command wants on the clipboard; the next frame copies it
@@ -3980,6 +3982,7 @@ impl Operandi {
         self.kit_worker_frame(ctx);
         // Alt+Tab / Alt+Shift+Tab presses the raw-input hook kept.
         self.tool_set_cycle_keys(ctx);
+        self.show_where_frame(ctx);
         self.toolbar(ctx);
         self.actors_panel(ctx);
         self.timeline_panel(ctx);

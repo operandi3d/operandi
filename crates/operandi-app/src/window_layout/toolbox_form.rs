@@ -729,6 +729,9 @@ impl Operandi {
         match item {
             Item::Section { key, label } => {
                 let mut open = !self.create_folded.contains(&key);
+                // Show Me Where looks inside; it stays closed otherwise.
+                let peek = !open && self.looks_for_button();
+                self.where_section(peek.then_some(key.as_str()));
                 let header = rhythm::header(ui, |ui| {
                     theme::chrome::disclosure_sized(ui, &key, &label, open, rhythm::HEADER_HEIGHT)
                 });
@@ -740,10 +743,10 @@ impl Operandi {
                     self.create_folded.remove(&key);
                 } else {
                     self.create_folded.insert(key);
-                    *skip = 1;
+                    *skip = usize::from(!peek);
                 }
             }
-            Item::SectionEnd => {}
+            Item::SectionEnd => self.where_section(None),
             Item::Separator => {
                 rhythm::divider(ui);
             }
@@ -1155,6 +1158,7 @@ impl Operandi {
                 row_height()
             };
             let rect = self.unknown_button(ui, vec2(width, height), label, line);
+            self.place_of(ui, [line], rect);
             self.form_rects.insert(line.to_owned(), rect);
             return;
         };
@@ -1278,6 +1282,7 @@ impl Operandi {
                 self.command_button(ui, button)
             }
         };
+        self.place_of(ui, [line], response.rect);
         self.form_rects.insert(line.to_owned(), response.rect);
         if control.variants.shown() {
             self.run_shown_variant(ui, control, line, &response);
@@ -1345,6 +1350,7 @@ impl Operandi {
             // Sphere, Cylinder): the tool's cell wearing what is
             // shown, with its corner tag; the form runs the click.
             let response = self.tool_cell(ui, tool, size, icon_only, face);
+            self.place_of(ui, [line], response.rect);
             self.form_rects.insert(line.to_owned(), response.rect);
             self.run_shown_variant(ui, control, line, &response);
             let tip = self.button_tooltip(control, line).unwrap_or_default();
@@ -1357,8 +1363,9 @@ impl Operandi {
         // A tool's button keeps its own look, tooltip and
         // shortcut; the lit state is its command's answer.
         let clicked = self.tool_button(ui, tool, size, icon_only, Some(face.active));
-        self.form_rects
-            .insert(line.to_owned(), self.toolbox_rects[tool.label()]);
+        let rect = self.toolbox_rects[tool.label()];
+        self.place_of(ui, [line], rect);
+        self.form_rects.insert(line.to_owned(), rect);
         if clicked {
             self.run_form_line(ui, control, line);
         }
@@ -1585,6 +1592,7 @@ impl Operandi {
             (button.style, button.size) = self.bar_face(ui, button.style);
         }
         let response = self.command_button(ui, button);
+        self.place_of(ui, lines.iter().copied(), response.rect);
         self.form_rects
             .insert(format!("flyout:{key}"), response.rect);
         // The corner triangle.
@@ -1745,6 +1753,7 @@ impl Operandi {
             ..CommandButton::row(ui, line, shown_label(&controls[0], line, shown), style)
         };
         let response = self.command_button(ui, cell);
+        self.place_of(ui, lines.iter().copied(), response.rect);
         self.form_rects.insert(line.to_owned(), response.rect);
         if let Some(tag) = shown_tag(shown) {
             let icon = style.icon_rect(response.rect);
@@ -2008,6 +2017,7 @@ impl Operandi {
         }
         let response = self.command_button(ui, button);
         let face = response.rect;
+        self.place_of(ui, lines.iter().copied(), face);
         self.form_rects.insert(format!("menu:{label}"), face);
         let mut run = None;
         let popup_id = Id::new(("form-menu-popup", response.id));

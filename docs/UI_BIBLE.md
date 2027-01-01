@@ -1280,6 +1280,11 @@ Added 2026-11-14, the maintainer's OK.
   polygons and ends in Polygons mode. A row that can't run is greyed with
   the reason. A pick is shown in its list: closed groups open and the panel
   comes to the front; a closed Shader Tree panel opens. (the maintainer, 2026-12-25.)
+  A command's row also has **Show Me Where** (Shift+Enter), as an item's has
+  Frame: it opens the button's tab and section, scrolls to it and rings it, with
+  the rest of the window darker, and runs nothing. A command with no button gets
+  its menu path in words. The next press or key ends it and still does its own
+  work. (the maintainer, 2027-01-01.)
 - **UIC-334** **Tips** is a floating window of its own kind: one picture,
   a title and one or two sentences, with the arrows and "1 of 4" at the
   bottom center, **Don't show this again** at the bottom right, and **Try
@@ -1310,9 +1315,9 @@ Added 2026-11-14, the maintainer's OK.
   user's scene, settings and tool bar tab back. Any way of doing a step counts.
   In the window, a lesson has a smaller window of its own at the 3D view's top
   left, clear of the scene.
-  **Show Me** does the step and undoes it (**Next Step** and **Show the Rest**
-  keep it going), **Skip Step** does it and goes on. A step says what is off when
-  it knows. Esc
+  **Show Me Where** rings the step's button, **Show Me** does the step and undoes
+  it (**Next Step** and **Show the Rest** keep it going), **Skip Step** does it and
+  goes on. A step says what is off when it knows. Esc
   drops the tool, as anywhere, and doesn't end a lesson, also in the window. A
   lesson that no longer fits the version leaves the list.
 - **UIC-182** **Changes in a popover apply live**, as you make them. No OK,
