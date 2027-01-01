@@ -607,3 +607,143 @@ fn importing_switched_steps_undoes_and_redoes() {
     e.dispatch(Command::Redo).unwrap();
     assert_eq!(points(&reopen(&e.scene)), 16);
 }
+
+// --- an operation on several meshes ----------------------------------------
+
+const OTHER: u32 = 3;
+
+/// The wired box also on a second mesh, "Other".
+fn wired_shared_box() -> File {
+    let mut f = wired_box_with(&[link("deformers", OTHER, 0)]);
+    f.item("mesh", OTHER, "Other", &[]);
+    f
+}
+
+/// Each mesh's bounds, by name.
+fn bounds(s: &Scene) -> Vec<(String, [f64; 6])> {
+    let e = Editor {
+        scene: s.clone(),
+        ..Default::default()
+    };
+    let shown = e.evaluated(Purpose::Final);
+    let mut out = Vec::new();
+    for i in shown.items.iter().filter(|i| i.is_mesh()) {
+        let mut b = [f64::MAX, f64::MIN, f64::MAX, f64::MIN, f64::MAX, f64::MIN];
+        for v in &i.mesh.vertices {
+            for (a, x) in [v.x, v.y, v.z].into_iter().enumerate() {
+                b[2 * a] = b[2 * a].min(x);
+                b[2 * a + 1] = b[2 * a + 1].max(x);
+            }
+        }
+        out.push((i.name.clone(), b));
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+#[test]
+fn controls_drive_an_operation_on_every_mesh_it_is_on() {
+    let mut s = wired_shared_box().import().scene;
+    let all = bounds(&s);
+    assert_eq!(all.len(), 2);
+    assert!(
+        all.iter()
+            .all(|(_, b)| close(*b, centred(WIDE, TALL, DEEP))),
+        "{all:?}"
+    );
+    let k = control(&s, "Tall");
+    animation::write(&mut s, &k, 2.5).unwrap();
+    let s = reopen(&s);
+    let all = bounds(&s);
+    assert!(
+        all.iter().all(|(_, b)| close(*b, centred(WIDE, 2.5, DEEP))),
+        "{all:?}"
+    );
+}
+
+#[test]
+fn two_imports_of_a_shared_wired_box_stay_independent() {
+    let scene = wired_shared_box().import().scene;
+    let mut e = Editor::default();
+    for _ in 0..2 {
+        let scene = Box::new(scene.clone());
+        e.dispatch(Command::ImportScene { scene }).unwrap();
+    }
+    let tall: Vec<ChannelKey> = e
+        .scene
+        .animation
+        .rig
+        .user
+        .iter()
+        .filter(|u| u.name == "Tall")
+        .map(|u| ChannelKey::new(u.item, "Tall"))
+        .collect();
+    assert_eq!(tall.len(), 2);
+    animation::write(&mut e.scene, &tall[1], 3.).unwrap();
+    let all = bounds(&reopen(&e.scene));
+    let heights: Vec<f64> = all.iter().map(|(_, b)| b[3] - b[2]).collect();
+    let tall_ones = heights.iter().filter(|h| (*h - 3.).abs() < 1e-5).count();
+    let first = heights.iter().filter(|h| (*h - TALL).abs() < 1e-5).count();
+    assert_eq!((tall_ones, first), (2, 2), "{all:?}");
+}
+
+#[test]
+fn a_shared_operations_value_drives_another_channel_once() {
+    // Out of an operation on two meshes: one link, from its first step.
+    let s = wired_box_with(&[link("deformers", OTHER, 0), wire("sizeY", CONTROLS, "Wide")]);
+    let mut f = s;
+    f.item("mesh", OTHER, "Other", &[]);
+    let s = f.import().scene;
+    let k = control(&s, "Wide");
+    let driving = s
+        .animation
+        .rig
+        .pieces
+        .iter()
+        .filter(|p| p.names.get("driven") == Some(&k.channel));
+    assert_eq!(driving.count(), 1);
+    let e = Editor {
+        scene: s.clone(),
+        ..Default::default()
+    };
+    let shown = e.evaluated(Purpose::Final);
+    assert_eq!(animation::read(&shown, &k), Some(TALL));
+}
+
+/// Each mesh's point count as shown, by name.
+fn counts(s: &Scene) -> Vec<usize> {
+    let e = Editor {
+        scene: s.clone(),
+        ..Default::default()
+    };
+    let shown = e.evaluated(Purpose::Final);
+    let mut meshes: Vec<_> = shown.items.iter().filter(|i| i.is_mesh()).collect();
+    meshes.sort_by(|a, b| a.name.cmp(&b.name));
+    meshes.iter().map(|i| i.mesh.vertices.len()).collect()
+}
+
+#[test]
+fn a_control_switches_a_shared_operation_on_every_mesh() {
+    // A 0 from a control into the switch of an operation on two meshes.
+    let mut f = File::new();
+    let on = [user("On"), number("On", 0.), wire("On", BOX, "enable")];
+    f.item("locator", CONTROLS, "Controls", &on);
+    mesh_with(&mut f);
+    f.item("mesh", OTHER, "Other", &[]);
+    let shared = box_record([1., 1., 1.], 0., &[link("deformers", OTHER, 0)]);
+    f.item("prim.cube.item", BOX, "", &shared);
+    let c = f.import();
+    let lost = "channel links between channels Operandi doesn't have not imported";
+    assert_eq!(
+        c.report.omissions.get(lost),
+        None,
+        "{:?}",
+        c.report.omissions
+    );
+    assert_eq!(counts(&c.scene), [0, 0], "both off");
+    let mut s = reopen(&c.scene);
+    assert_eq!(counts(&s), [0, 0], "both off after reopen");
+    let k = control(&s, "On");
+    animation::write(&mut s, &k, 1.).unwrap();
+    assert_eq!(counts(&s), [8, 8], "both on");
+}

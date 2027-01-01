@@ -149,3 +149,36 @@ fn two_imports_of_a_shared_operation_stay_independent() {
         "{widths:?}"
     );
 }
+
+/// Whether the only step on `name` is switched on when posed at `second`.
+fn on_at(s: &mut Scene, name: &str, second: f64) -> bool {
+    let at = operandi_core::time_tick::Tick::from_seconds(second);
+    animation::pose(s, at);
+    steps(s, name)[0].enabled
+}
+
+#[test]
+fn keys_on_a_shared_operations_switch_reach_every_copy() {
+    // A two-key on/off envelope: off at 0 s, on at 1 s, on both meshes.
+    let mut f = shared_box();
+    f.envelope(1, &[(0., 0.), (1., 1.)]);
+    let mut record = f.channel("enable").to_be_bytes().to_vec();
+    record.extend(0x12u16.to_be_bytes());
+    record.extend(1u16.to_be_bytes());
+    record.extend(1f32.to_be_bytes());
+    f.action("scene", 81, 20, &[(*b"CHAN", record)]);
+    let mut s = reopen(&f.import().scene);
+    for name in ["Left", "Right"] {
+        let [step] = steps(&s, name) else {
+            panic!("one step on {name}");
+        };
+        let key = ChannelKey::new(mesh(&s, name), &format!("op{}.enabled", step.id));
+        let keys = s.animation.channels.get(&key).map(|k| k.curve.keys.len());
+        assert_eq!(keys, Some(2), "{name}");
+    }
+    for (second, on) in [(0., false), (1., true), (0., false)] {
+        for name in ["Left", "Right"] {
+            assert_eq!(on_at(&mut s, name, second), on, "{name} at {second} s");
+        }
+    }
+}

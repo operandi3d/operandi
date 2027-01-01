@@ -1,9 +1,9 @@
 //! LXO import of channel links into or out of a Mesh Operation's setting:
 //! each becomes a link to its Mesh Stack step's op channel
 //! (`op<id>.<name>`, meshop_channels.rs), so a control in the file still
-//! drives the procedural mesh. An operation on several meshes has one step
-//! here, on the first (a later change makes one on each, and this loop
-//! must then link every copy). The steps are made after the rig pieces
+//! drives the procedural mesh. A link into an operation on several meshes
+//! drives its step on each; a link out of one reads its first step, which
+//! the same links and keys drive. The steps are made after the rig pieces
 //! (keys on them need the pieces), so `rig_import` leaves these links to
 //! this module.
 use super::anim_import::target;
@@ -68,8 +68,12 @@ pub(super) fn apply(
             *report.omissions.entry(LOST.into()).or_default() += 1;
             continue;
         };
-        let factor = conversion(scene, &from, &to);
-        link(scene, &from, to, factor);
+        // Into an operation on several meshes: every copy of its step.
+        let copies = steps.copies(l.to, &l.to_channel);
+        for to in std::iter::once(to).chain(copies) {
+            let factor = conversion(scene, &from, &to);
+            link(scene, &from, to, factor);
+        }
     }
     Ok(())
 }
