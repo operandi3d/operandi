@@ -85,12 +85,22 @@ fn each_mode_s_tools_and_commands_match_its_own_tab() {
         want.retain(|c| !pen(c));
         let mut tools = buttons(&here);
         tools.retain(|c| !commands.contains(c));
-        assert_eq!(tools.remove(0).label, "DForm", "{title}: DForm leads");
         let key = |c: &Control| c.command.clone();
         want.sort_by_key(key);
         tools.sort_by_key(key);
         assert_eq!(tools, want, "{title} Tools");
     }
+}
+
+/// DForm's button is on the Deform tab only (Jason, 2027-01-01).
+#[test]
+fn dform_is_on_the_deform_tab_and_not_on_main() {
+    let has = |id: &str| {
+        let all = buttons(&form(id).controls);
+        all.iter().any(|c| c.command.as_deref() == Some("DForm"))
+    };
+    assert!(!has(CREATE_FORM), "not on Main");
+    assert!(has(toolbox_form::DEFORM_FORM), "on Deform");
 }
 
 /// Items mode's groups hold what the Items toolbox does.
@@ -132,7 +142,7 @@ fn the_lower_part_follows_the_selection_mode() {
         let (a, _) = create(mode);
         let now = ["Cube", "Text", "Polygon Pen", "Cut Selection"].map(|l| button_by_line(&a, l));
         assert_eq!(top, now, "{mode:?}: the top stays put");
-        for line in ["Center X", "DForm", tool, "menu:Commands"] {
+        for line in ["Center X", tool, "menu:Commands"] {
             assert!(a.form_rects.contains_key(line), "{mode:?}: {line}");
         }
         assert!(!a.form_rects.contains_key("item.create mesh"), "{mode:?}");
@@ -177,7 +187,7 @@ fn keys_sit_in_the_bottom_right_corner() {
     let (mut a, ctx) = create(Mode::Polygon);
     for (tab, line, cue) in [
         (toolbox::Category::Create, "Bevel", false),
-        (toolbox::Category::Create, "DForm", false),
+        (toolbox::Category::Deform, "DForm", false),
         (toolbox::Category::Deform, "Soft Drag", true),
     ] {
         a.category = tab;

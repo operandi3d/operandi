@@ -452,7 +452,7 @@ fn same_as_open_puts_open_s_rows_under_the_headers() {
     let shown = format!("{:?}", out.shapes);
     let named = |name: &str| shown.contains(&format!("\"{name}\""));
     assert!(!named("Cut") && !named("Measure"), "icons, not words");
-    assert!(named("DForm") && named("Commands"), "names stay");
+    assert!(named("Edge Bevel") && named("Commands"), "names stay");
 }
 
 #[test]

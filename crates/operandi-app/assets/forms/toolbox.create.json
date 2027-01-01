@@ -450,27 +450,10 @@
         "icons": "both",
         "controls": [
           {
-            "command": "DForm",
-            "label": "DForm",
-            "icon": "bend-plus-plus",
-            "look": "flat"
-          },
-          {
             "command": "Create"
-          }
-        ]
-      }
-    },
-    {
-      "form": {
-        "style": "horizontal",
-        "icons": "both",
-        "controls": [
+          },
           {
             "command": "Vertex Bevel"
-          },
-          {
-            "command": "Vertex Extrude"
           }
         ]
       }
@@ -481,14 +464,28 @@
         "icons": "both",
         "controls": [
           {
-            "command": "Merge Tool"
+            "command": "Vertex Extrude"
           },
+          {
+            "command": "Merge Tool"
+          }
+        ]
+      }
+    },
+    {
+      "form": {
+        "style": "horizontal",
+        "icons": "both",
+        "controls": [
           {
             "command": "Weld",
             "label": "Weld",
             "icon": "vertex-weld",
             "noShortcut": true,
             "tooltip": "Weld · drag a point onto another to merge them there; release elsewhere to move it · tool.set DragWeld on{binding}"
+          },
+          {
+            "command": "Tear"
           }
         ]
       }
@@ -499,18 +496,8 @@
         "icons": "both",
         "controls": [
           {
-            "command": "Tear"
-          },
-          {
             "command": "Vertex Slide"
-          }
-        ]
-      }
-    },
-    {
-      "form": {
-        "showWhen": "Drop Weld",
-        "controls": [
+          },
           {
             "command": "Drop",
             "compactIcon": "vertex-drop-weld",
@@ -523,7 +510,7 @@
     {
       "form": {
         "style": "horizontal",
-        "icons": "text",
+        "icons": "both",
         "controls": [
           {
             "form": {
@@ -650,27 +637,10 @@
         "icons": "both",
         "controls": [
           {
-            "command": "DForm",
-            "label": "DForm",
-            "icon": "bend-plus-plus",
-            "look": "flat"
-          },
-          {
             "command": "Edge Bevel"
-          }
-        ]
-      }
-    },
-    {
-      "form": {
-        "style": "horizontal",
-        "icons": "both",
-        "controls": [
+          },
           {
             "command": "Edge Extrude"
-          },
-          {
-            "command": "Extend"
           }
         ]
       }
@@ -680,29 +650,29 @@
         "style": "horizontal",
         "icons": "both",
         "controls": [
+          {
+            "command": "Extend"
+          },
           {
             "command": "Bridge",
             "label": "Bridge",
             "icon": "edge-bridge",
             "noShortcut": true,
             "tooltip": "Bridge · join two selected border edge chains with polygons · tool.set edge.bridge on{binding}"
-          },
+          }
+        ]
+      }
+    },
+    {
+      "form": {
+        "style": "horizontal",
+        "icons": "both",
+        "controls": [
           {
             "command": "Slide"
-          }
-        ]
-      }
-    },
-    {
-      "form": {
-        "style": "horizontal",
-        "icons": "both",
-        "controls": [
+          },
           {
             "command": "Edge Relax"
-          },
-          {
-            "command": "Edge Chamfer"
           }
         ]
       }
@@ -713,14 +683,32 @@
         "icons": "both",
         "controls": [
           {
-            "command": "Offset Cut"
+            "command": "Edge Chamfer"
           },
+          {
+            "command": "Offset Cut"
+          }
+        ]
+      }
+    },
+    {
+      "form": {
+        "style": "horizontal",
+        "icons": "both",
+        "controls": [
           {
             "command": "Add Loop",
             "label": "Add Loop",
             "icon": "loop-cut",
             "noShortcut": true,
             "tooltip": "Add Loop · click an edge in the viewport (Ctrl: middle) · edge.addLoop"
+          },
+          {
+            "command": "Add Point",
+            "label": "Add Point",
+            "icon": "edge-add-point",
+            "noShortcut": true,
+            "tooltip": "Add Point · click an edge in the viewport (Ctrl: middle) · edge.addPoint"
           }
         ]
       }
@@ -731,23 +719,8 @@
         "icons": "both",
         "controls": [
           {
-            "command": "Add Point",
-            "label": "Add Point",
-            "icon": "edge-add-point",
-            "noShortcut": true,
-            "tooltip": "Add Point · click an edge in the viewport (Ctrl: middle) · edge.addPoint"
-          },
-          {
             "command": "Edge Weight"
-          }
-        ]
-      }
-    },
-    {
-      "form": {
-        "style": "horizontal",
-        "icons": "text",
-        "controls": [
+          },
           {
             "form": {
               "style": "menu",
@@ -856,69 +829,52 @@
         "icons": "both",
         "controls": [
           {
-            "command": "DForm",
-            "label": "DForm",
-            "icon": "bend-plus-plus",
-            "look": "flat"
-          },
-          {
             "command": "Bevel"
-          }
-        ]
-      }
-    },
-    {
-      "form": {
-        "style": "horizontal",
-        "icons": "both",
-        "controls": [
+          },
           {
             "command": "Twist Bevel"
-          },
+          }
+        ]
+      }
+    },
+    {
+      "form": {
+        "style": "horizontal",
+        "icons": "both",
+        "controls": [
           {
             "command": "Extrude"
-          }
-        ]
-      }
-    },
-    {
-      "form": {
-        "style": "horizontal",
-        "icons": "both",
-        "controls": [
+          },
           {
             "command": "Smooth Shift"
-          },
+          }
+        ]
+      }
+    },
+    {
+      "form": {
+        "style": "horizontal",
+        "icons": "both",
+        "controls": [
           {
             "command": "Thicken"
-          }
-        ]
-      }
-    },
-    {
-      "form": {
-        "style": "horizontal",
-        "icons": "both",
-        "controls": [
+          },
           {
             "command": "Chamfer Edit"
-          },
+          }
+        ]
+      }
+    },
+    {
+      "form": {
+        "style": "horizontal",
+        "icons": "both",
+        "controls": [
           {
             "command": "Poly Haul"
-          }
-        ]
-      }
-    },
-    {
-      "form": {
-        "style": "horizontal",
-        "icons": "both",
-        "controls": [
-          {
-            "command": "Sketch Extrude"
           },
           {
-            "command": "Smart Inset"
+            "command": "Sketch Extrude"
           }
         ]
       }
@@ -928,15 +884,13 @@
         "style": "horizontal",
         "icons": "both",
         "controls": [
+          {
+            "command": "Smart Inset"
+          },
           {
             "command": "Spike",
             "icon": "spike",
             "tooltip": "Spike · numeric Apply · {binding}"
-          },
-          {
-            "command": "Bridge",
-            "icon": "bridge",
-            "tooltip": "Bridge · numeric Apply · {binding}"
           }
         ]
       }
@@ -947,10 +901,23 @@
         "icons": "both",
         "controls": [
           {
+            "command": "Bridge",
+            "icon": "bridge",
+            "tooltip": "Bridge · numeric Apply · {binding}"
+          },
+          {
             "command": "Polygon Reduction",
             "icon": "poly-reduct",
             "tooltip": "Polygon Reduction · reduce the selected polygons toward Number polygons while keeping their shape · tool.set poly.reduct on · Shortcut: {shortcut}"
-          },
+          }
+        ]
+      }
+    },
+    {
+      "form": {
+        "style": "horizontal",
+        "icons": "both",
+        "controls": [
           {
             "form": {
               "style": "menu",
