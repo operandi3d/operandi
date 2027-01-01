@@ -19,6 +19,7 @@ use crate::toolbox::{Category, ToolSet};
 use crate::*;
 use operandi_core::command_registry::find;
 use std::collections::{BTreeSet, VecDeque};
+use std::sync::Arc;
 
 /// Between two commands of Show Me, and how long its result stays (seconds).
 const BETWEEN: f64 = 0.6;
@@ -33,6 +34,8 @@ const SHOWN_MORE: &str = "Everything you saw is undone again: your turn.";
 pub(super) enum Did {
     /// The lesson at this place in `Lesson::all()`.
     Start(usize),
+    /// The lesson that is on, from its beginning.
+    Again,
     ShowMe,
     /// While Show Me is on: the next step now, or all that are left.
     ShowNext,
@@ -48,7 +51,7 @@ pub(super) enum Did {
 
 /// The lesson that is on.
 pub(super) struct Playing {
-    pub lesson: usize,
+    lesson: Arc<Lesson>,
     /// The practice scene's tab, and the one the user came from.
     scene: u64,
     back: u64,
@@ -62,7 +65,7 @@ pub(super) struct Playing {
     demo: Option<Demo>,
     pub note: &'static str,
     /// What is off in the step to do now.
-    pub hint: Option<&'static str>,
+    pub hint: Option<String>,
 }
 
 /// Show Me, on its way.
@@ -71,13 +74,13 @@ struct Demo {
     /// The step it shows, and whether it goes on after it.
     step: usize,
     rest: bool,
-    lines: VecDeque<&'static str>,
+    lines: VecDeque<String>,
     next: f64,
 }
 
 impl Playing {
-    pub(super) fn lesson(&self) -> &'static Lesson {
-        &Lesson::all()[self.lesson]
+    pub(super) fn lesson(&self) -> &Lesson {
+        &self.lesson
     }
 
     pub(super) fn finished(&self) -> bool {
@@ -99,9 +102,8 @@ impl Playing {
         self.demo.as_ref().is_some_and(|d| d.step < last && !d.rest)
     }
 
-    fn lines(&self, step: usize) -> VecDeque<&'static str> {
-        let show = &self.lesson().steps[step].show;
-        show.iter().map(String::as_str).collect()
+    fn lines(&self, step: usize) -> VecDeque<String> {
+        self.lesson.steps[step].show.iter().cloned().collect()
     }
 }
 
@@ -117,12 +119,28 @@ pub(super) struct Lessons {
     /// Lessons that failed their rehearsal.
     broken: BTreeSet<usize>,
     pub detail: Option<Detail>,
+    /// How the lesson before ended, for the one that asks.
+    pub last: Option<Ended>,
+}
+
+/// A lesson that is over.
+pub(super) struct Ended {
+    pub title: String,
+    pub done: usize,
+    pub steps: usize,
+}
+
+/// Why a lesson didn't start.
+pub(super) enum NoStart {
+    Busy,
+    /// Its rehearsal failed: the step, and why.
+    Unfit(String),
 }
 
 impl Lessons {
     /// The lessons that fit this version, as far as is known.
     pub(super) fn usable(&self) -> impl Iterator<Item = (usize, &'static Lesson)> + '_ {
-        let all = Lesson::all().iter().enumerate();
+        let all = Lesson::all().iter().map(|l| &**l).enumerate();
         all.filter(|(i, l)| !self.broken.contains(i) && l.unknown_command().is_none())
     }
 }
@@ -180,7 +198,8 @@ impl Operandi {
             if on.demo.is_none() && !on.finished() {
                 let seen = Seen::of(self);
                 let done = on.lesson().steps_done(&seen);
-                let hint = on.lesson().steps.get(done).and_then(|s| s.hint(&seen));
+                let now = on.lesson().steps.get(done);
+                let hint = now.and_then(|s| s.hint(&seen)).map(str::to_owned);
                 if hint != on.hint {
                     on.hint = hint;
                     ctx.request_repaint();
@@ -214,6 +233,14 @@ impl Operandi {
         self.end_show_where();
         match did {
             Did::Start(lesson) => self.start_lesson(lesson),
+            Did::Again => {
+                let on = self.tips.lessons.on.as_ref();
+                if let Some(lesson) = on.map(|on| on.lesson.clone())
+                    && let Err(NoStart::Busy) = self.start_this(lesson)
+                {
+                    self.status = BUSY.into();
+                }
+            }
             Did::Stop => self.stop_lesson(),
             Did::Detail(detail) => {
                 self.tips.lessons.detail = Some(detail);
@@ -229,8 +256,8 @@ impl Operandi {
                 let on = self.tips.lessons.on.as_ref();
                 let on = on.filter(|on| self.in_lesson(on) && !on.finished());
                 if let Some(on) = on {
-                    let at = &on.lesson().steps[on.done].at;
-                    self.show_where(at, at);
+                    let at = on.lesson().steps[on.done].at.clone();
+                    self.show_where(&at, &at);
                 }
             }
             Did::ShowNext => {
@@ -271,23 +298,43 @@ impl Operandi {
         }
     }
 
-    /// Starts a lesson, or the one that is on from its beginning.
-    fn start_lesson(&mut self, lesson: usize) {
+    /// Starts a lesson that ships; one that fails its rehearsal leaves the
+    /// list.
+    fn start_lesson(&mut self, place: usize) {
+        let lesson = Lesson::all()[place].clone();
+        match self.start_this(lesson.clone()) {
+            Ok(()) => {}
+            Err(NoStart::Busy) => self.status = BUSY.into(),
+            Err(NoStart::Unfit(why)) => {
+                let id = &lesson.id;
+                log_ring::log_line!("The lesson {id} doesn't fit this version: {why}");
+                self.tips.lessons.broken.insert(place);
+                if !self.has_lessons() {
+                    self.tips.view = View::Tip;
+                }
+                self.status = "That lesson doesn't fit this version of Operandi any more, so it \
+                               is off the list. The User Guide still covers it."
+                    .into();
+            }
+        }
+    }
+
+    /// Starts `lesson`, or the one that is on from its beginning.
+    pub(super) fn start_this(&mut self, lesson: Arc<Lesson>) -> std::result::Result<(), NoStart> {
         self.end_show_me();
         if let Some(on) = &mut self.tips.lessons.on
-            && on.lesson == lesson
+            && Arc::ptr_eq(&on.lesson, &lesson)
             && self.scenes.active_tab().id == on.scene
         {
             on.done = 0;
             on.note = "";
             let start = on.takes[0].clone();
             self.put_scene(start);
-            return;
+            return Ok(());
         }
         let held = self.navigation.is_some() || self.editor.selection_start.is_some();
         if self.has_modal() || held {
-            self.status = BUSY.into();
-            return;
+            return Err(NoStart::Busy);
         }
         self.stop_lesson();
         let back = self.scenes.active_tab().id;
@@ -312,17 +359,11 @@ impl Operandi {
         self.status = format!("Lesson: {}", on.lesson().title);
         self.tips.lessons.on = Some(on);
         if let Err(why) = rehearsed {
-            let id = &Lesson::all()[lesson].id;
-            log_ring::log_line!("The lesson {id} doesn't fit this version: {why}");
-            self.tips.lessons.broken.insert(lesson);
             self.stop_lesson();
-            if !self.has_lessons() {
-                self.tips.view = View::Tip;
-            }
-            self.status = "That lesson doesn't fit this version of Operandi any more, so it is \
-                           off the list. The User Guide still covers it."
-                .into();
+            self.tips.lessons.last = None;
+            return Err(NoStart::Unfit(why));
         }
+        Ok(())
     }
 
     /// Makes the lesson's scene in the open practice scene, plays every step
@@ -393,8 +434,8 @@ impl Operandi {
     /// that doesn't do, the rehearsal's scene takes its place.
     fn skip_step(&mut self, on: &mut Playing) {
         let next = on.done + 1;
-        for line in &on.lesson().steps[on.done].show {
-            self.execute_line(line);
+        for line in on.lines(on.done) {
+            self.execute_line(&line);
         }
         if on.lesson().steps_done(&Seen::of(self)) != next {
             self.put_scene(on.takes[next].clone());
@@ -427,7 +468,7 @@ impl Operandi {
                 BETWEEN
             };
             demo.next = now + wait;
-            self.execute_line(line);
+            self.execute_line(&line);
             ctx.request_repaint();
             return;
         }
@@ -452,7 +493,7 @@ impl Operandi {
             return;
         };
         for line in demo.lines.drain(..) {
-            self.execute_line(line);
+            self.execute_line(&line);
         }
         let next = demo.step + 1;
         if on.lesson().steps_done(&Seen::of(self)) != next {
@@ -506,6 +547,11 @@ impl Operandi {
     }
 
     fn lesson_over(&mut self, on: &Playing) {
+        self.tips.lessons.last = Some(Ended {
+            title: on.lesson.title.clone(),
+            done: on.done,
+            steps: on.lesson.steps.len(),
+        });
         self.give_tab_back(on);
         if self.tips.view == View::Lesson {
             self.tips.view = View::Lessons;

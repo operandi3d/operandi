@@ -26,6 +26,7 @@
 //! each) and `ui.rs` draws the window. What was seen is in `tips.json`
 //! (`report_bug_dialog::Tips`).
 mod lesson;
+mod lesson_outside;
 mod lesson_play;
 #[cfg(test)]
 mod lesson_tests;
