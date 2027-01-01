@@ -12,6 +12,7 @@ use super::phase1::{ChannelLink, Extras, RawItem, number, text};
 use super::{Report, Result};
 use crate::Scene;
 use crate::animation::ChannelKey;
+use crate::nodes::value_nodes::DIVISOR_ZERO;
 use crate::rig::Piece;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -316,6 +317,20 @@ fn modifier_input(
         )
 }
 
+/// A Math's Divide as a formula.
+const DIVISION: &str = "A / B";
+
+/// [`DIVISION`] for a Math that comes in as an Expression. Like the Math, it
+/// gives 0 for a divisor that counts as 0 (RNB-20), where a formula would
+/// divide by it. A `constant` divisor that doesn't needs no check.
+fn division(constant: Option<f64>) -> String {
+    if constant.is_some_and(|b| b.abs() > DIVISOR_ZERO) {
+        DIVISION.into()
+    } else {
+        format!("abs(B) <= {DIVISOR_ZERO:e} ? 0 : {DIVISION}")
+    }
+}
+
 /// Replaces each whole-word input name in `expr` that has a constant
 /// value with that number (Operandi's unwired inputs read as nothing).
 fn substitute(expr: &str, constants: &BTreeMap<&str, f64>) -> String {
@@ -584,7 +599,7 @@ impl Maker<'_> {
                         "add" => "A + B",
                         "sub" => "A - B",
                         "mul" => "A * B",
-                        "div" => "A / B",
+                        "div" => DIVISION,
                         "min" => "min(A, B)",
                         "max" => "max(A, B)",
                         other => {
@@ -627,6 +642,10 @@ impl Maker<'_> {
             }
             // Operandi's Math reads two wired inputs; with a constant input it
             // becomes the same sum as an Expression.
+            let expr = match expr.as_str() {
+                DIVISION if kind == "mod.math" => division(constants.get("B").copied()),
+                _ => expr,
+            };
             let turned = angle_units::inputs(self.scene, &wired);
             let math = kind == "mod.math" && constants.is_empty() && turned.is_empty();
             let formula = angle_units::in_degrees(&substitute(&expr, &constants), &turned);
