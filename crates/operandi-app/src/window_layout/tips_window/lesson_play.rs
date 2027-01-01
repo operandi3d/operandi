@@ -37,6 +37,8 @@ pub(super) enum Did {
     /// While Show Me is on: the next step now, or all that are left.
     ShowNext,
     ShowRest,
+    /// Points at the button of the step to do now.
+    ShowWhere,
     Skip,
     Detail(Detail),
     Stop,
@@ -186,6 +188,7 @@ impl Operandi {
                 if done != on.done {
                     on.done = done;
                     on.note = "";
+                    self.end_show_where();
                     ctx.request_repaint();
                 }
             }
@@ -208,6 +211,7 @@ impl Operandi {
     }
 
     fn do_lesson(&mut self, ctx: &Context, did: Did) {
+        self.end_show_where();
         match did {
             Did::Start(lesson) => self.start_lesson(lesson),
             Did::Stop => self.stop_lesson(),
@@ -219,6 +223,14 @@ impl Operandi {
                 let scene = self.tips.lessons.on.as_ref().map(|on| on.scene);
                 if let Some(at) = scene.and_then(|id| self.scene_place(id)) {
                     self.switch_scene(at);
+                }
+            }
+            Did::ShowWhere => {
+                let on = self.tips.lessons.on.as_ref();
+                let on = on.filter(|on| self.in_lesson(on) && !on.finished());
+                if let Some(on) = on {
+                    let at = &on.lesson().steps[on.done].at;
+                    self.show_where(at, at);
                 }
             }
             Did::ShowNext => {

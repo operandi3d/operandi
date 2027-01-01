@@ -140,6 +140,8 @@ impl Operandi {
                 let tip = "Shows all the steps that are left, then undoes them";
                 add(ui, "Show the Rest", tip, more, Play::ShowRest);
             } else {
+                let tip = "Points at where this step happens";
+                add(ui, "Show Me Where", tip, true, Play::ShowWhere);
                 let tip = "Does this step once for you to see, then undoes it";
                 add(ui, "Show Me", tip, true, Play::ShowMe);
                 let tip = "Does this step for you and goes on to the next";
