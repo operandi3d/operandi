@@ -29,11 +29,11 @@ print(scene["render"], len(scene["meshes"]))
 |---|---|
 | `time` | The current time, frame rate, start and end. |
 | `render` | The render size and samples. |
-| `camera` | The render camera. |
+| `camera` | The render camera, with its `user_channels` if it has any. |
 | `materials` | Each material tag's main values and image files. |
 | `environment` | The visible environment, or `null`. [More](#read-the-environment-from-a-scene-snapshot). |
 | `lights` | Every light that renders. [More](#read-lights-from-a-scene-snapshot). |
-| `meshes` | Every mesh: `id`, `name`, `visible`, `world` and `revision`. Points and polygons come only when you ask. |
+| `meshes` | Every mesh: `id`, `name`, `visible`, `world` and `revision`, and its `user_channels` if it has any. Points and polygons come only when you ask. |
 | `scatters` | The copies an Instancer makes: `count`, `revision` and a matrix per copy. |
 | `kit_items` | Items of [kinds that kits add](items.md#in-the-snapshot). |
 | `kit_layers` | [Kit material](materials.md) layers. |

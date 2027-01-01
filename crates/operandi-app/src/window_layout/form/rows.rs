@@ -183,6 +183,11 @@ pub(crate) fn take_anim_requests() -> Vec<String> {
     STATE.with(|s| std::mem::take(&mut s.borrow_mut().requests))
 }
 
+/// Puts back lines taken with `take_anim_requests`, for the app to run.
+pub(crate) fn give_anim_requests(lines: Vec<String>) {
+    STATE.with(|s| s.borrow_mut().requests.extend(lines));
+}
+
 fn take_anim() -> Option<AnimRow> {
     STATE.with(|s| s.borrow_mut().anim.take())
 }
@@ -678,9 +683,18 @@ pub(crate) fn wide<R>(add: impl FnOnce() -> R) -> R {
 }
 
 /// Gives the next row a status light (UIC-110/112): "Constant" when
-/// `non_default`, else "None" (a plain ring).
+/// `non_default`, else "None" (a plain ring). A light that says more, the
+/// key or link of a channel given before the row (`anim_row_keys`), stays.
 pub(crate) fn status(non_default: bool) {
-    set_status(ChannelStatus::from_non_default(non_default));
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        if matches!(
+            s.status,
+            None | Some(ChannelStatus::None | ChannelStatus::Constant)
+        ) {
+            s.status = Some(ChannelStatus::from_non_default(non_default));
+        }
+    });
 }
 
 /// Gives the next row the status light `status` (UIC-112).
@@ -1709,6 +1723,20 @@ mod tests {
 
     /// #670: on a selected row the channel commands take the selection,
     /// on any other row only that row's channels.
+    /// A row that compares with its default keeps the light of its keys.
+    #[test]
+    fn a_keyed_channels_light_outlasts_the_rows_own() {
+        for (given, shown) in [
+            (ChannelStatus::Key, ChannelStatus::Key),
+            (ChannelStatus::Driven, ChannelStatus::Driven),
+            (ChannelStatus::None, ChannelStatus::Constant),
+        ] {
+            set_status(given);
+            status(true);
+            assert_eq!(take_status(), Some(shown));
+        }
+    }
+
     #[test]
     fn the_channel_menu_acts_on_the_selection_from_a_selected_row() {
         let line = |selected, text| {

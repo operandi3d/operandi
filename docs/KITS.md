@@ -1094,7 +1094,10 @@ does the rest.
   (core `kit_channel_rows.rs`, app `kit_channel_row_ui.rs`) adds its own
   user channel on the first change, through `operandi.rig.userChannelAdd`
   and `userChannelSet` in one undo step. Lights hand theirs to renderers
-  as `user_channels` in the render snapshot and `operandi.scene.snapshot`.
+  as `user_channels` in the render snapshot and `operandi.scene.snapshot`;
+  meshes and the camera do in the scene snapshot, and in the render
+  snapshot's `item_channels`. Changes and keys go to every selected item
+  the row is for (`light_kinds`).
   A [Material section](guide/src/kits/forms-and-keys.md#a-button-on-a-material-layer)
   adds buttons to Material Ref and can match an active renderer id.
   API 3 renderer kits can also bind [inline fields](guide/src/kits/forms-and-keys.md#edit-a-renderer-setting-on-a-material-layer)

@@ -15,6 +15,7 @@
 //! geometry meshes (scene_snapshot_maps.rs).
 use super::scene_snapshot_maps::{self as maps, Surface};
 use crate::camera_light::Projection;
+use crate::kits::kit_channel_rows::item_values;
 use crate::shader_eval::{Context, Expr, Input, Principled};
 use glam::DMat4;
 use serde::Serialize;
@@ -368,6 +369,7 @@ fn snapshot(
     let tree = scene.shading_tree();
     let mut materials: BTreeMap<String, Value> = BTreeMap::new();
     let mut meshes = Vec::new();
+    let mut channels = item_values(scene);
     // A Replicator's copies come as scatters (one per Replicator and
     // source mesh), not as one mesh each.
     for item in scene
@@ -391,6 +393,11 @@ fn snapshot(
             && let Value::Object(o) = &mut m
         {
             o.insert("instance_of".into(), json!(source));
+        }
+        if let Some(values) = channels.remove(&item.id)
+            && let Value::Object(o) = &mut m
+        {
+            o.insert("user_channels".into(), json!(values));
         }
         // Visible to camera and Cast Shadows, from the shader over its
         // first polygon (the Octane object layer is per object).
@@ -469,7 +476,13 @@ fn snapshot(
             "end": t.end.seconds(),
         },
         "render": {"width": size[0], "height": size[1], "samples": scene.render.samples},
-        "camera": camera_id.and_then(|id| camera(scene, id, size)),
+        "camera": camera_id.and_then(|id| {
+            let mut camera = camera(scene, id, size)?;
+            if let Some(values) = channels.remove(&id) {
+                camera["user_channels"] = json!(values);
+            }
+            Some(camera)
+        }),
         "materials": materials,
         "environment": environment(scene),
         "lights": lights(scene, true),

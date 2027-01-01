@@ -111,6 +111,7 @@ pub fn prepare_for_renderer(
         dome_radiance: settings.dome,
     };
     s.lights = ors::lights(scene, &mut s.notes);
+    s.item_channels = operandi_core::kits::kit_channel_rows::item_values(scene);
     // Materials: one per distinct surface, the clay first when used.
     let Surfaces {
         surfaces,

@@ -384,6 +384,7 @@ Choose one of `channel`, `setting` or `material` for each `[[properties.field]]`
 |---|---|---|---|
 | `channel` | text | - | Items only: a channel's name, as `item.channel` takes it, or a user channel's. |
 | `create` | boolean | no | With `channel`: an item without the channel shows the row's `default`, and the first change adds it as a user channel. The name takes no space, colon, comma, quote or brace, and `choices` no commas. Default: `false`. See [rows that add their channel](forms-and-keys.md#rows-that-add-their-channel). |
+| `light_kinds` | list of text | no | With `target = "item:light"`: the kinds of light the row shows for. Default: all. See [rows for some kinds of light](forms-and-keys.md#rows-for-some-kinds-of-light). |
 | `setting` | text | - | The `key` of a [`[[setting]]`](#setting). Only `label` and `hint` go with it. |
 | `material` | text | - | Only in a `material_map` section. Unique field name using letters, digits and underscores. These sections accept only `material` rows. |
 | `enabled_by` | text | no | Material fields only. Name an earlier check box in the section. Use `!inherit` to enable the row when **Inherit** is off. |

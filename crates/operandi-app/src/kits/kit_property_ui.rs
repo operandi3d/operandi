@@ -31,6 +31,16 @@ pub(crate) struct KitSection {
 }
 
 impl KitSection {
+    /// Whether the section goes on `item`: one whose rows are all for
+    /// other kinds of light stays away with them.
+    pub(super) fn is_for(&self, item: &operandi_core::Item) -> bool {
+        let rows = &self.decl.fields;
+        self.place.fits(item)
+            && (rows.is_empty()
+                || !self.decl.buttons.is_empty()
+                || rows.iter().any(|row| row.shows_for(item)))
+    }
+
     /// Names one of its rows or buttons, for folding and tests.
     pub(super) fn key(&self, what: &str) -> String {
         format!("kit-properties:{}/{}/{what}", self.kit, self.decl.label)
@@ -148,7 +158,7 @@ impl Operandi {
         };
         let sections = self.kit_ui.sections.iter();
         sections
-            .filter(|s| s.place.fits(item))
+            .filter(|s| s.is_for(item))
             .filter(|s| self.section_shows(s))
             .collect()
     }
@@ -291,6 +301,9 @@ impl Operandi {
                         );
                     } else {
                         for field in &section.decl.fields {
+                            if !self.kit_field_shows(section, field) {
+                                continue;
+                            }
                             match &field.setting {
                                 Some(key) => self.kit_section_setting(ui, section, field, key),
                                 None => self.kit_section_channel(ui, section, field),
@@ -391,6 +404,16 @@ impl Operandi {
         }
     }
 
+    /// `light_kinds`: the row is for the active item's kind of light.
+    fn kit_field_shows(&self, section: &KitSection, field: &FieldDecl) -> bool {
+        !matches!(section.place, Place::Item(_))
+            || self
+                .editor
+                .scene
+                .active()
+                .is_none_or(|item| field.shows_for(item))
+    }
+
     /// A row for a channel of the active item.
     fn kit_section_channel(&mut self, ui: &mut Ui, section: &KitSection, field: &FieldDecl) {
         let Some(item) = self.editor.scene.active() else {
@@ -417,6 +440,12 @@ impl Operandi {
         let Some(look) = field.look(shown.as_ref()) else {
             return;
         };
+        // UIC-112/119: a channel that holds keys has its light here too.
+        if operandi_core::animation::keyable(&self.editor.scene, id, channel) {
+            let default = operandi_core::kits::kit_fields::default_value(&look).ok();
+            let key = operandi_core::animation::ChannelKey::new(id, channel);
+            self.anim_row_keys(&[key], shown != default);
+        }
         let (response, next) = ui
             .gated_ui(why, |ui| field_row(ui, &look, shown.clone(), &[]))
             .inner;

@@ -213,8 +213,32 @@ Start the name with your kit's own word and a point, so two kits never
 share one. Changing `default` later changes what untouched items show, but
 not items that already have the channel.
 
+The row's status light keys the channel, and adds it first if it isn't
+there. With several items selected, a change or a key goes to all of them
+that the row is for.
+
 A renderer reads the values of lights from `user_channels` in the
-[render snapshot](ors.md#lights). A missing name means your default.
+[render snapshot](ors.md#lights), and those of meshes and cameras from its
+[`item_channels`](ors.md#top-level). A missing name means your default.
+
+### Rows for some kinds of light
+
+`light_kinds` shows a row only for the kinds of light it means something
+for. A section with none of its rows left, and no button, hides too:
+
+```toml
+[[properties.field]]
+channel = "toy.spread"
+label = "Spread"
+kind = "angle"
+default = 3.14159
+create = true
+light_kinds = ["area"]
+```
+
+The kinds are `directional`, `point`, `spot`, `area`, `cylinder`,
+`photometric`, `mesh`, `dome` and `portal`, the words `kind` has in a
+[scene snapshot](scene-data.md#read-lights-from-a-scene-snapshot).
 
 ### Buttons
 

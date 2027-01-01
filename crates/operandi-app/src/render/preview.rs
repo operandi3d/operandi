@@ -466,8 +466,12 @@ pub(super) fn render_settings_differ(a: &operandi_core::Scene, b: &operandi_core
 /// True when two scenes would render differently: everything but the
 /// selection, the work plane and the import record.
 pub fn renders_differently(a: &operandi_core::Scene, b: &operandi_core::Scene) -> bool {
-    use operandi_core::kits::kit_channel_rows::user_values;
+    use operandi_core::kits::kit_channel_rows::{item_values, user_values};
     if a.items.len() != b.items.len() || render_settings_differ(a, b) {
+        return true;
+    }
+    // Only a kit's renderer reads the channels of meshes and cameras.
+    if b.render.uses_kit_renderer() && item_values(a) != item_values(b) {
         return true;
     }
     a.items.iter().zip(&b.items).any(|(x, y)| {
@@ -764,7 +768,14 @@ mod tests {
         assert!(differs(&format!(
             "operandi.rig.userChannelSet item:{lamp} name:toy.x value:2"
         )));
-        assert!(!differs(&add(mesh)), "only lights hand theirs on");
+        assert!(!differs(&add(mesh)), "Cycles doesn't read a mesh's");
+        e.scene.render.renderer = "toy.toy".into();
+        let before = e.scene.clone();
+        let line = format!("operandi.rig.userChannelSet item:{mesh} name:toy.x value:2");
+        operandi_core::command_line::run_line(&mut e, &line)
+            .unwrap()
+            .unwrap();
+        assert!(renders_differently(&before, &e.scene), "a kit may");
     }
 
     #[test]
