@@ -117,6 +117,9 @@ pub(crate) mod search_field;
 pub(crate) mod selection_toggles;
 #[cfg(test)]
 pub(crate) mod selection_toggles_tests;
+pub(crate) mod show_where;
+#[cfg(test)]
+mod show_where_tests;
 pub(crate) mod side_copies;
 pub(crate) mod side_tabs;
 pub(crate) mod symmetry_popover;

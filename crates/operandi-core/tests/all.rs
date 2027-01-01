@@ -410,6 +410,8 @@ mod edge_bevel_pushed_corner_uv;
 mod edge_bevel_roundness;
 #[path = "edge_bevel_smooth_corner.rs"]
 mod edge_bevel_smooth_corner;
+#[path = "edge_bevel_split_corner.rs"]
+mod edge_bevel_split_corner;
 #[path = "edge_bevel_square_kept_corner.rs"]
 mod edge_bevel_square_kept_corner;
 #[path = "edge_bevel_strip_material.rs"]

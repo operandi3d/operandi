@@ -16,6 +16,7 @@ const TEXT_SIZE: f32 = 14.;
 /// The tick, or the step's number.
 const MARK: f32 = 18.;
 const ROUND: f32 = 4.;
+const FROM_AI: &str = "Written by AI just now, not part of Operandi. It can be wrong.";
 
 impl Operandi {
     /// Whether there is anything beside the tips to choose.
@@ -67,7 +68,7 @@ impl Operandi {
         did.map(Did::Lesson)
     }
 
-    fn words(&self, text: &str) -> String {
+    pub(super) fn words(&self, text: &str) -> String {
         with_keys(text, |action| self.tip_key(action))
     }
 
@@ -93,6 +94,9 @@ impl Operandi {
         let lesson = on.lesson();
         let detail = self.lesson_detail();
         text(ui, &self.words(&lesson.title), TITLE_SIZE, theme::text());
+        if lesson.from_ai {
+            text(ui, FROM_AI, SMALL, theme::weak_text());
+        }
         let mut did = None;
         ui.horizontal_wrapped(|ui| {
             for level in Detail::ALL {
@@ -108,7 +112,10 @@ impl Operandi {
         }
         self.lesson_lines(ui, lesson, detail, on.step());
         let here = self.in_lesson(on);
-        let hint = on.hint.filter(|_| here && !on.showing() && !on.finished());
+        let hint = on
+            .hint
+            .as_deref()
+            .filter(|_| here && !on.showing() && !on.finished());
         if let Some(hint) = hint {
             text(ui, &self.words(hint), TEXT_SIZE, theme::error());
         }
@@ -132,7 +139,7 @@ impl Operandi {
                 add(ui, "Back to Practice", tip, true, Play::Return);
             } else if on.finished() {
                 let tip = "Starts this lesson from the beginning";
-                add(ui, "Do It Again", tip, true, Play::Start(on.lesson));
+                add(ui, "Do It Again", tip, true, Play::Again);
             } else if on.showing() {
                 let more = on.more_to_show();
                 let tip = "Goes straight on to showing the next step";
@@ -140,6 +147,8 @@ impl Operandi {
                 let tip = "Shows all the steps that are left, then undoes them";
                 add(ui, "Show the Rest", tip, more, Play::ShowRest);
             } else {
+                let tip = "Points at where this step happens";
+                add(ui, "Show Me Where", tip, true, Play::ShowWhere);
                 let tip = "Does this step once for you to see, then undoes it";
                 add(ui, "Show Me", tip, true, Play::ShowMe);
                 let tip = "Does this step for you and goes on to the next";

@@ -26,6 +26,7 @@
 //! each) and `ui.rs` draws the window. What was seen is in `tips.json`
 //! (`report_bug_dialog::Tips`).
 mod lesson;
+mod lesson_outside;
 mod lesson_play;
 #[cfg(test)]
 mod lesson_tests;
@@ -511,6 +512,18 @@ pub(crate) fn register(r: &mut Commands) {
             a.tips.view = View::Tip;
         }
         a.show_tips();
+    });
+    on_words(r, &["operandi.help.showWhere"], |a, c| {
+        let words = crate::command::tokens(c.rest).map_err(str::to_owned);
+        let args = words.and_then(|words| {
+            let keys = ["command"];
+            let args = operandi_core::command_args::bind("operandi.help.showWhere", &words, &keys)?;
+            args[0].map(str::to_owned).ok_or("Name a command".into())
+        });
+        match args {
+            Ok(line) => a.show_where(&line, &line),
+            Err(error) => a.refuse(&error),
+        }
     });
     on_words(r, &["operandi.help.lessons"], |a, c| {
         let words = crate::command::tokens(c.rest).map_err(str::to_owned);
