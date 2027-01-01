@@ -76,6 +76,29 @@ The commands are `operandi.physics.cloth.make preset:solidBody`, `operandi.physi
 
 To throw it, give it a **Start Velocity**, the same as a rigid body's: X 4 sends it off sideways at 4 m/s on the first frame, and gravity takes over from there.
 
+### Follow the animation (jiggle)
+
+A cloth or solid body can also follow its own item's animation: keys, a skin rig, morphs and Mesh Stack steps. Every point is pulled toward where the animation puts it by a spring. Where the pull is strong the body moves with its rig; where it is weak it lags behind, swings past and settles. That is the jiggle of flesh on a moving figure (a belly, cheeks, a tail), or a soft prop that should keep to its keyed shape.
+
+1. Make the mesh cloth or a solid body, and bind or animate it as usual.
+2. In the Cloth tab's **Follow Animation** section, turn on **Follow Animation**.
+3. Paint a weight map called **Follow** (or pick another in **Map**): 1 where the mesh should move exactly with its animation (near the bones), lower where it should jiggle (the lower, the looser), 0 where it is free. Without the map every point is pulled by the spring at the full **Frequency**, and none is held exactly.
+4. Set **Frequency**: how many times a second a fully weighted point swings back (3 Hz is loose flesh, 20 Hz and up holds tight). **Damping** is how soon it settles: 0 swings on, 1 settles without swinging past.
+
+The simulation starts from the animated shape at the solver's start frame, not from the base mesh. On a solid body the points inside follow too, by the motion of the mesh points nearest them, so the whole volume moves with the rig and only the weakly weighted flesh wobbles. Gravity, collisions and everything else still act, so a weak pull also sags under its weight. The animation may not change the mesh's point count while it plays.
+
+**Bones** hold flesh from the inside. Model the bone, skull or rib cage as a closed mesh inside the body and animate it (parent it to the rig or key it). Under **Follow Animation**, pick the mesh and choose **Add Bone**; **Remove** takes it off again. Every point inside a bone, or within **Bone Margin** of its surface, moves exactly with it, wherever it sits on the bone. The rest of the body is carried along by the solid's own stiffness, so flesh far from the bones lags and wobbles even without a Follow map. Bones work with **Frequency** 0 too, when only the bones should move the flesh. A bone's point count must not change while it plays.
+
+A [Muscle](../rigging/muscles.md) works as a bone too, since a bone is read as its Mesh Stack shapes it. Put muscles inside the solid body and add them as bones: as a muscle shortens, swells or tenses (its **Tension** keyed for a flex), it pushes the flesh round it out, and the solid carries the push on to the surface with its own softness and wobble.
+
+**Muscle Fibres** makes muscle bones pull as well as push. When a muscle bone is tensed (its **Tension** at 100% is fully fired), the flesh round it is drawn along the muscle toward its middle and swells round it, the way a flexed muscle gathers the flesh of an arm. **Muscle Fibres** is how much a fully fired muscle shortens the flesh, as a share of its length: 0 is off, 0.3 is a strong flex. The fibres reach about four muscle radii from the muscle's line and pull softly, so the solid's own stiffness still shapes the result. The pull grows with the muscle's **Tension**: a relaxed muscle doesn't hold the flesh at all, so it can still jiggle.
+
+**Slide** lets a layer keep to its animated surface but move along it. At 0 every point is pulled to its own place; at 1 only the pull out from or into the surface is left, so the layer rides out and in with what is under it but slides over it. Use it for skin: give the skin mesh its rig and **Muscle Push** as usual, make it cloth, turn on **Follow Animation** with **Slide** near 1, and it swells over the muscles and slides across them, bunching into folds where it is pushed together (more **Bend** gives broader folds). Slide works on the mesh's own points; the inside of a solid body follows in full.
+
+**Follow** picks what the points follow: **Own Animation**, or another cloth on the same Dynamics Solver. Pick the solid body of flesh there and the skin follows the flesh as it is simulated, jiggle and all, instead of its own animation. Each skin point keeps its distance from the flesh's surface under it; with **Slide** near 1 it slides over the flesh instead of keeping to one spot, and bunches where it is pushed together. Turn **Collisions** off on the skin when it sits right on the flesh, so the two don't push each other apart. The flesh is always simulated before the skin that follows it, so the skin keeps up with it each frame. The skin doesn't push back on the flesh.
+
+The commands are `operandi.physics.cloth.set attr:follow value:true`, and `attr:followFrequency`, `attr:followDamping`, `attr:followMap`, `attr:followBones` (an item id or a list such as `value:"3,5"`; `value:none` clears them) `attr:followBoneMargin` (metres) and `attr:followSlide` (0 to 1) , `attr:followFibres` (0 to 0.9) and `attr:followSurface` (a cloth item's id; `value:none` for its own animation).
+
 ## Pin points
 
 Pinned points don't fall: they move with the item.
