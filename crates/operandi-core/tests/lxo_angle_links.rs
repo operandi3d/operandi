@@ -352,6 +352,82 @@ fn a_division_by_zero_gives_an_angle_of_zero() {
     gives(e, ("Number", 90.), ("rot.X", 0.));
 }
 
+/// A Math divides by nothing smaller than this (RNB-20).
+const DIVISOR_ZERO: f64 = 1e-12;
+
+/// A Math, “Distance” / `divisor`, driving `to`. “Distance” is 100 times
+/// the limit, so a divisor at the limit would give 100.
+fn divide_by(divisor: &str, to: (u32, &str)) -> Editor {
+    let math = [word("operation", "div"), wire("output", to.0, to.1)];
+    let wires = [
+        wire("Distance", NODE, "input1"),
+        wire(divisor, NODE, "input2"),
+    ];
+    let mut e = import(&wires, &[], Some(("cmMathBasic", &math)));
+    let distance = key(&e, "Panel", "Distance");
+    animation::write(&mut e.scene, &distance, 100. * DIVISOR_ZERO).unwrap();
+    e
+}
+
+/// Divisors around the limit, in both signs, and what they give.
+fn around_the_limit() -> Vec<(f64, f64)> {
+    let sizes = [
+        (0., 0.),
+        (0.5, 0.),
+        (1., 0.),
+        (1.001, 100. / 1.001),
+        (2., 50.),
+    ];
+    let both = sizes.iter().flat_map(|&(b, v)| [(b, v), (-b, -v)]);
+    both.map(|(b, v)| (b * DIVISOR_ZERO, v)).collect()
+}
+
+/// A Math that converts is an Expression here, and still takes a tiny
+/// divisor as 0, like the Math that needs no conversion.
+#[test]
+fn a_tiny_divisor_counts_as_zero_with_and_without_an_angle() {
+    for (divisor, quotient) in around_the_limit() {
+        let plain = divide_by("Number", (OUT_MOVE, "pos.X"));
+        assert_eq!(plain.scene.animation.rig.pieces[0].kind, "mod.math");
+        gives(plain, ("Number", divisor), ("pos.X", quotient));
+
+        let turned = divide_by("Number", (OUT_TURN, "rot.X"));
+        assert_eq!(turned.scene.animation.rig.pieces[0].kind, "mod.expression");
+        let turn = quotient.to_radians();
+        gives(turned, ("Number", divisor), ("rot.X", turn));
+    }
+}
+
+/// The Math reads an angle in degrees, so the limit is in degrees too.
+#[test]
+fn a_tiny_angle_as_divisor_is_compared_in_degrees() {
+    // Away from the limit itself, which the conversion can round across.
+    for (divisor, quotient) in around_the_limit() {
+        if divisor.abs() != DIVISOR_ZERO {
+            let e = divide_by("Angle", (OUT_MOVE, "pos.X"));
+            gives(e, ("Angle", divisor.to_radians()), ("pos.X", quotient));
+        }
+    }
+}
+
+/// Only a Math has this rule. A formula that divides is left as written.
+#[test]
+fn an_expression_that_divides_is_left_as_written() {
+    let node = [
+        word("expression", "A / B"),
+        wire("output", OUT_MOVE, "pos.X"),
+    ];
+    let wires = [
+        wire("Number", NODE, "inputA"),
+        wire("Distance", NODE, "inputB"),
+    ];
+    let mut e = import(&wires, &[], Some(("Expression", &node)));
+    assert_eq!(e.scene.animation.rig.pieces[0].names["expr"], "A / B");
+    let distance = key(&e, "Panel", "Distance");
+    animation::write(&mut e.scene, &distance, DIVISOR_ZERO).unwrap();
+    gives(e, ("Number", 2. * DIVISOR_ZERO), ("pos.X", 2.));
+}
+
 /// Two wired numbers and no angle: still a Math you can edit.
 #[test]
 fn a_math_without_angles_stays_a_math() {
