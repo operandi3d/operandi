@@ -189,7 +189,7 @@ fn the_bevel_lesson_fits_this_version() {
 
 #[test]
 fn a_lesson_that_no_longer_fits_says_which_step_and_leaves_the_list() {
-    let mut lesson = Lesson::all()[0].clone();
+    let mut lesson = Lesson::clone(&Lesson::all()[0]);
     lesson.steps[2].show = vec!["Extrude".into()];
     let why = box_app().try_this_lesson(&lesson).unwrap_err();
     assert!(why.starts_with("step 3 (Start Bevel"), "{why}");
@@ -309,15 +309,18 @@ fn it_says_what_is_off_until_it_is_put_right() {
         t.a.execute(line);
         t.frame(vec![]);
         t.frame(vec![]);
-        t.a.tips.lessons.on.as_ref().unwrap().hint
+        t.a.tips.lessons.on.as_ref().unwrap().hint.clone()
     };
     let side = hint(
         &mut t,
         "operandi.select.elements layer:1 type:polygon mode:set numbers:0",
     );
-    assert!(side.is_some_and(|h| h.contains("side")), "{side:?}");
+    assert!(
+        side.as_ref().is_some_and(|h| h.contains("side")),
+        "{side:?}"
+    );
     let all = hint(&mut t, "Select All");
-    assert!(all.is_some_and(|h| h.contains("only")), "{all:?}");
+    assert!(all.as_ref().is_some_and(|h| h.contains("only")), "{all:?}");
     let right = "operandi.select.elements layer:1 type:polygon mode:set numbers:5";
     assert_eq!(hint(&mut t, right), None);
     assert_eq!(t.done(), 2);

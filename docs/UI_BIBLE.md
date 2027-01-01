@@ -1317,7 +1317,8 @@ Added 2026-11-14, the maintainer's OK.
   left, clear of the scene.
   **Show Me Where** rings the step's button, **Show Me** does the step and undoes
   it (**Next Step** and **Show the Rest** keep it going), **Skip Step** does it and
-  goes on. A step says what is off when it knows. Esc
+  goes on. A step says what is off when it knows. A lesson handed over through
+  the MCP Bridge says that AI wrote it and never joins the list. Esc
   drops the tool, as anywhere, and doesn't end a lesson, also in the window. A
   lesson that no longer fits the version leaves the list.
 - **UIC-182** **Changes in a popover apply live**, as you make them. No OK,

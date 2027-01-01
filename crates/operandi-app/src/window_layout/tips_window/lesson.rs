@@ -8,7 +8,7 @@
 use crate::*;
 use operandi_core::command_registry::{find, find_line};
 use serde::Deserialize;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 /// The files: name, text.
 const FILES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/lessons.rs"));
@@ -47,6 +47,9 @@ pub(super) struct Lesson {
     /// The file's name.
     #[serde(skip)]
     pub id: String,
+    /// Handed over by an AI, not one that ships (`lesson_outside.rs`).
+    #[serde(skip)]
+    pub from_ai: bool,
     /// `{key:Action}` in any text is that action's key, as in a tip.
     pub title: String,
     /// The command it teaches.
@@ -282,14 +285,14 @@ pub(super) struct Line<'a> {
 }
 
 impl Lesson {
-    pub(super) fn all() -> &'static [Lesson] {
-        static LESSONS: OnceLock<Vec<Lesson>> = OnceLock::new();
+    pub(super) fn all() -> &'static [Arc<Lesson>] {
+        static LESSONS: OnceLock<Vec<Arc<Lesson>>> = OnceLock::new();
         LESSONS.get_or_init(|| {
             let read = FILES.iter().filter_map(|(id, text)| {
                 // Every shipped file reads: `every_lesson_file_reads`.
                 let mut lesson: Lesson = serde_json::from_str(text).ok()?;
                 lesson.id = (*id).to_owned();
-                Some(lesson)
+                Some(Arc::new(lesson))
             });
             read.collect()
         })

@@ -18,8 +18,10 @@ use std::collections::VecDeque;
 const FRAMES: u8 = 2;
 /// Frames the list gets to scroll to it.
 const SCROLLS: u8 = 30;
-/// How long it stays when nobody clicks or types.
+/// How long it stays when nobody clicks or types, and when an AI points:
+/// the person has to come over from the chat first.
 const STAYS: f64 = 12.;
+const STAYS_LONG: f64 = 90.;
 /// The ring beats this long, then stands still.
 const BEATS: f64 = 1.8;
 const ROOM: f32 = 4.;
@@ -55,6 +57,7 @@ struct Looking {
     /// The folded section being drawn, opened for the search.
     section: Option<String>,
     over: bool,
+    stays: f64,
 }
 
 /// What makes two command lines the same command.
@@ -87,10 +90,7 @@ impl Operandi {
             }
         }
         let home = match tabs.front() {
-            Some(&tab) => Some(
-                self.user_tab_label(tab)
-                    .unwrap_or_else(|| tab.label().to_owned()),
-            ),
+            Some(&tab) => Some(self.tab_name(tab)),
             None => self.group_with(&wanted),
         };
         self.show_where.0 = Some(Looking {
@@ -108,7 +108,30 @@ impl Operandi {
             words: None,
             section: None,
             over: false,
+            stays: STAYS,
         });
+    }
+
+    /// As `show_where`, for someone who isn't looking at the window yet.
+    pub(crate) fn show_where_for_long(&mut self, line: &str) {
+        self.show_where(line, line);
+        if let Some(on) = &mut self.show_where.0 {
+            on.stays = STAYS_LONG;
+        }
+    }
+
+    /// Where the button turned out to be, once it is pointed at or the words
+    /// are up.
+    pub(crate) fn found_where(&self) -> Option<serde_json::Value> {
+        let on = self.show_where.0.as_ref().filter(|on| on.since.is_some())?;
+        let tab = self.category;
+        let in_tab = on.words.is_none() && self.form_runs(&self.tab_form(tab), &on.wanted);
+        Some(serde_json::json!({
+            "command": on.line,
+            "ringed": on.words.is_none(),
+            "tool_bar_tab": in_tab.then(|| self.tab_name(tab)),
+            "said": on.words,
+        }))
     }
 
     /// What it points at now, or says: for tests.
@@ -129,13 +152,17 @@ impl Operandi {
         items.into_iter().filter_map(key).collect()
     }
 
-    #[cfg(test)]
     pub(crate) fn show_where_on(&self) -> bool {
         self.show_where.0.is_some()
     }
 
     pub(crate) fn end_show_where(&mut self) {
         self.show_where.0 = None;
+    }
+
+    fn tab_name(&self, tab: Category) -> String {
+        let users = self.user_tab_label(tab);
+        users.unwrap_or_else(|| tab.label().to_owned())
     }
 
     /// The name of the tool bar form that has it, whose tab depends on the
@@ -174,7 +201,7 @@ impl Operandi {
         let Some(mut on) = self.show_where.0.take() else {
             return;
         };
-        let old = on.since.is_some_and(|since| now(ctx) - since > STAYS);
+        let old = on.since.is_some_and(|since| now(ctx) - since > on.stays);
         if on.over || old || ended(ctx) {
             return;
         }
@@ -186,7 +213,7 @@ impl Operandi {
                 self.next_place(ctx, &mut on);
             }
         } else {
-            let left = STAYS + 0.1 - (now(ctx) - on.since.unwrap_or_default());
+            let left = on.stays + 0.1 - (now(ctx) - on.since.unwrap_or_default());
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(left.max(0.)));
         }
         on.seen = false;
