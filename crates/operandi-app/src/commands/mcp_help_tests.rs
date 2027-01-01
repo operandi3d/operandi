@@ -74,6 +74,15 @@ fn a_lesson_handed_over_plays_and_says_how_far_it_got() {
     let _ = draw(&mut a, &ctx, SIZE, vec![]);
     let now = status(&mut a);
     assert_eq!(now["steps_done"], 1, "{now}");
+    let step = &now["step"];
+    assert_eq!(
+        (&step["number"], &step["at"]),
+        (&json!(2), &json!("3D View"))
+    );
+    assert!(step["text"].as_str().unwrap().contains("top"), "{now}");
+    assert!(!step["why"].as_str().unwrap().is_empty(), "{now}");
+    let first = now["steps"][0].as_str().unwrap();
+    assert!(!first.contains("{key:"), "their own key: {first}");
     assert!(
         now["hint"].as_str().unwrap().contains("only the top"),
         "{now}"
