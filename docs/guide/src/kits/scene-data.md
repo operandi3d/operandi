@@ -54,6 +54,15 @@ These choose what comes back:
 | `matrices="none"` | Leaves out the position of every scattered copy. |
 | `job="4"` | The scene as it was when that render started. A kit that [renders with a command](renderers.md#render-with-a-command) gets it from `job.scene_snapshot()`. |
 
+## Fill polygons the way Operandi does
+
+A mesh with polygons of more than four corners, or with concave quads, also
+has `cuts`. Each entry is `[polygon, corners]`: the polygon's index in
+`polygons`, and its triangles as a flat list, three corners per triangle.
+Corners count from 0 within the polygon, so each one keeps its normal and
+UV. Use them if your renderer fills concave polygons wrongly, for example
+over openings. A polygon without area has no entry.
+
 ## Follow scene changes from a render bridge
 
 Use `operandi.scene_snapshot(transforms=True)` in Python or run
