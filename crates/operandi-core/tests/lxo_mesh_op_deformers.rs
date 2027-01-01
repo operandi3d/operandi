@@ -231,6 +231,26 @@ fn a_hidden_source_still_feeds_the_step_that_reads_it() {
     }
 }
 
+/// An item the import doesn't bring in is listed in the report by its
+/// type, and the rest of the scene still comes in (M-12: skipped items
+/// are listed). The type names are made up.
+#[test]
+fn skipped_items_are_listed_by_type() {
+    let mut f = on_box("prim.cube.item", &[("sizeX", N(0.5))]);
+    f.item("madeUpNote.item", "Note", 30, &[], &[]);
+    f.item("madeUpNote.item", "Note 2", 31, &[], &[]);
+    f.item("madeUpBackdrop.item", "Backdrop", 32, &[], &[]);
+    let c = f.import();
+    let listed = |kind: &str| {
+        let notes = c.report.notes.iter().any(|n| n.contains(kind));
+        notes || left_out(&c, kind) > 0
+    };
+    for kind in ["madeUpNote.item", "madeUpBackdrop.item"] {
+        assert!(listed(kind), "{kind}: {:?} {:?}", c.report.notes, c.report.omissions);
+    }
+    assert_eq!(finished(&editor(c), "Box").0.len(), 8);
+}
+
 /// Without rows the steps run in the order they were made, and the report
 /// says so; with rows, the rows count (LMO-02, LMO-02b).
 #[test]
