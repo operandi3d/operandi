@@ -44,6 +44,27 @@ color = [0.8, 0.1, 0.1]
   kind = "color"
   default = [0.9, 0.8, 0.7]
 
+# A Shading Model of an ordinary Material, for this kit's renderer.
+[[renderer]]
+name = "gpu"
+label = "Test GPU"
+outputs = ["combined"]
+
+  [renderer.helper]
+  macos-aarch64 = "bin/helper"
+
+[[material]]
+name = "velvet"
+label = "Velvet"
+renderer = "matkit.gpu"
+
+  [[material.field]]
+  key = "weight"
+  label = "Weight"
+  kind = "percent"
+  default = 0.5
+  after = "Roughness"
+
 # Kit nodes and ports (#1412, tests/kit_material_nodes.rs).
 [[material]]
 name = "layered"
@@ -222,6 +243,43 @@ fn the_snapshot_names_the_kit_material_each_tag_uses() {
     let layer = &s["kit_layers"][id.to_string()];
     assert_eq!(layer["kind"], json!("matkit.paint"));
     assert_eq!(layer["values"]["flakes"], json!(0.25));
+}
+
+/// A surface whose Shading Model is a kit's says so in `shader`, with the
+/// kind's defaults; a plain Material over it takes the surface back.
+#[test]
+fn the_snapshot_gives_a_kit_shading_model() {
+    kit_on();
+    let mut e = Editor::default();
+    e.scene.new_mesh().unwrap();
+    let mut mesh = Mesh::box_mesh(glam::DVec3::ZERO, glam::DVec3::ONE, 0).unwrap();
+    mesh.faces[0].material = "Plain".into();
+    mesh.faces[1].material = "Red".into();
+    e.scene.items[0].mesh = mesh.into();
+    let tree = &mut e.scene.shader_tree;
+    let model = kit_materials::kind("matkit.velvet").expect("the model");
+    let base = tree
+        .nodes
+        .iter()
+        .find(|n| matches!(n.kind, NodeKind::Material(_)))
+        .expect("the base Material")
+        .id;
+    // "Red" has a plain Material of its own over the base.
+    let red = tree.ensure_material("Red", &Material::default()).unwrap();
+    assert_ne!(red, base);
+    let mut node = tree.get(base).unwrap().clone();
+    node.extras.kit = Some(Box::new(model.item()));
+    tree.replace(node).unwrap();
+    let text = scene_snapshot::answer(&e, "operandi.scene.snapshot", &Default::default())
+        .unwrap()
+        .unwrap();
+    let s: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        s["materials"]["Plain"]["shader"],
+        json!({"kind": "matkit.velvet", "version": 1, "values": {"weight": 0.5}})
+    );
+    assert!(s["materials"]["Red"].is_object());
+    assert!(s["materials"]["Red"].get("shader").is_none());
 }
 
 #[test]
