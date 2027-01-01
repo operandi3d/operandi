@@ -74,6 +74,9 @@ pub(super) fn apply(
     Ok(())
 }
 
+/// Channel name starts that are rotations, in radians.
+const ROTATIONS: [&str; 3] = ["rot.", "pivot.rot.", "pivot.rotComp."];
+
 /// Whether `key` holds an angle: a rotation, an angle user channel, or a
 /// step's angle setting. The file's links carry degrees: a plain number
 /// into an angle is a number of degrees, an angle into an angle passes
@@ -82,7 +85,9 @@ pub(super) fn apply(
 /// same rule as `angle_units::is_angle` on the modifier side, plus steps.
 pub(super) fn is_angle(scene: &Scene, key: &ChannelKey) -> bool {
     use crate::meshop_channels::{OpUnit, unit};
-    if key.channel.starts_with("rot.") {
+    // An item's rotation, and the pivot rows `anim_import::target` maps a
+    // pivot's or compensation's `rot.X` onto, are angles.
+    if ROTATIONS.iter().any(|r| key.channel.starts_with(r)) {
         return true;
     }
     let user = scene.animation.rig.user_channel(key.item, &key.channel);

@@ -64,6 +64,7 @@ const NAMES: &[&str] = &[
     "maxAngle",
     "Plain",
     "Turn",
+    "rot.X",
 ];
 
 fn number(name: &str, v: f64) -> Record {
@@ -103,6 +104,13 @@ fn typed(name: &str, ty: &str) -> Record {
         u32(d, 0);
         f32(d, 0.);
         u16(d, 0);
+    })
+}
+/// A string channel (`CHNS`), such as a transform item's `type`.
+fn words(name: &str, value: &str) -> Record {
+    record(b"CHNS", |d| {
+        text(d, name);
+        text(d, value);
     })
 }
 /// A channel link from this item's `channel` into `to`'s `input`.
@@ -524,6 +532,56 @@ fn an_angle_setting_into_a_plain_number_arrives_as_degrees() {
     f.item("detriangulate.meshop.item", DETRI, "", &step);
     let s = f.import().scene;
     assert!((shown(&s, "Angles", "Plain") - 30.).abs() < 1e-5);
+}
+
+const TURN: u32 = 6;
+const TURN_BACK: u32 = 7;
+/// A quarter turn, as the file stores an angle.
+const QUARTER: f64 = std::f64::consts::FRAC_PI_2;
+
+/// The Angles locator with a pivot rotation (a `sys` rotation with its
+/// inverse, which `anim_import::target` maps onto `pivot.rot.X`) holding
+/// `rot_x`, and a Detriangulate step whose Max Angle is `saved`.
+/// `pivot_wires` go on the pivot, `step_wires` on the step.
+fn pivot_angles(rot_x: f64, saved: f64, pivot_wires: &[Record], step_wires: &[Record]) -> Scene {
+    let mut f = File::new();
+    f.item("locator", ANGLES, "Angles", &[]);
+    let mut turn = vec![
+        words("type", "sys"),
+        link("xfrmCore", ANGLES, 0),
+        link("xfrmLocal", TURN_BACK, 0),
+        number("rot.X", rot_x),
+    ];
+    turn.extend_from_slice(pivot_wires);
+    f.item("rotation", TURN, "", &turn);
+    let back = [words("type", "inv"), link("xfrmCore", ANGLES, 0)];
+    f.item("rotation", TURN_BACK, "", &back);
+    mesh_with(&mut f);
+    let mut step = vec![
+        number("enable", 1.),
+        number("maxAngle", saved),
+        link("deformers", MESH, 0),
+    ];
+    step.extend_from_slice(step_wires);
+    f.item("detriangulate.meshop.item", DETRI, "", &step);
+    f.import().scene
+}
+
+#[test]
+fn a_pivot_rotation_into_an_angle_setting_passes_unchanged() {
+    let s = pivot_angles(QUARTER, 0., &[wire("rot.X", DETRI, "maxAngle")], &[]);
+    assert!((max_angle(&s) - QUARTER).abs() < 1e-6, "{}", max_angle(&s));
+    let s = reopen(&s);
+    assert!((max_angle(&s) - QUARTER).abs() < 1e-6, "{}", max_angle(&s));
+}
+
+#[test]
+fn an_angle_setting_into_a_pivot_rotation_passes_unchanged() {
+    let s = pivot_angles(0., THIRTY, &[], &[wire("maxAngle", TURN, "rot.X")]);
+    let turned = shown(&s, "Angles", "pivot.rot.X");
+    assert!((turned - THIRTY).abs() < 1e-6, "{turned}");
+    let turned = shown(&reopen(&s), "Angles", "pivot.rot.X");
+    assert!((turned - THIRTY).abs() < 1e-6, "{turned}");
 }
 
 // --- a step's on/off switch (Jason's op<id>.enabled) ------------------------
