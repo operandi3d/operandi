@@ -443,6 +443,16 @@ fn snapshot(
                 {
                     o.insert("kit_layer".into(), json!(id));
                 }
+                // The Shading Model of the surface, as the render snapshot
+                // gives it.
+                if let Some(shader) = p
+                    .kit
+                    .as_deref()
+                    .and_then(crate::shader_tree::ShaderTree::kit_shading_model)
+                    && let Value::Object(o) = &mut m
+                {
+                    o.insert("shader".into(), shader);
+                }
                 materials.insert(face.material.to_string(), m);
             }
         }
@@ -468,7 +478,12 @@ fn snapshot(
             "start": t.start.seconds(),
             "end": t.end.seconds(),
         },
-        "render": {"width": size[0], "height": size[1], "samples": scene.render.samples},
+        "render": {
+            "width": size[0],
+            "height": size[1],
+            "samples": scene.render.samples,
+            "transparent_film": scene.render.cycles.transparent_background,
+        },
         "camera": camera_id.and_then(|id| camera(scene, id, size)),
         "materials": materials,
         "environment": environment(scene),
@@ -904,6 +919,20 @@ mod tests {
         assert!(meshes[0]["revision"].as_str().is_some());
         assert_eq!(s["render"]["width"], json!(e.scene.render.frame[0]));
         assert!(s["materials"].as_object().is_some_and(|m| !m.is_empty()));
+    }
+
+    #[test]
+    fn the_snapshot_says_whether_the_background_is_transparent() {
+        let mut e = editor_with_cube();
+        assert_eq!(
+            ask(&e, json!({}))["render"]["transparent_film"],
+            json!(false)
+        );
+        e.scene.render.cycles.transparent_background = true;
+        assert_eq!(
+            ask(&e, json!({}))["render"]["transparent_film"],
+            json!(true)
+        );
     }
 
     /// A procedural base colour comes as an OSL shader beside the plain

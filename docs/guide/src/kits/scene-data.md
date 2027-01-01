@@ -28,7 +28,7 @@ print(scene["render"], len(scene["meshes"]))
 | Key | Holds |
 |---|---|
 | `time` | The current time, frame rate, start and end. |
-| `render` | The render size and samples. |
+| `render` | The render size and samples, and `transparent_film`: whether **Transparent Background** is on. |
 | `camera` | The render camera. |
 | `materials` | Each material tag's main values and image files. |
 | `environment` | The visible environment, or `null`. [More](#read-the-environment-from-a-scene-snapshot). |

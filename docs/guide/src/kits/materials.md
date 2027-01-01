@@ -196,6 +196,13 @@ for each wired port, the kit node layer that drives it (by id, as text).
 As for kit items, `values` has every value the kind declares, with
 defaults for any the layer doesn't have yet.
 
+A surface whose Shading Model is [your own](#a-shading-model-of-your-own)
+has `shader`, as in the [render snapshot](ors.md): its `kind`, `version`
+and `values`, and `mixed: true` when another Material shows through. The
+other values of the entry are the Material's settings. Use `shader`, not
+`kit_layer`, for a Shading Model: a plain Material over it takes the
+surface back.
+
 Material entries can also include `albedo_tex`, `roughness_tex`, `metallic_tex`,
 `specular_tex`, `bump_tex` and `normal_tex`, each giving an image path.
 For a layered input, the path identifies the first image it uses. The

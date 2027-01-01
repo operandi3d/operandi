@@ -303,6 +303,23 @@ impl ShaderTree {
         topmost(self, ctx)
     }
 
+    /// `shader` of a material in the scene snapshot: a folded surface's
+    /// Shading Model when a loaded kit's `[[material]]` with `renderer` is
+    /// it, with the kind's defaults filled in. `mixed` only when another
+    /// Material shows through, as in the render snapshot.
+    pub fn kit_shading_model(shader: &crate::shader_eval::KitShader) -> Option<Value> {
+        let kind = kind(&shader.kind).filter(|k| k.renderer.is_some())?;
+        let mut out = json!({
+            "kind": shader.kind,
+            "version": shader.version,
+            "values": kind.values_of(&shader.values),
+        });
+        if shader.mixed {
+            out["mixed"] = json!(true);
+        }
+        Some(out)
+    }
+
     pub fn kit_layers_snapshot(&self) -> Value {
         snapshot(self)
     }
