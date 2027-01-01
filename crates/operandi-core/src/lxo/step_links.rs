@@ -24,6 +24,15 @@ const LOST: &str = "channel links between channels Operandi doesn't have not imp
 /// its rework, #2863), so the rig node would see its stored value instead.
 const RIG_NODE: &str = "wires between a Mesh Operation setting and a rig node not imported (the rig node uses its own value)";
 
+/// A step's Round Level setting, which Operandi keeps as segments.
+const ROUND_LEVEL: &str = "level";
+
+/// The segments a Round Level drives: 2 per level, one at level 0, as the
+/// stack import turns the stored level (EBC-B3-02). A level is a whole
+/// number, cut towards zero (PL-C4 whole-number rule; provisional until
+/// that rule is reviewed).
+const LEVEL_TO_SEGMENTS: &str = "max(1, 2 * trunc(A))";
+
 /// Whether Modo item `id` is (part of) a Mesh Operation.
 pub(super) fn on_step(items: &BTreeMap<u32, RawItem>, id: u32) -> bool {
     items
@@ -56,20 +65,27 @@ pub(super) fn apply(
                 true => (l.from, &l.from_channel),
                 false => (l.to, &l.to_channel),
             };
-            if end(scene, items, steps, id, channel).is_some() {
+            let setting = end(scene, items, steps, id, channel)
+                .or_else(|| round_level(scene, items, steps, id, channel));
+            if setting.is_some() {
                 *report.omissions.entry(RIG_NODE.into()).or_default() += 1;
             }
             continue;
         }
-        let (Some(from), Some(to)) = (
-            end(scene, items, steps, l.from, &l.from_channel),
-            end(scene, items, steps, l.to, &l.to_channel),
-        ) else {
+        let from = end(scene, items, steps, l.from, &l.from_channel);
+        if let Some(to) = round_level(scene, items, steps, l.to, &l.to_channel) {
+            match from {
+                Some(from) => link(scene, &from, to, Some(LEVEL_TO_SEGMENTS.into())),
+                None => *report.omissions.entry(LOST.into()).or_default() += 1,
+            }
+            continue;
+        }
+        let (Some(from), Some(to)) = (from, end(scene, items, steps, l.to, &l.to_channel)) else {
             *report.omissions.entry(LOST.into()).or_default() += 1;
             continue;
         };
-        let factor = conversion(scene, &from, &to);
-        link(scene, &from, to, factor);
+        let expr = conversion(scene, &from, &to).map(|f| format!("A * {f}"));
+        link(scene, &from, to, expr);
     }
     Ok(())
 }
@@ -106,22 +122,22 @@ fn conversion(scene: &Scene, from: &ChannelKey, to: &ChannelKey) -> Option<f64> 
     }
 }
 
-/// A link from `from` driving `to`: direct, or an Expression that converts
-/// by `factor`, as `rig_import` makes for items.
-fn link(scene: &mut Scene, from: &ChannelKey, to: ChannelKey, factor: Option<f64>) {
+/// A link from `from` driving `to`: direct, or an Expression of `A` that
+/// converts it, as `rig_import` makes for items.
+fn link(scene: &mut Scene, from: &ChannelKey, to: ChannelKey, expr: Option<String>) {
     let id = scene.next_id;
     scene.next_id += 1;
-    let mut p = match factor {
+    let mut p = match expr {
         None => {
             let mut p = Piece::new(id, "link", to.item, vec![from.item]);
             p.names.insert("driver".into(), from.channel.clone());
             p.names.insert("mode".into(), "direct".into());
             p
         }
-        Some(f) => {
+        Some(expr) => {
             let mut p = Piece::new(id, "mod.expression", to.item, Vec::new());
             p.names.insert("in.A".into(), from.text());
-            p.names.insert("expr".into(), format!("A * {f}"));
+            p.names.insert("expr".into(), expr);
             p
         }
     };
@@ -143,6 +159,24 @@ fn end(
         return scene.item(key.item).is_some().then_some(key);
     }
     let key = steps.channel(items, id, channel)?;
+    let read = crate::meshop_channels::read(scene, key.item, &key.channel);
+    read.flatten().is_some().then_some(key)
+}
+
+/// The segments setting a link into step `id`'s Round Level drives, when
+/// the step has one ([`LEVEL_TO_SEGMENTS`] converts). Keys on a Round
+/// Level are still left out by `Steps::channel`.
+fn round_level(
+    scene: &Scene,
+    items: &BTreeMap<u32, RawItem>,
+    steps: &Steps,
+    id: u32,
+    channel: &str,
+) -> Option<ChannelKey> {
+    if channel != ROUND_LEVEL || !on_step(items, id) {
+        return None;
+    }
+    let key = steps.channel(items, id, "segs")?;
     let read = crate::meshop_channels::read(scene, key.item, &key.channel);
     read.flatten().is_some().then_some(key)
 }

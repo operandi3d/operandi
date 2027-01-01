@@ -24,3 +24,11 @@
   an angle is degrees, an angle into an angle passes unchanged. Agreed:
   `angle_units::is_angle` (the angle-links import fix) gains step settings,
   and whichever lands second switches this over to it.
+- Round Level links (branch lxo-round-level-links, on lxo-mesh-op-links):
+  a link into a step's `level` drives `op<id>.segments` through an
+  Expression, `max(1, 2 * trunc(A))`, the same 2 L (one at 0) as the
+  stored level (EBC-B3-02); the cut towards zero is PL-C4's whole-number
+  rule, provisional until that rule is reviewed. Keys on a Round Level are
+  still left out. A rig node wired into it is reported like other step
+  settings. Tests: `a_round_level_and_width_from_controls_bevel_the_box`,
+  `the_bevel_follows_its_level_and_width_controls`. Not checked by hand.

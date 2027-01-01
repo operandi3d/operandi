@@ -65,6 +65,11 @@ const NAMES: &[&str] = &[
     "Plain",
     "Turn",
     "rot.X",
+    "mode",
+    "inset",
+    "level",
+    "Width",
+    "Level",
 ];
 
 fn number(name: &str, v: f64) -> Record {
@@ -664,4 +669,105 @@ fn importing_switched_steps_undoes_and_redoes() {
     assert_eq!(e.scene.items.len(), before);
     e.dispatch(Command::Redo).unwrap();
     assert_eq!(points(&reopen(&e.scene)), 16);
+}
+
+// --- a Round Level driven by a control --------------------------------------
+
+const BEVEL: u32 = 31;
+/// Made-up control values, not from any user's scene.
+const WIDTH: f64 = 0.1;
+const LEVEL: f64 = 2.;
+
+/// A 1 m box with an Edge Bevel after it whose own width and Round Level
+/// are 0, as a file saves them when controls supply both: a Width and a
+/// Level control wired into the bevel's `inset` and `level`.
+fn driven_bevel() -> Scene {
+    let mut f = File::new();
+    f.item(
+        "locator",
+        CONTROLS,
+        "Controls",
+        &[
+            user("Width"),
+            number("Width", WIDTH),
+            // A plain number, so a fraction reaches the link.
+            typed("Level", "float"),
+            number("Level", LEVEL),
+            wire("Width", BEVEL, "inset"),
+            wire("Level", BEVEL, "level"),
+        ],
+    );
+    mesh_with(&mut f);
+    // Row 0 is the top of the list and runs last (LMO-02): the box is
+    // row 1, the bevel row 0.
+    let mut cube = box_record([1., 1., 1.], 0., &[]);
+    cube.retain(|(id, _)| id != b"LINK");
+    cube.push(link("deformers", MESH, 1));
+    f.item("prim.cube.item", BOX, "", &cube);
+    let bevel = [
+        number("enable", 1.),
+        number("mode", 0.),
+        number("inset", 0.),
+        number("level", 0.),
+        link("deformers", MESH, 0),
+    ];
+    f.item("edge.bevel.item", BEVEL, "", &bevel);
+    let c = f.import();
+    let lost = "channel links between channels Operandi doesn't have not imported";
+    assert_eq!(c.report.omissions.get(lost), None, "{:?}", c.report.omissions);
+    c.scene
+}
+
+/// The bevel step's shown Segments.
+fn segments(s: &Scene) -> f64 {
+    let item = s.items.iter().find(|i| i.name == "Shape").unwrap();
+    let ops = &item.mesh_stack.as_ref().unwrap().ops;
+    let op = ops.iter().find(|o| o.kind.type_id() == "edge.bevel.item");
+    shown(s, "Shape", &format!("op{}.segments", op.expect("a bevel").id))
+}
+
+/// The evaluated mesh's points, for telling two shapes apart.
+fn points(s: &Scene) -> Vec<[f64; 3]> {
+    let e = Editor {
+        scene: s.clone(),
+        ..Default::default()
+    };
+    let t = e.evaluated(Purpose::Final);
+    let m = &t.items.iter().find(|i| i.is_mesh()).expect("a mesh").mesh;
+    m.vertices.iter().map(|v| [v.x, v.y, v.z]).collect()
+}
+
+#[test]
+fn a_round_level_and_width_from_controls_bevel_the_box() {
+    let s = driven_bevel();
+    // Round Level 2 is four segments (EBC-B3-02), although the step's own
+    // level is 0.
+    assert_eq!(segments(&s), 4.);
+    let (count, _, b) = shape(&s);
+    assert!(count > 8, "the bevel appears: {count} points");
+    assert!(close(b, centred(1., 1., 1.)), "{b:?}");
+    let s = reopen(&s);
+    assert_eq!(segments(&s), 4.);
+    assert_eq!(shape(&s).0, count, "the same bevel after reopening");
+}
+
+#[test]
+fn the_bevel_follows_its_level_and_width_controls() {
+    let base = driven_bevel();
+    let level = control(&base, "Level");
+    let before = shape(&base).0;
+    // Level 0 is one segment; a fraction or a negative level is cut
+    // towards zero (the whole-number rule); never fewer than one.
+    for (v, want) in [(0., 1.), (1., 2.), (3., 6.), (2.7, 4.), (-1., 1.)] {
+        let mut s = base.clone();
+        animation::write(&mut s, &level, v).unwrap();
+        assert_eq!(segments(&s), want, "level {v}");
+    }
+    let mut s = base.clone();
+    animation::write(&mut s, &level, 3.).unwrap();
+    assert!(shape(&s).0 > before, "more segments, more points");
+    let mut s = base.clone();
+    animation::write(&mut s, &control(&base, "Width"), 2. * WIDTH).unwrap();
+    assert_eq!(shape(&s).0, before, "the same segments");
+    assert_ne!(points(&s), points(&base), "a wider bevel");
 }
