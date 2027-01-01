@@ -69,9 +69,12 @@ fn every_command_has_words_fit_for_the_card() {
 fn it_opens_the_guide_page_the_lesson_or_points_at_the_button() {
     let (mut a, ctx) = with_card("Bevel", true);
     assert_eq!(buttons(), ["Start Lesson", "Open Guide Page"]);
+    let delay = |ctx: &Context| ctx.style().interaction.tooltip_delay;
+    assert!(delay(&ctx) > 60., "no tooltip over the card");
     press(&mut a, &ctx, "Open Guide Page");
     assert_eq!(a.opened_url.take(), Some(help_url("Bevel")));
-    assert!(a.help_mode.card.is_none());
+    let _ = draw(&mut a, &ctx, SIZE, vec![]);
+    assert!(delay(&ctx) < 2. && a.help_mode.card.is_none());
     assert!(!a.editor.session.has_active_task(), "Bevel didn't start");
 
     let (mut a, ctx) = with_card("Edge Bevel", false);
@@ -112,10 +115,16 @@ fn a_click_elsewhere_or_a_key_closes_it_and_esc_does_only_that() {
 
 #[test]
 fn it_says_why_the_command_cannot_run() {
-    let (mut a, _) = (box_app(), ());
-    a.execute("Items");
-    let why = a.line_state("Edge Bevel").unwrap().unavailable;
-    a.execute("Edges");
-    let now = a.line_state("Edge Bevel").unwrap().unavailable;
-    assert!(why.is_some() && now.is_none(), "{why:?} {now:?}");
+    let (mut a, ctx) = with_card("Remesh", true);
+    let height = |a: &Operandi| a.help_mode.card.as_ref().unwrap().area.unwrap().height();
+    let free = height(&a);
+    a.execute("Polygons");
+    a.execute("Bevel");
+    let state = a.line_state("Remesh").unwrap();
+    assert!(state.unavailable.is_some());
+    a.show_help_card("Remesh", Some(pos2(600., 400.)), true);
+    for _ in 0..2 {
+        let _ = draw(&mut a, &ctx, SIZE, vec![]);
+    }
+    assert!(height(&a) > free, "a line more, with the reason");
 }

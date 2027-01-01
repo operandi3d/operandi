@@ -59,10 +59,13 @@ Version 1, 2026-11-07. Behaviour only. Open questions and exceptions are tracked
   there is no room. It covers no view. Messages stay in the message line.
   (The maintainer, 2026-12-31.) [OP]
 - **UIC-06** Context help: F1, or a Help menu entry, enters help mode. The
-  cursor becomes a question mark and the next click on any control opens
-  the help page for that control instead of using it. Esc or right-click
-  leaves help mode without opening anything [OP]. The Help menu also opens
-  the help index. [ref]
+  cursor becomes a question mark and the next click on any control shows a
+  small card about it instead of using it: what it is, its key, why it can't run
+  now if it can't, and buttons for its lesson, its place on screen and its guide
+  page. A click elsewhere or any key closes the card. Something with no words
+  opens its guide page at once. Esc or right-click leaves help mode without
+  opening anything [OP]. The Help menu also opens the help index. [ref]
+  (The card: Jason, 2027-01-01.)
 - **UIC-07** Right-click never shows an empty menu. If nothing applies to
   what's under the pointer, right-click does nothing. [ref]
 

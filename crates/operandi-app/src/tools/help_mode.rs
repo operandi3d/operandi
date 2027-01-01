@@ -257,6 +257,14 @@ impl Operandi {
     /// or keep the question-mark pointer.
     pub(crate) fn help_mode_after_compose(&mut self, ctx: &Context) {
         self.help_card_frame(ctx);
+        let card = self.help_mode.card.is_some();
+        if crate::toolbar_mode::hush_tooltips(card) {
+            self.input_preferences.options.apply_style(ctx);
+            // Right after one tooltip the next skips the wait.
+            let usual = egui::style::Interaction::default().tooltip_grace_time;
+            let grace = if card { 0. } else { usual };
+            ctx.style_mut(|s| s.interaction.tooltip_grace_time = grace);
+        }
         let regions = std::mem::take(&mut self.help_mode.regions);
         if !self.help_mode.on {
             return;

@@ -7,6 +7,8 @@
 use super::help_mode::COMMAND;
 use crate::*;
 use operandi_core::command_registry::{Entry, find};
+use std::collections::HashMap;
+use std::sync::OnceLock;
 
 /// Title, first paragraph, help ids.
 type Page = (&'static str, &'static str, &'static [&'static str]);
@@ -47,8 +49,12 @@ thread_local! {
 fn name_of(entry: &Entry) -> String {
     let names = entry.aliases.iter().chain(&entry.spelled);
     let mut phrases = [&entry.name].into_iter().chain(names);
-    let phrase = phrases.find(|n| !n.contains('.') && n.starts_with(char::is_uppercase));
-    phrase.map_or_else(|| spaced(entry.name), |name| (*name).to_owned())
+    // "Smoothing Group Manager..." is a phrase too.
+    let phrase = phrases.find_map(|name| {
+        let name = name.trim_end_matches('.');
+        (!name.contains('.') && name.starts_with(char::is_uppercase)).then_some(name)
+    });
+    phrase.map_or_else(|| spaced(entry.name), str::to_owned)
 }
 
 /// "Report Bug" for `operandi.help.reportBug`.
@@ -84,28 +90,61 @@ fn shortened(words: &str) -> &str {
     last.map_or(words, |end| &words[..end])
 }
 
+/// One key for every spelling of a command, so ids compare quickly.
+fn key_of(id: &str) -> String {
+    find(id).map_or(id, |e| e.name).to_lowercase()
+}
+
+/// The page about `id`. A page lists more ids than it is about: that is its
+/// title if it lists it, its first, and the places that aren't commands, such
+/// as the 3D view.
+fn page_about(id: &str) -> Option<&'static Page> {
+    static ABOUT: OnceLock<HashMap<String, &'static Page>> = OnceLock::new();
+    let about = ABOUT.get_or_init(|| {
+        let mut about = HashMap::new();
+        for page in PAGES {
+            let (title, _, ids) = page;
+            let title = key_of(title);
+            if ids.iter().any(|id| key_of(id) == title) {
+                about.entry(title).or_insert(page);
+            }
+        }
+        for page in PAGES {
+            about.entry(key_of(page.2[0])).or_insert(page);
+        }
+        for page in PAGES {
+            for place in page.2.iter().filter(|id| find(id).is_none()) {
+                about.entry(key_of(place)).or_insert(page);
+            }
+        }
+        about
+    });
+    about.get(&key_of(id)).copied()
+}
+
 /// Title and words for help id `id`, if there are any.
 pub(super) fn words_for(id: &str) -> Option<(String, String)> {
     let entry = find(id);
-    let same = |other: &str| {
-        other.eq_ignore_ascii_case(id)
-            || entry.is_some_and(|e| find(other).is_some_and(|o| o.name == e.name))
-    };
-    let pages = || {
-        PAGES
-            .iter()
-            .filter(|(_, _, ids)| ids.iter().any(|i| same(i)))
-    };
-    // A page lists more ids than it is about: the first, and its title.
-    let about = pages()
-        .find(|(title, ..)| same(title))
-        .or_else(|| pages().find(|(_, _, ids)| same(ids[0])));
     let title = || entry.map_or_else(|| id.to_owned(), name_of);
-    if let Some((_, words, _)) = about {
+    if let Some((_, words, _)) = page_about(id) {
         return Some((title(), shortened(words).to_owned()));
     }
     let help = entry.map(|e| e.help).filter(|help| !help.is_empty());
     help.map(|help| (title(), help.to_owned()))
+}
+
+/// A tooltip that is open at `at` stays while the pointer rests there, over
+/// the card. egui closes it when a popup opens in its layer, so an empty one
+/// does, for this frame.
+fn close_tooltip(ctx: &Context, at: Pos2) {
+    // The panels are no area of their own: they are the background.
+    let layer = ctx
+        .layer_id_at(at)
+        .unwrap_or_else(egui::LayerId::background);
+    egui::Popup::new(Id::new("help-card-hush"), ctx.clone(), at, layer)
+        .open(true)
+        .frame(egui::Frame::NONE)
+        .show(|_| {});
 }
 
 impl Operandi {
@@ -142,6 +181,9 @@ impl Operandi {
         {
             ctx.request_repaint();
             return;
+        }
+        if let (None, Some(at)) = (card.area, card.at) {
+            close_tooltip(ctx, at);
         }
         let view = if self.viewport_rect.is_positive() {
             self.viewport_rect
