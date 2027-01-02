@@ -792,6 +792,12 @@ pub fn picture_size(path: &std::path::Path) -> crate::Result<(u32, u32)> {
     ))
 }
 
+/// Width and height of any picture file Load Image takes (HDR, EXR, PNG,
+/// JPEG, TIFF ...), read from its header as the app's Load Image does.
+pub fn any_picture_size(path: &std::path::Path) -> crate::Result<(u32, u32)> {
+    image::image_dimensions(path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
 /// Reads a node graph file. A material using a node outside the N1 node
 /// set is refused whole, with a message naming the node (NM-05, NM-T4);
 /// the file's other materials still import. `base` is the folder relative
