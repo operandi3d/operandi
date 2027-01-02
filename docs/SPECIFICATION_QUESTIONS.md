@@ -6550,7 +6550,8 @@ provisional until the measured v2.
   where the tool put it. Nothing in between: it stays where the tool put it.
 - **BG-Q10 Esc.** Esc over a view clears it when no tool edit is in progress
   (no applied live tool, empty Pen draft, no Draw tool or brush) and does
-  nothing else; an armed tool stays for the next Esc.
+  nothing else; an armed tool stays for the next Esc. *Replaced 2027-01-02
+  by BG-Q14 (`questions/background-constraint.md`): the tool goes first.*
 - **BG-Q11 Names.** *Answered (registry thread, 2026-11-13).* The tool is
   `const.bg` (`tool.set const.bg on`, which the Edit ▸ Snapping entry
   runs); attrs geometry, bkgOffset, negative, dblSided, handle, target.
@@ -6581,7 +6582,8 @@ provisional Operandi choices.
   turning one on or off never changes the other.
 - **MC-Q4 Esc.** Provisional: only with no tool edit in progress (no
   applied live tool, empty Pen draft, no Draw tool or brush), as BG-Q10;
-  the settings are kept for the next turn-on.
+  the settings are kept for the next turn-on. *Replaced 2027-01-02 by
+  BG-Q14: the tool goes first.*
 - Saved settings: everything but Target Item (it names an item of one
   scene) is kept in `mesh-constraint-preferences.json`; the on/off state
   starts off each launch. Is the on state meant to survive a relaunch?

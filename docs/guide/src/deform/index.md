@@ -21,7 +21,8 @@ blends smoothly into place.
   falloff's **Scale** sets the size of its lumps).
 - **Esc** in the view drops the tool first and keeps the falloff, so you can
   switch tools with the same falloff. With no tool on, **Esc** clears the
-  falloff and sets the **Action Center** to **(none)** in one press.
+  falloff, sets the **Action Center** to **(none)** and turns **Constrain to
+  Background** off, all in one press.
 - Falloffs also shape the [Cube](../modeling/cube.md),
   [Sphere](../modeling/sphere.md) and [Cylinder](../modeling/cylinder.md)
   while you make them.

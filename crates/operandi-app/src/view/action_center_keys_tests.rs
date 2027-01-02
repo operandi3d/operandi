@@ -149,7 +149,7 @@ fn escape_drops_tool_then_falloff_and_center_then_selection_then_items() {
     escape(&mut a, &ctx);
     assert_eq!(a.editor.spatial_falloff, None);
     assert_eq!(a.editor.action_context, ActionContext::default());
-    assert_eq!(a.status, "Falloff and Action Center cleared");
+    assert_eq!(a.status, "Cleared: Falloff, Action Center");
     assert!(!a.editor.scene.selection.vertices.is_empty());
 
     escape(&mut a, &ctx);
@@ -158,6 +158,41 @@ fn escape_drops_tool_then_falloff_and_center_then_selection_then_items() {
 
     escape(&mut a, &ctx);
     assert_eq!(a.editor.scene.selection.item, None, "{}", a.status);
+}
+
+/// ESC-12, ESC-15: Constrain to Background stays while Esc drops the tool,
+/// then goes in the same press as the falloff and the Action Center.
+#[test]
+fn escape_clears_the_background_constraint_with_the_falloff_and_center() {
+    let ctx = Context::default();
+    let mut a = selected_box_with(&ctx, "action center local");
+    add_falloff(&mut a);
+    a.toggle_background_constraint();
+    a.activate(Tool::Move);
+    escape(&mut a, &ctx);
+    assert!(!a.editor.session.has_active_task(), "{}", a.status);
+    assert!(a.editor.background_constraint.is_some(), "{}", a.status);
+    assert!(a.editor.spatial_falloff.is_some());
+    escape(&mut a, &ctx);
+    assert_eq!(a.editor.background_constraint, None, "{}", a.status);
+    assert_eq!(a.editor.spatial_falloff, None);
+    assert_eq!(a.editor.action_context, ActionContext::default());
+    assert!(!a.editor.scene.selection.vertices.is_empty());
+}
+
+/// ESC-12: a falloff the tool brought itself goes in the tool's own press.
+#[test]
+fn escape_drops_soft_move_with_its_own_falloff() {
+    let ctx = Context::default();
+    let mut a = selected_box_with(&ctx, "action center local");
+    a.clear_action_center();
+    a.execute("soft move");
+    assert!(a.editor.session.has_active_task(), "{}", a.status);
+    assert!(a.editor.spatial_falloff.is_some(), "{}", a.status);
+    escape(&mut a, &ctx);
+    assert!(!a.editor.session.has_active_task(), "{}", a.status);
+    assert_eq!(a.editor.spatial_falloff, None, "{}", a.status);
+    assert!(!a.editor.scene.selection.vertices.is_empty());
 }
 
 /// Tools that aren't editor tasks go first too: with an Action Center and a

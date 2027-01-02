@@ -192,7 +192,7 @@ impl ToolFields for BackgroundFields {
     }
     fn form(app: &Operandi, p: &BackgroundConstraint) -> ToolForm<BackgroundConstraint> {
         let mut f = background_form(app, p, true);
-        f.note("Esc with no tool edit in progress turns it off (Mesh Constraint button).");
+        f.note("Esc with no tool on turns it off (Mesh Constraint button).");
         f
     }
     fn publish(app: &mut Operandi, p: BackgroundConstraint) -> Result<()> {
@@ -293,22 +293,6 @@ impl Operandi {
                 "off"
             }
         );
-    }
-    /// Esc over a view with the constraint on and no tool edit under way
-    /// (no live tool edit, Pen draft, draw tool or brush): it goes, its
-    /// settings kept, and nothing else happens (MC-04, MC-Q4; BG-Q10).
-    pub(crate) fn escape_clears_background_constraint(&self) -> bool {
-        self.editor.background_constraint.is_some()
-            && !self.editor.session.live.as_ref().is_some_and(|l| l.applied)
-            && self
-                .editor
-                .session
-                .pen_draft
-                .as_ref()
-                .is_none_or(|d| d.points().is_empty())
-            && self.draw.is_none()
-            && self.utility.is_none()
-            && self.sculpt.brush.is_none()
     }
     /// Record the view a press happens in, for Screen Axis.
     pub(crate) fn note_constraint_view(&mut self) {
