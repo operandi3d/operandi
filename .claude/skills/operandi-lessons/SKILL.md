@@ -55,22 +55,22 @@ Values are in meters, whatever unit the panel shows.
 
 ```json
 {
-  "title": "Bevel: a raised, tapered top",
+  "title": "Bevel: a rim and a recess",
   "about": "Bevel",
   "scene": ["Cube Unit"],
-  "goal": "Give the cube a raised top that is smaller than its base.",
-  "finished": "Done. That's a bevel.",
+  "goal": "Turn the cube into a block with a rim and a recess.",
+  "finished": "Done. The same two drags make keys, trays and frames.",
   "steps": [
     {
       "text": "Switch to Polygons ({key:Polygons}).",
-      "why": "Bevel works on polygons, so a click has to pick one.",
+      "why": "Bevel works on whole polygons here.",
       "at": "Polygons",
       "show": ["Polygons"],
       "done": { "mode": "Polygons" }
     },
     {
       "text": "Click the top of the cube.",
-      "why": "With nothing selected, Bevel would take every polygon.",
+      "why": "Only selected polygons change. With nothing selected, Bevel takes them all.",
       "short": "Press {key:Polygons} and click the top of the cube.",
       "at": "3D View",
       "mark": { "polygon": 5 },
