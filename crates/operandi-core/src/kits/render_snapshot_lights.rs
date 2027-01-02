@@ -19,6 +19,25 @@ pub fn lights(scene: &crate::Scene, notes: &mut Vec<String>) -> Vec<Light> {
         .collect()
 }
 
+/// The Light Linking a surface's evaluated Shader asks for, as both
+/// snapshots give it on the material (`light_links`); `None` when the
+/// Shader names no light group or its group is gone.
+pub fn shader_light_links(
+    shader: &crate::shader_tree::ShaderChannels,
+    scene: &crate::Scene,
+) -> Option<LightLinks> {
+    let m = &shader.more;
+    let group = m.light_group.filter(|g| scene.group(*g).is_some())?;
+    Some(LightLinks {
+        mode: match m.link_mode {
+            LinkMode::Include => "include",
+            LinkMode::Exclude => "exclude",
+        }
+        .into(),
+        items: scene.group_members(group),
+    })
+}
+
 /// `item`'s light as [`lights`] gives it; `None` when it isn't a light,
 /// doesn't render or has no usable world frame.
 pub fn light(scene: &crate::Scene, item: &crate::Item, notes: &mut Vec<String>) -> Option<Light> {

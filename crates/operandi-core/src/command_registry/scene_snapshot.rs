@@ -767,6 +767,10 @@ fn material(scene: &crate::Scene, p: &Principled) -> Value {
     if let Some(path) = p.normal_map.as_ref().and_then(|e| image_of(scene, e)) {
         m.insert("normal_tex".into(), json!(path));
     }
+    // The Shader's Light Linking, as ORS gives it (#3240).
+    if let Some(links) = crate::kits::render_snapshot_lights::shader_light_links(&p.shader, scene) {
+        m.insert("light_links".into(), json!(links));
+    }
     Value::Object(m)
 }
 
@@ -937,6 +941,41 @@ mod tests {
         let m = material(&e.scene, &p);
         let code = m["albedo_osl"].as_str().expect("osl");
         assert!(code.contains("shader OperandiTexture(") && code.contains("op_pat(0,"));
+    }
+
+    /// #3240: a Shader's Light Linking comes on its materials as in ORS
+    /// (`mode`, `items`), and is absent without a rule.
+    #[test]
+    fn a_shaders_light_linking_comes_on_its_materials() {
+        use crate::camera_light::{LightKind, LightSettings, LinkMode};
+        use crate::shader_tree::NodeKind;
+        let mut e = editor_with_cube();
+        let first_links = |s: &Value| {
+            let materials = s["materials"].as_object().expect("materials");
+            materials.values().next().expect("a material")["light_links"].clone()
+        };
+        assert_eq!(first_links(&ask(&e, json!({}))), Value::Null);
+        let lamp = e
+            .scene
+            .add_light(LightSettings::new(LightKind::Area), Default::default())
+            .expect("light");
+        let group = e.scene.new_group(Some("Key"), &[lamp]).expect("group");
+        let shader = e
+            .scene
+            .shader_tree
+            .nodes
+            .iter_mut()
+            .find_map(|n| match &mut n.kind {
+                NodeKind::Shader(s) => Some(s),
+                _ => None,
+            })
+            .expect("a Shader");
+        shader.more.light_group = Some(group);
+        shader.more.link_mode = LinkMode::Exclude;
+        assert_eq!(
+            first_links(&ask(&e, json!({}))),
+            json!({"mode": "exclude", "items": [lamp]})
+        );
     }
 
     #[test]
