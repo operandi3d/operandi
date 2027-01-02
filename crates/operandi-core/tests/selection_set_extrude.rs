@@ -220,10 +220,13 @@ fn spikes_tip_and_triangles_join_the_sets() {
     assert_eq!(out.attributes.edge_sets["Set"], [(5, 6)].into());
 }
 
+/// Corner weights by point, and the tip's.
+type WeightCase = (&'static [(u32, f64)], Option<f64>);
+
 /// EXS-23, EXS-24: both ways a mesh can hold a weight map.
 #[test]
 fn spikes_tip_has_the_average_weight() {
-    let cases: [(&[(u32, f64)], Option<f64>); 4] = [
+    let cases: [WeightCase; 4] = [
         (&[(5, 0.3), (6, 0.35), (9, 0.55), (10, 0.5)], Some(0.425)),
         (&[(5, 0.2), (6, 0.8)], Some(0.25)),
         (&[(6, 0.8)], Some(0.2)),
