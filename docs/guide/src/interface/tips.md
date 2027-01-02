@@ -24,9 +24,10 @@ The keys a tip mentions are the ones you have set in the **Input Map**.
 ## Lessons
 
 Click **Lessons** at the top of the window or panel, then **Start Lesson**. A
-lesson teaches one thing by having you do it. The first one is **Bevel**. The list
-shows what you will make, and sorts the lessons into **Beginner**,
-**Intermediate** and **Advanced** once there is more than one kind.
+lesson teaches one thing by having you do it. There is one for **Bevel** and
+one for **Falloffs**. The list shows what you will make, and sorts the lessons
+into **Beginner**, **Intermediate** and **Advanced** once there is more than one
+kind.
 
 It opens in a practice scene of its own, next to yours in the Items list, with
 every tool at its normal settings. Your scene, your tool settings and your tool
