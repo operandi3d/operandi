@@ -184,6 +184,23 @@ impl Turned<'_> {
     }
 }
 
+/// A cap with less area than this share of its outline's length squared has
+/// closed up.
+const CLOSED: f64 = 1e-9;
+
+/// Whether the outline closed up onto a line everywhere at once (an L with
+/// arms of one width): there is no cap left, and points that arrived at one
+/// place are one point, neighbours or not.
+fn closed_up(region: &Region, n: DVec3, origin: DVec3, at: &impl Fn(u32) -> DVec3) -> bool {
+    let (mut area, mut length) = (0., 0.);
+    for e in &region.boundary {
+        let (a, b) = (at(e.a) - origin, at(e.b) - origin);
+        area += a.cross(b).dot(n) / 2.;
+        length += a.distance(b);
+    }
+    f64::abs(area) <= CLOSED * length * length
+}
+
 /// Joins the outline points `vs` that met at one place: the point each one
 /// becomes, and the point whose UVs that one takes.
 fn join_contacts(
@@ -351,6 +368,10 @@ pub(crate) fn plan(
         *i *= limits.get(&v).copied().unwrap_or(1.).min(stop);
     }
     let arrived = |v: u32| base(v) + inset[&v];
+    if closed_up(region, n, origin, &arrived) {
+        let all = |(i, &a): (usize, &u32)| vs[i + 1..].iter().map(move |&b| edge_key(a, b));
+        contacts.extend(vs.iter().enumerate().flat_map(all));
+    }
     let (root, uv_owner) = join_contacts(region, vs, &contacts, &rank, &arrived, span * 1e-7);
     let mut metric_uv = BTreeSet::new();
     for (a, b) in metric_pairs {

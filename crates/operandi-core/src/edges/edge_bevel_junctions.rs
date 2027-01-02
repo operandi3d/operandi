@@ -2802,6 +2802,15 @@ struct Cove {
     split: Option<u32>,
 }
 
+/// Whether a polygon's corner bends inward (or runs straight on): `ua` and
+/// `ub` run along its two edges, away from it.
+fn bends_in((ua, ub): (DVec3, DVec3), normal: DVec3) -> bool {
+    (ua + ub).dot(ua.cross(normal) + normal.cross(ub)) <= 1e-12
+}
+
+/// How much of a strip's side an opened corner may use up at one end.
+const COVE_ROOM: f64 = 0.9;
+
 /// The corner's mitre point, and the two points it opens into; `None` where
 /// it stays one point ([`sweep_coves`]).
 fn cove_ends(facts: &Strips, build: &Build, cove: &Cove) -> Option<(DVec3, DVec3, DVec3)> {
@@ -2831,12 +2840,30 @@ fn cove_ends(facts: &Strips, build: &Build, cove: &Cove) -> Option<(DVec3, DVec3
     } else {
         newell(facts.mesh, cove.faces.0)
     };
-    if (ua + ub).dot(ua.cross(normal) + normal.cross(ub)) > 1e-12 {
+    if !bends_in((ua, ub), normal) {
         return None;
     }
     let at = |id: u32| build.out.vertices[id as usize];
     let mitre = at(cove.point(build));
-    let (sa, sb) = ((at(oa) - mitre).dot(ua), (at(ob) - mitre).dot(ub));
+    // No further than the strip's other end on this polygon: past it the
+    // polygon and the strip would cross themselves. Less than all the way, so
+    // no two points land on each other, and half of that where the other end
+    // may open toward this one.
+    let room = |face: usize, o: u32, along: DVec3| {
+        let inside = build.inside.get(&(face, o));
+        let corner = facts.corners[&o].iter().find(|c| c.face == face);
+        let beyond = corner.map(|c| if c.prev == v { c.next } else { c.prev });
+        let slid = beyond.and_then(|s| build.on_edge.get(&(o, s)));
+        let end = inside.or(slid).map_or(p(o), |&id| at(id));
+        let opens = corner.is_some_and(|c| {
+            let toward = |s: u32| (p(s) - p(o)).normalize_or_zero();
+            bends_in((toward(c.prev), toward(c.next)), normal)
+        });
+        let share = if opens { COVE_ROOM / 2. } else { COVE_ROOM };
+        (end - mitre).dot(along) * share
+    };
+    let sa = (at(oa) - mitre).dot(ua).min(room(cove.faces.0, a, ua));
+    let sb = (at(ob) - mitre).dot(ub).min(room(cove.faces.1, b, ub));
     let (qa, qb) = (mitre + ua * sa, mitre + ub * sb);
     let small = 1e-6 * facts.width;
     let fits = sa > small
