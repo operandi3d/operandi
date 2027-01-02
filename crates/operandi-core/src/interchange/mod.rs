@@ -1741,20 +1741,7 @@ pub fn finish_mesh(mesh: &mut Mesh, name: &str, notes: &mut Vec<String>) -> Resu
             notes.extend(report.note(name));
         }
     }
-    let degenerate: BTreeSet<u32> = (0..mesh.faces.len() as u32)
-        .into_par_iter()
-        .filter(|&f| {
-            let face = &mesh.faces[f as usize];
-            // A line has no area by nature; it isn't a degenerate polygon.
-            // But one that repeats a point (a two-point line from a point
-            // to itself, #1195) is kept and marked like any other
-            // repeating polygon, or validation fails the whole file.
-            crate::keyholes::repeats(&face.vertices)
-                || (!mesh.is_polyline(f as usize) && mesh.normal(f as usize) == DVec3::ZERO)
-        })
-        .collect::<Vec<u32>>()
-        .into_iter()
-        .collect();
+    let degenerate = degenerate_polygons(mesh);
     if !degenerate.is_empty() {
         notes.push(format!(
             "{name}: {} zero-area polygon(s) kept as degenerate",
@@ -1776,6 +1763,25 @@ pub fn finish_mesh(mesh: &mut Mesh, name: &str, notes: &mut Vec<String>) -> Resu
     }
     mesh.attributes.extrude_edge_uses = exceptions;
     mesh.validate().map_err(|e| format!("{name}: {e}"))
+}
+
+/// The polygons an import keeps but marks as degenerate: those without area
+/// and those that repeat a point.
+pub(crate) fn degenerate_polygons(mesh: &Mesh) -> BTreeSet<u32> {
+    (0..mesh.faces.len() as u32)
+        .into_par_iter()
+        .filter(|&f| {
+            let face = &mesh.faces[f as usize];
+            // A line has no area by nature; it isn't a degenerate polygon.
+            // But one that repeats a point (a two-point line from a point
+            // to itself, #1195) is kept and marked like any other
+            // repeating polygon, or validation fails the whole file.
+            crate::keyholes::repeats(&face.vertices)
+                || (!mesh.is_polyline(f as usize) && mesh.normal(f as usize) == DVec3::ZERO)
+        })
+        .collect::<Vec<u32>>()
+        .into_iter()
+        .collect()
 }
 
 /// Removes polygons whose point count or point numbers no mesh can hold
