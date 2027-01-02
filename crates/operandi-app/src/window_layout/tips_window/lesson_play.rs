@@ -11,11 +11,13 @@
 //!   leaves the result up until a press, a key or My Turn. Then the scene is
 //!   put back: the step stays the person's. Next Step goes straight on to
 //!   showing the next step, and Show the Rest plays the lesson to its end.
+//! - Watch plays all of it once, from the start (`lesson_film.rs`).
 //! - Previous Step and a click on a step go to it (`lesson_steps.rs`).
 //! - Esc is the scene's: it drops the tool and doesn't end the lesson.
 use super::View;
 use super::lesson::{Detail, Lesson, Seen, VIEW};
 use super::lesson_camera::Away;
+use super::lesson_film::{self, Film, FromPage};
 use super::lesson_mouse::{Moving, draw_mouse};
 use crate::toolbox::{Category, ToolSet};
 use crate::*;
@@ -56,6 +58,8 @@ pub(super) enum Did {
     Stop,
     /// Back to the practice scene from another.
     Return,
+    /// Watch, and the film's own buttons.
+    Film(lesson_film::Did),
 }
 
 /// The lesson that is on.
@@ -76,7 +80,10 @@ pub(super) struct Playing {
     pub(super) begun: bool,
     /// Steps done.
     pub done: usize,
-    demo: Option<Demo>,
+    pub(super) demo: Option<Demo>,
+    /// The film, while the lesson is being watched, and whether it just was.
+    pub(super) film: Option<Film>,
+    pub(super) watched: bool,
     /// The camera, while it is away to show a step's spot.
     pub(super) away: Option<Away>,
     /// How much it says.
@@ -89,13 +96,13 @@ pub(super) struct Playing {
 }
 
 /// Show Me, on its way.
-struct Demo {
+pub(super) struct Demo {
     before: Box<Editor>,
     /// The step it shows, and whether it goes on after it.
-    step: usize,
-    rest: bool,
-    lines: VecDeque<String>,
-    next: f64,
+    pub(super) step: usize,
+    pub(super) rest: bool,
+    pub(super) lines: VecDeque<String>,
+    pub(super) next: f64,
     /// The virtual mouse, until it has played, and the time between two
     /// commands.
     mouse: Option<Moving>,
@@ -103,6 +110,19 @@ struct Demo {
 }
 
 impl Demo {
+    /// Show Me from `step` on, with the scene to go back to.
+    pub(super) fn new(before: &Editor, step: usize) -> Demo {
+        Demo {
+            before: Box::new(before.clone()),
+            step,
+            rest: false,
+            lines: VecDeque::new(),
+            next: 0.,
+            mouse: None,
+            between: BETWEEN,
+        }
+    }
+
     /// The commands to run now: one, or in a drag all that slow frames left
     /// behind the pointer.
     fn due(&mut self, now: f64) -> Vec<String> {
@@ -157,6 +177,8 @@ pub(super) struct Lessons {
     /// Where Show Me's own buttons are in the main window: a press there
     /// doesn't end it.
     pub controls: Option<Rect>,
+    /// The same for a film, whose page can be in a window of its own.
+    pub(super) film_page: FromPage,
     /// The part of the page that shows, for tests.
     #[cfg(test)]
     pub page: Option<Rect>,
@@ -189,6 +211,14 @@ impl Lessons {
     pub(super) fn usable(&self) -> impl Iterator<Item = (usize, &'static Lesson)> + '_ {
         let all = Lesson::all().iter().map(|l| &**l).enumerate();
         all.filter(|(i, l)| !self.broken.contains(i) && l.unknown_command().is_none())
+    }
+}
+
+#[cfg(test)]
+impl Demo {
+    /// Where the drawn pointer is now, and whether its button is down.
+    pub(super) fn pointer(&self, ctx: &Context) -> Option<(Pos2, bool)> {
+        self.mouse.as_ref()?.at(ctx, self.next)
     }
 }
 
@@ -228,10 +258,12 @@ impl Operandi {
 impl Operandi {
     /// Each frame, after everything has drawn.
     pub(super) fn lesson_frame(&mut self, ctx: &Context) {
-        if let Some(did) = self.tips.lessons.asked.take() {
+        let asked = self.tips.lessons.asked.take();
+        if let Some(did) = asked {
             self.do_lesson(ctx, did);
             ctx.request_repaint();
         }
+        self.film_frame_begin(ctx, asked.is_some());
         let Some(mut on) = self.tips.lessons.on.take() else {
             return;
         };
@@ -243,6 +275,7 @@ impl Operandi {
         if self.in_lesson(&on) {
             self.camera_frame(ctx, &mut on);
             self.show_me_frame(ctx, &mut on);
+            self.film_frame_end(ctx, &mut on);
             if on.demo.is_none() && !on.finished() {
                 let seen = Seen::of(self);
                 let mut done = on.lesson().steps_done(&seen);
@@ -286,9 +319,14 @@ impl Operandi {
         self.scenes.active_tab().id == on.scene
     }
 
-    fn do_lesson(&mut self, ctx: &Context, did: Did) {
+    pub(super) fn do_lesson(&mut self, ctx: &Context, did: Did) {
+        if let Did::Film(did) = did {
+            self.do_film(ctx, did);
+            return;
+        }
         self.end_show_where();
         match did {
+            Did::Film(_) => {}
             Did::Start(lesson) => self.start_lesson(lesson),
             Did::Again => {
                 let on = self.tips.lessons.on.as_ref();
@@ -369,15 +407,7 @@ impl Operandi {
                     if did == Did::Skip {
                         self.skip_step(&mut on);
                     } else {
-                        let mut demo = Demo {
-                            before: Box::new(self.editor.clone()),
-                            step: on.done,
-                            rest: false,
-                            lines: VecDeque::new(),
-                            next: 0.,
-                            mouse: None,
-                            between: BETWEEN,
-                        };
+                        let mut demo = Demo::new(&self.editor, on.done);
                         self.begin_step(ctx, &mut on, &mut demo);
                         on.demo = Some(demo);
                     }
@@ -439,6 +469,8 @@ impl Operandi {
             begun: false,
             done: 0,
             demo: None,
+            film: None,
+            watched: false,
             away: None,
             detail: Detail::Detailed,
             note: "",
@@ -552,12 +584,12 @@ impl Operandi {
     }
 
     /// Show Me begins its step: first where it happens, then what it does.
-    fn begin_step(&mut self, ctx: &Context, on: &mut Playing, demo: &mut Demo) {
+    pub(super) fn begin_step(&mut self, ctx: &Context, on: &mut Playing, demo: &mut Demo) {
         let look = LOOK + self.look_at_step(ctx, on, demo.step);
         let step = &on.lesson().steps[demo.step];
         self.show_where_in_lesson(&step.at, step.mark.clone(), true);
         demo.lines = on.lines(demo.step);
-        demo.next = ctx.input(|i| i.time) + look;
+        demo.next = lesson_film::now(ctx) + look;
         demo.mouse = self.mouse_for(step, look);
         let mouse = step.mouse.as_ref();
         let between = mouse.and_then(|mouse| mouse.between(demo.lines.len()));
@@ -569,13 +601,17 @@ impl Operandi {
         let Some(demo) = &mut on.demo else {
             return;
         };
-        let (now, stopped) = ctx.input(|i| {
-            let key = |e: &Event| matches!(e, Event::Key { pressed: true, .. });
-            let at = i.pointer.interact_pos();
-            let own = at.is_some_and(|at| controls.is_some_and(|r| r.contains(at)));
-            let press = i.pointer.any_pressed() && !own;
-            (i.time, press || i.events.iter().any(key))
-        });
+        let now = lesson_film::now(ctx);
+        // A film goes by its own clock, and a press only pauses it.
+        let paused = on.film.as_ref().map(|film| film.paused);
+        let stopped = paused.is_none()
+            && ctx.input(|i| {
+                let key = |e: &Event| matches!(e, Event::Key { pressed: true, .. });
+                let at = i.pointer.interact_pos();
+                let own = at.is_some_and(|at| controls.is_some_and(|r| r.contains(at)));
+                let press = i.pointer.any_pressed() && !own;
+                press || i.events.iter().any(key)
+            });
         if let Some(moving) = &mut demo.mouse {
             self.mouse_follows(moving, &on.lesson.steps[demo.step]);
         }
@@ -584,6 +620,9 @@ impl Operandi {
             && !draw_mouse(ctx, self.viewport_rect, moving, demo.next)
         {
             demo.mouse = None;
+        }
+        if paused == Some(true) {
+            return;
         }
         if !stopped && now < demo.next {
             if demo.next.is_finite() {
@@ -602,7 +641,9 @@ impl Operandi {
             let lines = demo.due(now);
             // The result stays until the person has seen it.
             if demo.lines.is_empty() {
-                demo.next = if last || !demo.rest {
+                demo.next = if paused.is_some() {
+                    now + lesson_film::reading(&on.lesson, on.detail, demo.step)
+                } else if last || !demo.rest {
                     f64::INFINITY
                 } else {
                     now + demo.between + BETWEEN
@@ -616,6 +657,10 @@ impl Operandi {
         }
         if demo.rest && !stopped && demo.step + 1 < on.lesson().steps.len() {
             self.show_next(ctx, on);
+            return;
+        }
+        if paused.is_some() {
+            self.film_is_over(ctx, on);
             return;
         }
         if let Some(demo) = on.demo.take() {

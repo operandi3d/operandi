@@ -20,8 +20,9 @@
 //!   2027-01-01): a list of them, and the one being played.
 //!
 //! `lesson.rs` holds the lessons (`assets/lessons`), `lesson_play.rs` plays
-//! them, `lesson_steps.rs` goes back and forth in one, `lesson_end.rs` is
-//! what comes after the last step and `lesson_ui.rs` draws them.
+//! them, `lesson_film.rs` plays a whole one to watch, `lesson_steps.rs` goes
+//! back and forth in one, `lesson_end.rs` is what comes after the last step
+//! and `lesson_ui.rs` draws them.
 //!
 //! `tip.rs` holds the tips (`assets/tips`: one text file and one picture
 //! each) and `ui.rs` draws the window. What was seen is in `tips.json`
@@ -29,6 +30,9 @@
 mod lesson;
 mod lesson_camera;
 mod lesson_end;
+pub(crate) mod lesson_film;
+#[cfg(test)]
+mod lesson_film_tests;
 mod lesson_mouse;
 mod lesson_outside;
 mod lesson_play;

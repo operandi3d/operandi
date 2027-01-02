@@ -1,6 +1,7 @@
 //! The lessons in the Tips window and panel: the Tips and Lessons buttons
 //! along the top, the list, and the lesson that is on.
 use super::lesson::{Detail, Lesson, Line};
+use super::lesson_film;
 use super::lesson_play::{Did as Play, Playing};
 use super::tip::with_keys;
 use super::ui::record;
@@ -18,6 +19,7 @@ const MARK: f32 = 18.;
 /// A lesson's picture in the list; the file is twice as large.
 pub(super) const PICTURE: Vec2 = vec2(96., 64.);
 const ROUND: f32 = 4.;
+const PRACTICE: &str = "This is a practice scene. Yours is untouched.";
 const FROM_AI: &str = "Written by AI just now, not part of Operandi. It can be wrong.";
 
 impl Operandi {
@@ -98,11 +100,19 @@ impl Operandi {
                             text(ui, &self.words(&lesson.title), TEXT_SIZE, theme::text());
                         });
                         text(ui, &self.words(&lesson.goal), SMALL, theme::weak_text());
-                        let start = ui.button("Start Lesson");
-                        record("start", start.rect);
-                        if start.clicked() {
-                            did = Some(Play::Start(i));
-                        }
+                        ui.horizontal_wrapped(|ui| {
+                            let start = ui.button("Start Lesson");
+                            record("start", start.rect);
+                            if start.clicked() {
+                                did = Some(Play::Start(i));
+                            }
+                            let tip = "Plays the whole lesson once for you to watch";
+                            let watch = ui.button("Watch").on_hover_text(tip);
+                            record("watch", watch.rect);
+                            if watch.clicked() {
+                                did = Some(Play::Film(lesson_film::Did::Watch(i)));
+                            }
+                        });
                     });
                 });
             });
@@ -155,7 +165,7 @@ impl Operandi {
                 theme::text(),
             );
             text(ui, &self.words(&lesson.goal), TEXT_SIZE, theme::text());
-        } else {
+        } else if on.film.is_none() {
             ui.horizontal_wrapped(|ui| {
                 for choice in Detail::CHOICES {
                     let button = theme::lit::label(ui, detail == choice, choice.label());
@@ -167,7 +177,15 @@ impl Operandi {
             });
         }
         let here = self.in_lesson(on);
-        did = did.or(self.lesson_lines(ui, lesson, detail, on.step(), here));
+        let top = ui.cursor().min;
+        let film = on.film.is_some();
+        did = did.or(self.lesson_lines(ui, lesson, detail, on.step(), here, film));
+        if here && (film || on.watched) {
+            let steps = Rect::from_min_max(top, pos2(ui.max_rect().right(), ui.cursor().top()));
+            did = did.or(self.film_page(ui, on, steps));
+            text(ui, PRACTICE, SMALL, theme::weak_text());
+            return did;
+        }
         let hint = on
             .hint
             .as_deref()
@@ -252,7 +270,7 @@ impl Operandi {
         let own = main && on.showing();
         self.tips.lessons.controls = own.then_some(buttons.response.rect);
         let note = if here {
-            "This is a practice scene. Yours is untouched."
+            PRACTICE
         } else {
             "The lesson waits in its practice scene."
         };
@@ -262,7 +280,7 @@ impl Operandi {
 
     /// Scrolls the page to its buttons when its words have changed, so they
     /// never end up under the edge of a low panel.
-    fn keep_in_view(&mut self, ui: &mut Ui, on: &Playing, buttons: Rect) {
+    pub(super) fn keep_in_view(&mut self, ui: &mut Ui, on: &Playing, buttons: Rect) {
         #[cfg(test)]
         {
             self.tips.lessons.page = Some(ui.clip_rect());
@@ -280,7 +298,8 @@ impl Operandi {
     }
 
     /// The steps, with a tick on those done and the one to do now lit. A
-    /// click on another goes to it.
+    /// click on another goes to it. In a `film` none is ticked, and the lit one
+    /// can be played again.
     fn lesson_lines(
         &self,
         ui: &mut Ui,
@@ -288,6 +307,7 @@ impl Operandi {
         detail: Detail,
         done: usize,
         here: bool,
+        film: bool,
     ) -> Option<Play> {
         let mut did = None;
         ui.spacing_mut().item_spacing.y = 2.;
@@ -303,7 +323,7 @@ impl Operandi {
         {
             let now = (first..=last).contains(&done);
             let id = ui.id().with(("lesson step", n));
-            let other = here && !now;
+            let other = here && (film || !now);
             let hovered = ui.ctx().read_response(id).is_some_and(|r| r.hovered());
             let fill = if now {
                 theme::control()
@@ -320,7 +340,7 @@ impl Operandi {
             let row = card(ui, fill, |ui| {
                 ui.horizontal_top(|ui| {
                     let (mark, _) = ui.allocate_exact_size(Vec2::splat(MARK), Sense::hover());
-                    if done > last {
+                    if done > last && !film {
                         tick(ui, mark);
                     } else {
                         let font = FontId::proportional(TEXT_SIZE);
@@ -338,7 +358,9 @@ impl Operandi {
             });
             record(STEP_ROW, row);
             if other {
-                let tip = if first < done {
+                let tip = if film {
+                    "Plays the film from this step"
+                } else if first < done {
                     "Goes back to this step"
                 } else {
                     "Does the steps before this one for you"
@@ -348,7 +370,11 @@ impl Operandi {
                     .on_hover_text(tip)
                     .clicked()
                 {
-                    did = Some(Play::GoTo(first));
+                    did = Some(if film {
+                        Play::Film(lesson_film::Did::Jump(first))
+                    } else {
+                        Play::GoTo(first)
+                    });
                 }
             }
             first = last + 1;

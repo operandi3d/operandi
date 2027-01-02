@@ -3,6 +3,7 @@
 //! Only where a ring can't say it: a plain click or a button has the ring
 //! alone, and a command in the menus gets its path (`show_where.rs`).
 use super::lesson::Step;
+use super::lesson_film;
 use crate::window_layout::ghost_pointer::{self, ease};
 use crate::window_layout::show_where;
 use crate::*;
@@ -142,6 +143,13 @@ impl Moving {
         first
     }
 
+    #[cfg(test)]
+    pub(super) fn at(&self, ctx: &Context, next: f64) -> Option<(Pos2, bool)> {
+        let now = lesson_film::now(ctx);
+        let (at, down, _) = self.now(now, next - now)?;
+        Some((at, down))
+    }
+
     /// Where the tip is, whether the button is down and how much of it
     /// shows, `to_press` seconds before the press or after it.
     fn now(&self, now: f64, to_press: f64) -> Option<(Pos2, bool, f32)> {
@@ -186,7 +194,7 @@ impl Operandi {
 
 /// Draws it; gives whether it still moves.
 pub(super) fn draw_mouse(ctx: &Context, view: Rect, moving: &Moving, next: f64) -> bool {
-    let now = ctx.input(|i| i.time);
+    let now = lesson_film::now(ctx);
     let Some((at, down, shown)) = moving.now(now, next - now) else {
         return false;
     };
@@ -201,7 +209,7 @@ pub(super) fn draw_mouse(ctx: &Context, view: Rect, moving: &Moving, next: f64) 
     let beside = at + vec2(24., 14.);
     let most = (view.max - size - vec2(6., 6.)).max(view.min);
     ghost_pointer::label(&painter, beside.min(most), &words, true, shown);
-    ctx.request_repaint();
+    lesson_film::repaint(ctx);
     true
 }
 
