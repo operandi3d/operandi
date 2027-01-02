@@ -3,6 +3,7 @@
 //! from the menu only, so nothing here runs at launch (Jason, 2026-11-08:
 //! no splash screen, nothing that slows startup).
 use crate::Operandi;
+use crate::update_check::Channel;
 use eframe::egui::*;
 
 /// Shows the "not affiliated" fine print. One switch so it is easy to drop
@@ -27,10 +28,19 @@ pub const IDEA_CREDITS: &[&str] = &[
 /// The logo's own shape (1448 × 1086), at a size that fits a small window.
 const LOGO_SIZE: Vec2 = vec2(240., 180.);
 
-/// "Version 0.1.0 · build 1a2b3c4" (the commit build.rs stamps).
+/// "Version 0.1.0 · build 1a2b3c4" (the commit build.rs stamps), or "test
+/// build 1a2b3c4": a test build's app has the same name as a release.
 pub fn version_line() -> String {
+    version_line_for(Channel::build_default())
+}
+
+fn version_line_for(made_for: Channel) -> String {
+    let kind = match made_for {
+        Channel::Test => "test build",
+        Channel::Release => "build",
+    };
     format!(
-        "Version {} · build {}",
+        "Version {} · {kind} {}",
         crate::bug_report::VERSION,
         crate::bug_report::COMMIT
     )
@@ -99,6 +109,8 @@ mod tests {
         let line = version_line();
         assert!(line.contains(env!("CARGO_PKG_VERSION")));
         assert!(line.contains(crate::bug_report::COMMIT));
+        assert!(version_line_for(Channel::Test).contains("· test build "));
+        assert!(version_line_for(Channel::Release).contains("· build "));
     }
 
     #[test]
