@@ -914,7 +914,7 @@ impl ToolFields for ShapeFields {
             ShapeKind::Text => "Type the text, then Drop to keep it as polygons. Drag in the viewport to move it. Dropped text can't be edited as text again yet.",
             // MT6-06: the shape's credit, as the data asks.
             ShapeKind::Teapot => "The Utah Teapot (1987 version, Frank Crow; University of Utah). Set the values here, or drag in the viewport: the arrows move it, the squares set its Size.",
-            ShapeKind::Tube => "Click in the viewport to add a point after the current one; drag a point to move it; middle-click a point to delete it (Shift: and every later one).",
+            ShapeKind::Tube => "Click in the viewport to add a point after the current one; drag a point to move it; middle-click a point to delete it (Shift: and every later one); Shift-click in empty space starts a new tube.",
         });
         f
     }

@@ -1055,6 +1055,49 @@ fn tube_clicks_add_control_points() {
     assert_eq!(points(&rig).len(), 2, "{}", rig.a.status);
 }
 
+/// #3318: Shift-click starts a new tube. The first one goes into the mesh
+/// and stays there; the next clicks draw a second tube, not more points on
+/// the first, and the tool stays on with its settings.
+#[test]
+fn tube_shift_click_starts_a_new_tube() {
+    let mut rig = Rig::new(Mode::Polygon);
+    rig.a.run(Command::ArmShape(operandi_core::ShapeKind::Tube));
+    rig.frame(vec![]);
+    let c = rig.a.viewport_rect.center();
+    let tube = |rig: &Rig| match &rig.a.editor.session.shape.as_ref().unwrap().requested {
+        ShapeParameters::Tube(t) => t.clone(),
+        _ => panic!("tube"),
+    };
+    let click = |rig: &mut Rig, at: Pos2, modifiers: Modifiers| {
+        rig.frame(vec![Event::PointerMoved(at)]);
+        rig.frame(vec![pointer(at, true, modifiers)]);
+        rig.frame(vec![pointer(at, false, modifiers)]);
+    };
+    let faces = |rig: &Rig| rig.a.editor.scene.active().unwrap().mesh.faces.len();
+    let empty = faces(&rig);
+    click(&mut rig, c, Modifiers::NONE);
+    click(&mut rig, c + vec2(100., 0.), Modifiers::NONE);
+    let mut settings = tube(&rig);
+    settings.sides = 7;
+    rig.a
+        .run(Command::ConfigureShape(ShapeParameters::Tube(settings)));
+    assert_eq!(tube(&rig).points.len(), 2, "{}", rig.a.status);
+
+    click(&mut rig, c + vec2(0., -120.), Modifiers::SHIFT);
+    let first = faces(&rig);
+    assert!(first > empty, "the first tube is kept: {}", rig.a.status);
+    let next = tube(&rig);
+    assert!(next.points.is_empty(), "{:?}", next.points);
+    assert_eq!(next.sides, 7, "the settings carry over");
+
+    click(&mut rig, c + vec2(0., -120.), Modifiers::NONE);
+    click(&mut rig, c + vec2(100., -120.), Modifiers::NONE);
+    assert_eq!(tube(&rig).points.len(), 2, "{}", rig.a.status);
+    assert_eq!(faces(&rig), first, "the new tube is still a preview");
+    rig.a.run(Command::Drop);
+    assert!(faces(&rig) > first, "{}", rig.a.status);
+}
+
 #[test]
 fn tube_clicks_add_points_and_a_press_on_one_moves_it() {
     // Jason, 2026-11-05: each click adds a point to the path; earlier

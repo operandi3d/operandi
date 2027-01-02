@@ -112,11 +112,7 @@ impl Operandi {
             // A drag anywhere drives these numeric sessions too
             // (Jason, 2026-11-04; DRAG-Q01; was RED-002, BRI-Q05,
             // SA-Q01, NPR-Q01).
-            if modifiers.is_none() || self.draws_shape_evenly(modifiers) {
-                self.begin_numeric_drag(pos, r)
-            } else {
-                input::GestureKind::Blocked
-            }
+            self.numeric_session_press(pos, r, modifiers)
         } else if self.editor.session.ellipsoid.is_some() {
             self.begin_solid_draw(false, pos, r)
         } else if self.editor.session.cone.is_some() {
@@ -187,6 +183,23 @@ impl Operandi {
             // empty space (Expand Selection, empty_expand.rs).
             self.note_empty_shift_press(hit, modifiers, press_time, pos);
             input::GestureKind::Select
+        }
+    }
+
+    /// A press while a numeric session is on: a plain press (or Ctrl's even
+    /// shape) drives it; Shift starts another Tube (#3318).
+    fn numeric_session_press(
+        &mut self,
+        pos: Pos2,
+        r: Rect,
+        modifiers: Modifiers,
+    ) -> input::GestureKind {
+        if modifiers.is_none() || self.draws_shape_evenly(modifiers) {
+            self.begin_numeric_drag(pos, r)
+        } else if modifiers.shift_only() && self.tube_active() {
+            self.start_another_tube(pos, r)
+        } else {
+            input::GestureKind::Blocked
         }
     }
 

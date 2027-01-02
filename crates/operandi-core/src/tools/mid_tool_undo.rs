@@ -570,6 +570,16 @@ impl Editor {
     /// The scene (and identities) before the session's first kept tweak:
     /// what Drop records from and Cancel goes back to.
     pub(crate) fn tweak_session_base(&self) -> Option<(Scene, IdentityScene)> {
+        self.tweak_session_start()?;
+        self.session
+            .tweaks
+            .undo
+            .first()
+            .map(|s| (s.scene.clone(), s.identities.clone()))
+    }
+
+    /// [`Self::tweak_session_base`]'s scene, not copied.
+    pub(crate) fn tweak_session_start(&self) -> Option<&Scene> {
         // Only the transform tools move their base along with each drag, and
         // Bevel and Edge Extend with each fresh one they stack, and Push with
         // each element it goes on to; a primitive's base is the session's
@@ -583,11 +593,7 @@ impl Editor {
         }) {
             return None;
         }
-        self.session
-            .tweaks
-            .undo
-            .first()
-            .map(|s| (s.scene.clone(), s.identities.clone()))
+        self.session.tweaks.undo.first().map(|s| &s.scene)
     }
 }
 

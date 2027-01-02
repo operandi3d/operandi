@@ -176,7 +176,11 @@ impl Editor {
     /// The document as it is shown: an edit in progress reaches the Mesh
     /// Instances of what it edits.
     pub(crate) fn document_with_live_instances(&self) -> Cow<'_, Scene> {
-        let live = self.session.live.as_ref().map(|l| &l.base);
+        // #3317: a transform drag let go keeps the tool open and starts
+        // the next drag from the dragged scene, but the instances wait for
+        // Drop: they follow from the session's start.
+        let live =
+            (self.session.live.as_ref()).map(|l| self.tweak_session_start().unwrap_or(&l.base));
         match live.or(self.live_instances.stroke.as_ref()) {
             Some(before) => self.live_instances.follow(&self.scene, before),
             None => {
@@ -265,6 +269,45 @@ mod tests {
             e.dispatch(Command::Undo).unwrap();
             assert!(ids.iter().all(|&id| mesh(&e.scene, id).vertices[0] == was));
         }
+    }
+
+    /// #3317: letting go of a drag keeps the tool open; the instances still
+    /// show the edit, and the next drag's, until Drop records them.
+    /// [`drag`] as the views send it: a command, so the tool session keeps
+    /// its start for Drop.
+    fn drag_command(e: &mut Editor, by: f64) {
+        if e.session.live.is_none() {
+            e.dispatch(Command::Activate(Tool::Move)).unwrap();
+        }
+        let mut p = e.session.live.as_ref().unwrap().params.clone();
+        p.delta = DVec3::X * by;
+        e.dispatch(Command::Preview(p)).unwrap();
+    }
+
+    #[test]
+    fn instances_keep_following_after_a_drag_is_let_go() {
+        let (mut e, ids) = editor();
+        let was = mesh(&e.scene, ids[0]).vertices[0];
+        edit(&mut e, ids[0], Mode::Vertex);
+        let shown_at = |e: &Editor| {
+            let shown = e.evaluated(SHOWN);
+            ids.map(|id| mesh(&shown, id).vertices[0])
+        };
+        drag_command(&mut e, 0.5);
+        e.dispatch(Command::CommitTransformStep).unwrap();
+        assert!(e.session.live.is_some());
+        assert_eq!(shown_at(&e), [was + DVec3::X * 0.5; 3]);
+        drag_command(&mut e, 0.25);
+        assert_eq!(shown_at(&e), [was + DVec3::X * 0.75; 3]);
+        e.dispatch(Command::CommitTransformStep).unwrap();
+        assert_eq!(shown_at(&e), [was + DVec3::X * 0.75; 3]);
+        e.dispatch(Command::Drop).unwrap();
+        assert!(
+            ids.iter()
+                .all(|&id| mesh(&e.scene, id).vertices[0] == was + DVec3::X * 0.75)
+        );
+        e.dispatch(Command::Undo).unwrap();
+        assert!(ids.iter().all(|&id| mesh(&e.scene, id).vertices[0] == was));
     }
 
     #[test]
