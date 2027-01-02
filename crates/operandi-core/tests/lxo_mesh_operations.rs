@@ -243,6 +243,41 @@ fn keys_on_a_setting() {
     assert_eq!(keys.curve.keys.len(), 2);
 }
 
+/// Keys on a step's on/off land on its switch channel, `op<id>.enabled`
+/// (Mesh Stack step switch), and turn the step off and on over time.
+#[test]
+fn keys_on_a_steps_switch() {
+    let mut f = on_box("prim.cube.item", &[]);
+    f.envelope(1, &[(0., 0.), (1., 1.)]);
+    let mut record = f.channel("enable").to_be_bytes().to_vec();
+    record.extend(0x12u16.to_be_bytes());
+    record.extend(1u16.to_be_bytes());
+    record.extend(1f32.to_be_bytes());
+    f.action("scene", 81, 20, &[(*b"CHAN", record)]);
+    let c = f.import();
+    let step = steps(&c.scene, "Box")[0].id;
+    let key = ChannelKey::new(id(&c.scene, "Box"), &format!("op{step}.enabled"));
+    let keys = c
+        .scene
+        .animation
+        .channels
+        .get(&key)
+        .expect("keys on the switch");
+    assert_eq!(keys.curve.keys.len(), 2);
+    let s = persistence::decode(&persistence::encode(&c.scene).unwrap()).unwrap();
+    assert_eq!(
+        s.animation.channels.get(&key).map(|k| k.curve.keys.len()),
+        Some(2)
+    );
+    // The keys switch the step off at 0 and on at 1, and back.
+    let mut s = s;
+    for (second, on) in [(0., false), (1., true), (0., false)] {
+        let at = operandi_core::time_tick::Tick::from_seconds(second);
+        operandi_core::animation::pose(&mut s, at);
+        assert_eq!(steps(&s, "Box")[0].enabled, on, "at {second} s");
+    }
+}
+
 /// What the reference measured of a finished mesh.
 struct Measured {
     scene: &'static str,
