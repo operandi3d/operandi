@@ -34,7 +34,7 @@ fn two_islands() -> Mesh {
             for x in 0..side {
                 let a = first + z * (side + 1) + x;
                 m.faces.push(Face {
-                    vertices: vec![a, a + side + 1, a + side + 2, a + 1].into(),
+                    vertices: vec![a, a + side + 1, a + side + 2, a + 1],
                     uv: None,
                     material: "Default".into(),
                     smooth: false,
