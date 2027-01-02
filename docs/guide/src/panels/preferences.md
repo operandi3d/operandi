@@ -211,7 +211,8 @@ On the **Input** page, the **Pen Tablet** section sets the **Pressure
 Curve**, the **Eraser End** and whether **Pressure Sets Brush Size**.
 
 Pen pressure works on macOS and Windows, and on Linux in an X11 session.
-On Windows the tablet driver's Windows Ink setting must be on. In a Linux
+On Windows the tablet driver's Windows Ink setting must be on; a pen side
+button set to right-click then works as the right mouse button. In a Linux
 Wayland session Operandi doesn't read the pen's pressure yet, so every
 stroke is at full pressure.
 

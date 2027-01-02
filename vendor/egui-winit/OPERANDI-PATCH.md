@@ -54,6 +54,9 @@ module at the end of `src/lib.rs`):
   `on_cursor_moved` records the time, a button press clears the list, and
   the app asks with `take(pos)`. egui's `PointerMoved` has no time, and the
   sculpt Spin brush turns by it. Not in `operandi.patch`; re-apply by hand.
+- A pen's side button on Windows (#3311, 2027-01-02, `operandi_pen`): the app
+  notes it from the press message, and `on_touch` then sends that press and
+  its release as the right button. Not in `operandi.patch`; re-apply by hand.
 
 **Upgrading eframe/egui:** copy the new egui-winit release here, re-apply
 `operandi.patch` (`patch -p0 src/lib.rs < operandi.patch` from this
