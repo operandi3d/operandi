@@ -10,3 +10,5 @@
   so a pocket that reaches nothing doesn't pay for a cut on every move.
 - Only one polygon of a closed solid, with no falloff. The other joining cases are PHW-21 in
   `docs/questions/poly-haul.md`. Not hand-checked.
+- New area link, on purpose: `core/deformers -> core/slicing` in
+  `scripts/area-deps-baseline.txt`, so that Poly Haul cuts with the one Boolean engine.
