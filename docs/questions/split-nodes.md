@@ -8,8 +8,8 @@
   mesh input and output are domain ports, which NG-15 says look and behave
   the same, so a step splits too: one node takes the mesh and all other
   inputs, one gives the mesh and the output values (`stack_split.rs`,
-  2027-01-02). A step has two nodes at most; should an output be on several,
-  as on the rig?
+  2027-01-02). A selection or falloff row splits the same way. Two nodes at
+  most; should an output be on several, as on the rig?
 - **NGS-Q03 (open).** Delete takes a second or later node off every page,
   while Delete on the item's first node takes it off this page only (NG-200).
 - **NGS-Q04 (open).** Should Arrange keep an item's nodes in one row, in

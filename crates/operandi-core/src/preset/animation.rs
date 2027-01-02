@@ -3,11 +3,12 @@
 //! curves, actors with their actions, locked channels, rig pieces, character rigs, IK settings, user
 //! channels and pivots are renumbered onto the new item ids, and a scene
 //! that had no keys yet takes the arriving scene's frame rate and time
-//! range so the animation plays as it was made. (Mesh Stack links, a
+//! range so the animation plays as it was made. Items' nodes keep their
+//! mapped channels, and the nodes after the first (item_nodes.rs). (Mesh Stack links, a
 //! skin's joints among them: meshops/step_links.rs.)
 use crate::animation::{AnimChannel, ChannelKey};
 use crate::rig::{Piece, Rig, UNBOUND_MODIFIER_ITEM};
-use crate::rigging::rig_carry;
+use crate::rigging::{item_nodes, rig_carry};
 use crate::scene_items::new_ids::NewIds;
 use crate::{Result, Scene};
 use std::collections::{BTreeMap, BTreeSet};
@@ -107,6 +108,7 @@ pub(crate) fn carry(scene: &mut Scene, next: &mut u64, source: &Scene, ids: &New
         scene.animation.rig.pieces.push(copy);
     }
     rig_carry::carry(&mut scene.animation.rig, &from.rig, &all);
+    item_nodes::carry(&mut scene.animation.rig, &from.rig, &map);
     let locked = from.locked.iter().filter_map(|k| {
         let id = map.get(&k.item)?;
         Some(ChannelKey::new(*id, &k.channel))

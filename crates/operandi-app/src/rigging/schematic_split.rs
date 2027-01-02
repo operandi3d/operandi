@@ -53,21 +53,30 @@ pub(super) fn menu(
     picked
 }
 
-/// The Mesh Stack graph's entry for step node `n`: Split Node, or Join
+/// The keys of every node `items` have: a split item comes onto a page
+/// with all of its nodes.
+pub(super) fn all_nodes(scene: &operandi_core::Scene, items: &[u64]) -> Vec<String> {
+    let nodes = |item: &u64| {
+        let later = item_nodes::extras(scene, *item).iter().map(|n| n.number);
+        let numbers = std::iter::once(item_nodes::FIRST).chain(later);
+        numbers
+            .map(|n| item_nodes::key(*item, n))
+            .collect::<Vec<_>>()
+    };
+    items.iter().flat_map(nodes).collect()
+}
+
+/// The Mesh Stack graph's entry for step, selection or falloff node `n`: Split Node, or Join
 /// Nodes once it has two; the line it runs when picked. A step's mesh
 /// ports split as an item's channels do (NG-15).
 pub(super) fn step_entry(ui: &mut Ui, g: &StackGraph, n: &StackNode) -> Option<String> {
     let split = n.inputs.is_empty() || n.outputs.is_empty();
     let (label, tip, command) = if split {
-        (
-            "Join Nodes",
-            "Put the step's two nodes back together",
-            "joinNode",
-        )
+        ("Join Nodes", "Put the two nodes back together", "joinNode")
     } else {
         (
             "Split Node",
-            "Give the mesh this step makes, and its output values, a node of their own (NG-14a)",
+            "Give what this node makes a node of its own, so inputs and outputs are apart (NG-14a)",
             "splitNode",
         )
     };

@@ -198,20 +198,26 @@ fn laid_out(g: &StackGraph) -> Vec<Pos2> {
             .iter()
             .find(|(s, _)| *s == c.step)
             .map_or(0, |(_, d)| *d);
-        for (k, id) in c.ids.iter().rev().enumerate() {
+        let mut end = start;
+        for id in c.ids.iter().rev() {
             let key = stack_level::chain_key(c.port, *id);
-            if taken.contains(&key) {
-                continue;
+            // A split row's output node is next to what it feeds, its
+            // input node one further (NG-14a).
+            let second = g.second_of(&key).map(|n| n.key.clone());
+            for key in second.into_iter().chain([key]) {
+                let depth = end;
+                end += 1;
+                if taken.contains(&key) {
+                    continue;
+                }
+                let at = Pos2::new(
+                    chain_x(&c.step) - (fed_w + CHAIN_X) * (depth + 1) as f32,
+                    below + CHAIN_Y * depth as f32,
+                );
+                taken.push(key.clone());
+                chained.push((key, at));
             }
-            let depth = start + k;
-            let at = Pos2::new(
-                chain_x(&c.step) - (fed_w + CHAIN_X) * (depth + 1) as f32,
-                below + CHAIN_Y * depth as f32,
-            );
-            taken.push(key.clone());
-            chained.push((key, at));
         }
-        let end = start + c.ids.len();
         match depth_at.iter_mut().find(|(s, _)| *s == c.step) {
             Some((_, d)) => *d = end,
             None => depth_at.push((c.step.clone(), end)),
@@ -671,6 +677,7 @@ impl Operandi {
     /// several steps read is picked on the step already shown, else on
     /// the first that reads it.
     fn stack_input_clicked(&mut self, g: &StackGraph, item: u64, key: &str) {
+        let key = stack_split::first(key);
         let reads =
             |c: &&StackChain| (c.ids.iter()).any(|id| stack_level::chain_key(c.port, *id) == key);
         let shown = self.editor.meshop_row.and_then(|r| r.op);

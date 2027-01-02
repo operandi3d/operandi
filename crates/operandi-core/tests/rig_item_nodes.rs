@@ -335,3 +335,53 @@ fn ng14a_groups_and_user_channels_follow() {
     let w = format!("item:{a}.pos.Z > item:{b}#2.lean");
     assert!(wires(&e).contains(&w), "{:?}", wires(&e));
 }
+
+/// Imported into a scene that has the same ids: the later nodes, their
+/// wires and the mapped channels come along.
+#[test]
+fn ng14a_an_imported_rig_keeps_its_split_nodes() {
+    let (mut source, [a, b, c], _) = chain();
+    ok(
+        &mut source,
+        &format!("operandi.graph.splitNode node:item:{b}"),
+    );
+    ok(
+        &mut source,
+        &format!("operandi.graph.map node:item:{a} channel:rot.Z as:output"),
+    );
+    ok(
+        &mut source,
+        &format!("operandi.graph.map node:item:{b}#2 channel:scl.Y as:output"),
+    );
+    let mut e = source.clone();
+    let count = source.scene.items.len();
+    e.dispatch(Command::ImportScene {
+        scene: Box::new(source.scene.clone()),
+    })
+    .unwrap();
+    let new: Vec<u64> = e.scene.items[count..].iter().map(|i| i.id).collect();
+    let [x, y, z] = new[..] else {
+        panic!("{new:?}")
+    };
+    assert!(![a, b, c].contains(&x));
+    let all = wires(&e);
+    for w in [
+        format!("item:{a}.pos.X > item:{b}.pos.X"),
+        format!("item:{b}#2.pos.X > item:{c}.pos.Y"),
+        format!("item:{x}.pos.X > item:{y}.pos.X"),
+        format!("item:{y}#2.pos.X > item:{z}.pos.Y"),
+    ] {
+        assert!(all.contains(&w), "{w} in {all:?}");
+    }
+    assert_eq!(all.len(), 4);
+    assert!(ports(&e, &format!("item:{x}")).2.contains(&"rot.Z".into()));
+    assert!(
+        ports(&e, &format!("item:{y}#2"))
+            .2
+            .contains(&"scl.Y".into())
+    );
+    // A later split never gives a number twice.
+    ok(&mut e, &format!("operandi.graph.joinNode node:item:{y}#2"));
+    ok(&mut e, &format!("operandi.graph.splitNode node:item:{y}"));
+    assert!(item_nodes::exists(&e.scene, y, 3));
+}

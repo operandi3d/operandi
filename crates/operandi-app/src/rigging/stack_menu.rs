@@ -216,12 +216,16 @@ fn menu_entries(
             }
         }
         Some((_, n)) if n.key.starts_with("sel:") || n.key.starts_with("falloff:") => {
+            if let Some(line) = super::schematic_split::step_entry(ui, g, n) {
+                lines.push(line);
+                return true;
+            }
             if ui
                 .button("Unlink")
                 .on_hover_text("Take this row off its step\noperandi.graph.delete")
                 .clicked()
             {
-                lines.push(delete(&n.key));
+                lines.push(delete(stack_split::first(&n.key)));
                 return true;
             }
         }

@@ -12,6 +12,7 @@
 //! Nodes never change a result (NG-41): the rig's pieces name the item.
 
 use crate::nodes::graph_model::channels_overlap;
+use crate::rig::Rig;
 use crate::rig_schematic::{self, Node, Schematic};
 use crate::rigging::rig_node_maps::{self, NodeMap};
 use crate::rigging::schematic_pages::{self, Placement};
@@ -19,6 +20,7 @@ use crate::schematic_layout::Metrics;
 use crate::{Editor, Scene};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use std::collections::BTreeMap;
 
 /// The number of an item's first node, never written in its key.
 pub const FIRST: u32 = 1;
@@ -170,6 +172,30 @@ pub(super) fn each_extra(
             }
         }
     }
+}
+
+/// Brings the items' mapped channels and their later nodes along to
+/// another scene, where items and pieces have the ids in `map`.
+pub(crate) fn carry(to: &mut Rig, from: &Rig, map: &BTreeMap<u64, u64>) {
+    to.node_maps.extend(from.node_maps.iter().filter_map(|m| {
+        let item = *map.get(&m.item)?;
+        Some(NodeMap { item, ..m.clone() })
+    }));
+    // `item:5|pos.X` or `piece:7|a`, renumbered.
+    let feed = |text: &String| {
+        let (kind, rest) = text.split_once(':')?;
+        let (id, port) = rest.split_once('|')?;
+        let new = map.get(&id.parse().ok()?)?;
+        Some(format!("{kind}:{new}|{port}"))
+    };
+    to.item_nodes.extend(from.item_nodes.iter().filter_map(|n| {
+        let mut copy = n.clone();
+        copy.item = *map.get(&n.item)?;
+        for e in &mut copy.extra {
+            e.feeds = e.feeds.iter().filter_map(feed).collect();
+        }
+        Some(copy)
+    }));
 }
 
 /// A channel of `item` was renamed: the wires into it keep their node.

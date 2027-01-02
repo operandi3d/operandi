@@ -23,6 +23,7 @@
 use crate::Scene;
 use crate::mesh_stack::MeshOp;
 use crate::meshop_selection::{Blend, SelKind, SelOp};
+use crate::scene_items::new_ids::NewIds;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -372,6 +373,26 @@ pub fn adopt_legacy(scene: &mut Scene) {
     }
 }
 
+/// A copied mesh's Mesh Stack graph shows its own selection items where
+/// the original's were: their places, elbows and split nodes.
+fn relink_graphs(scene: &mut Scene, copies: &BTreeMap<(u64, u64), u64>) {
+    let mut by_mesh: BTreeMap<u64, BTreeMap<u64, u64>> = BTreeMap::new();
+    for (&(mesh, old), &copy) in copies {
+        by_mesh.entry(mesh).or_default().insert(old, copy);
+    }
+    let none = BTreeMap::new();
+    let kept = |map| NewIds {
+        map,
+        whole_scene: false,
+    };
+    for (mesh, map) in &by_mesh {
+        let stack = scene.item_mut(*mesh).and_then(|i| i.mesh_stack.as_mut());
+        if let Some(stack) = stack {
+            super::stack_split::relink(stack, &kept(&none), &kept(map));
+        }
+    }
+}
+
 /// Run with every recorded edit (`Editor::record`), `before` being the
 /// scene before it (MSS-22):
 /// - rows read from old data become items ([`adopt_legacy`]);
@@ -432,6 +453,7 @@ pub fn settle(scene: &mut Scene, before: &Scene) {
                     l.item = copy;
                 }
             }
+            relink_graphs(scene, &copies);
         }
         // A copied group's rows name that mesh's copies (MSS-81).
         for (&(mesh, _), &copy) in &copies {
