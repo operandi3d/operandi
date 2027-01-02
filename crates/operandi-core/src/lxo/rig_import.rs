@@ -6,11 +6,13 @@
 //! (`LINK`) and channel links (`CLNK`, stored on the driving item). Each
 //! is matched to the Operandi piece that does the same job; kinds Operandi
 //! has no piece for are left out and named in the import report.
+use super::angle_units;
 use super::anim_import::target;
 use super::phase1::{ChannelLink, Extras, RawItem, number, text};
 use super::{Report, Result};
 use crate::Scene;
 use crate::animation::ChannelKey;
+use crate::nodes::value_nodes::DIVISOR_ZERO;
 use crate::rig::Piece;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -315,14 +317,33 @@ fn modifier_input(
         )
 }
 
+/// A Math's Divide as a formula.
+const DIVISION: &str = "A / B";
+
+/// [`DIVISION`] for a Math that comes in as an Expression. Like the Math, it
+/// gives 0 for a divisor that counts as 0 (RNB-20), where a formula would
+/// divide by it. A `constant` divisor that doesn't needs no check.
+fn division(constant: Option<f64>) -> String {
+    if constant.is_some_and(|b| b.abs() > DIVISOR_ZERO) {
+        DIVISION.into()
+    } else {
+        format!("abs(B) <= {DIVISOR_ZERO:e} ? 0 : {DIVISION}")
+    }
+}
+
 /// Replaces each whole-word input name in `expr` that has a constant
 /// value with that number (Operandi's unwired inputs read as nothing).
 fn substitute(expr: &str, constants: &BTreeMap<&str, f64>) -> String {
+    replace_words(expr, |word| constants.get(word).map(|v| format!("({v})")))
+}
+
+/// `expr` with each whole word `by` has something for replaced by it.
+pub(super) fn replace_words(expr: &str, by: impl Fn(&str) -> Option<String>) -> String {
     let mut out = String::new();
     let mut word = String::new();
     let flush = |word: &mut String, out: &mut String| {
-        match constants.get(word.as_str()) {
-            Some(v) => out.push_str(&format!("({v})")),
+        match by(word) {
+            Some(text) => out.push_str(&text),
             None => out.push_str(word),
         }
         word.clear();
@@ -578,7 +599,7 @@ impl Maker<'_> {
                         "add" => "A + B",
                         "sub" => "A - B",
                         "mul" => "A * B",
-                        "div" => "A / B",
+                        "div" => DIVISION,
                         "min" => "min(A, B)",
                         "max" => "max(A, B)",
                         other => {
@@ -621,14 +642,14 @@ impl Maker<'_> {
             }
             // Operandi's Math reads two wired inputs; with a constant input it
             // becomes the same sum as an Expression.
-            let (kind, expr) = if kind == "mod.math" && constants.is_empty() {
-                ("mod.math", None)
-            } else {
-                ("mod.expression", Some(substitute(&expr, &constants)))
+            let expr = match expr.as_str() {
+                DIVISION if kind == "mod.math" => division(constants.get("B").copied()),
+                _ => expr,
             };
-            if let Some(e) = &expr
-                && crate::rig_expression::Expr::parse(e).is_err()
-            {
+            let turned = angle_units::inputs(self.scene, &wired);
+            let math = kind == "mod.math" && constants.is_empty() && turned.is_empty();
+            let formula = angle_units::in_degrees(&substitute(&expr, &constants), &turned);
+            if crate::rig_expression::Expr::parse(&formula).is_err() {
                 self.leave("expressions Operandi can't read".into());
                 continue;
             }
@@ -637,6 +658,16 @@ impl Maker<'_> {
                     self.leave("modifiers driving items not imported".into());
                     continue;
                 }
+                let expr = if angle_units::is_angle(self.scene, &out) {
+                    Some(angle_units::to_radians(&formula))
+                } else {
+                    (!math).then(|| formula.clone())
+                };
+                let kind = if expr.is_some() {
+                    "mod.expression"
+                } else {
+                    "mod.math"
+                };
                 let mut p = Piece::new(new_id(self.scene)?, kind, out.item, Vec::new());
                 let _ = p.set("enable", number(m, "enable").unwrap_or(1.));
                 p.names.insert("driven".into(), out.channel.clone());
@@ -659,17 +690,7 @@ impl Maker<'_> {
                         p.names.insert("op".into(), op.into());
                     }
                 }
-                self.map.insert(
-                    m.id,
-                    (
-                        p.id,
-                        if kind == "mod.math" {
-                            "mod.math"
-                        } else {
-                            "mod.expression"
-                        },
-                    ),
-                );
+                self.map.insert(m.id, (p.id, kind));
                 self.scene.animation.rig.pieces.push(p);
                 self.count("modifiers");
             }
@@ -704,12 +725,10 @@ impl Maker<'_> {
                 self.leave("channel links on items not imported".into());
                 continue;
             }
-            // A link carries the value as Modo shows it: a distance of 1.5
-            // drives a rotation of 1.5° (observed in constraints.lxo,
-            // provisional LXO-AR-Q03), so a link between a rotation and
-            // another channel becomes an Expression that converts.
-            let angle = |c: &str| c.starts_with("rot.");
-            let factor = match (angle(&from.channel), angle(&to.channel)) {
+            // A link between an angle and another channel becomes an
+            // Expression that converts (angle_units.rs).
+            let angle = |k: &ChannelKey| angle_units::is_angle(self.scene, k);
+            let factor = match (angle(&from), angle(&to)) {
                 (false, true) => Some(std::f64::consts::PI / 180.),
                 (true, false) => Some(180. / std::f64::consts::PI),
                 _ => None,
