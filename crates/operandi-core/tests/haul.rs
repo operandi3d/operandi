@@ -229,6 +229,17 @@ fn one_direction_can_drive_several_values() {
     assert_eq!(array.left.up, ["offset"]);
 }
 
+/// MRD-02: a left drag on an Edge Chamfer step never miters; the right one
+/// does, up and down.
+#[test]
+fn edge_chamfer_step_miters_on_the_right_drag() {
+    let row = haul::meshop_row("edge.chamfer.item").unwrap();
+    assert_eq!(row.left.sideways, ["offset"]);
+    assert!(row.left.up.is_empty());
+    assert_eq!(row.right.sideways, ["segments"]);
+    assert_eq!(row.right.up, ["mitering"]);
+}
+
 /// DF-02: a sideways start ignores a small vertical wobble, and a long
 /// sweep's drift stays inside the cone.
 #[test]

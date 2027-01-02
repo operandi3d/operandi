@@ -9,3 +9,6 @@
   Speed (DT-03, 0.28 of the pointer), the Mitering arrow and the field are
   unchanged. Polygon Bevel has no mitering: its left up/down drag is Shift
   and stays.
+- **MRD-02 (decided, Jason 2027-01-02, a deliberate departure).** The Edge
+  Chamfer step in the Mesh Stack follows: Mitering moved from the left
+  up/down drag (MSH-10) to the right up/down drag. Speed is unchanged.

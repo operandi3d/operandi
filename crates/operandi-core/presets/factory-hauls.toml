@@ -136,8 +136,8 @@ right = { sideways = ["spiral_turns", "spiral_spacing"], up = "spiral_bias" }
 # tool on, a drag in the view changes the op's own values (`tool` is the op
 # type, the values are its value names, a deformer's its effector's). They
 # follow the starting assignments of MESH-STACK-HAUL (MSH-10, MSH-24),
-# except the right button on the seven solid shapes: that is the create
-# tools' own (#26). An op that isn't here starts without any.
+# except the right button on the seven solid shapes, which is the create
+# tools' own (#26), and Edge Chamfer's Mitering (MRD-02). An op that isn't here starts without any.
 
 [[meshop]]
 tool = "prim.capsule.item"
@@ -276,9 +276,10 @@ right = { sideways = "segments" }
 
 [[meshop]]
 tool = "edge.chamfer.item"
-left = { sideways = "offset", up = "mitering" }
+# Mitering is on the right button, as on the Edge Bevel tool (MRD-02).
+left = { sideways = "offset" }
 middle = { sideways = "depth" }
-right = { sideways = "segments" }
+right = { sideways = "segments", up = "mitering" }
 
 [[meshop]]
 tool = "edge.extrude.item"
