@@ -594,7 +594,9 @@ impl Maker<'_> {
                 }
                 "Expression" => (
                     "mod.expression",
-                    text(m, "expression").unwrap_or_default().to_owned(),
+                    super::expression_text::in_operandi_words(
+                        text(m, "expression").unwrap_or_default(),
+                    ),
                     vec![
                         ("A", "inputA"),
                         ("B", "inputB"),

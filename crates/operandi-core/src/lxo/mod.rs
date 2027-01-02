@@ -18,6 +18,7 @@ mod dynamics_import;
 mod envelope;
 mod environment_import;
 pub mod export;
+mod expression_text;
 mod import_extras;
 pub mod kept;
 mod lxe;

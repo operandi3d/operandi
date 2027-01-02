@@ -777,6 +777,8 @@ mod lxo_big_scenes;
 mod lxo_budget_preflight;
 #[path = "lxo_environments.rs"]
 mod lxo_environments;
+#[path = "lxo_expression_text.rs"]
+mod lxo_expression_text;
 #[path = "lxo_kept.rs"]
 mod lxo_kept;
 #[path = "lxo_large_counts.rs"]
