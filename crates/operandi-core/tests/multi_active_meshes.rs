@@ -228,14 +228,16 @@ fn edge_loop_double_click_on_another_mesh() {
         e.scene.selection.edges.is_empty(),
         "plain double-click clears the others"
     );
-    // A cube's corners have three edges, so the loop stops at once.
-    assert_eq!(e.scene.selection.edges_of(b), [edge]);
+    // On a cube the loop goes round one side (LOOP-03).
+    assert_eq!(e.scene.selection.edges_of(b).len(), 4);
+    assert_eq!(e.scene.selection.edges_of(b)[0], edge);
     // Select Loop on both meshes: each walks its own edges.
     pick(&mut e, a, Component::Edge(edge.0, edge.1), false, false);
     e.dispatch(Command::Selection(SelectionOperation::Ring))
         .unwrap();
     assert_eq!(e.scene.selection.edges_of(a).len(), 4);
-    assert_eq!(e.scene.selection.edges_of(b).len(), 4);
+    // The side's four edges lie in two strips.
+    assert_eq!(e.scene.selection.edges_of(b).len(), 8);
 }
 
 #[test]

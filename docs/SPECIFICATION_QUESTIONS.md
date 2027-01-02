@@ -3929,7 +3929,9 @@ item transform kept. Only a transform with no inverse is refused.
   out so the existing fan behaviour (stop at the pole) stays.
   Update (2026-12-24): confirmed for Select Loop on 5-, 6- and 8-sided rims.
   Select More no longer uses this rule but SMR-03 (`selection_walk.rs`).
-  Still unknown: Select Loop's rule where an odd number of edges meet.
+  Update (2027-01-02, #3319): replaced for Select Loop from one edge by
+  LOOP-01..03, which also answer where an odd number of edges meet. Still
+  used where nothing is measured (`docs/questions/select-loop.md`).
 
 ## Corner Pan/Rotate/Zoom drag feel (Jason, 2026-11-07)
 
