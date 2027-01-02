@@ -98,14 +98,19 @@ impl Editor {
             let symmetry = self.active_symmetry();
             let weights = self.falloff_weights(scene, item.id)?;
             let splits = match (p.poly_haul_mode, p.poly_haul_target) {
-                (crate::PolyHaulMode::Split, crate::HaulTarget::Polygon(f)) => Some(f),
+                (crate::PolyHaulMode::Split, crate::HaulTarget::Polygon(f)) => Some((f, None)),
+                (
+                    crate::PolyHaulMode::Split,
+                    crate::HaulTarget::SideThenPolygon { side, polygon },
+                ) => Some((polygon, Some(side))),
                 _ => None,
             };
             let mut output = match splits {
                 // Cuts the mirror polygon too.
-                Some(f) => crate::poly_haul_modes::split_picked_polygon(
+                Some((f, side)) => crate::poly_haul_modes::split_picked_polygon(
                     &item.mesh,
                     f,
+                    side,
                     amount.position,
                     symmetry,
                 )?,

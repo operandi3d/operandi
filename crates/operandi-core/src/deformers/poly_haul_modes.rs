@@ -9,8 +9,10 @@
 //! * Bevel: the edge under the pointer is chamfered by Inset (C3).
 //! * Scale: each selected polygon scales in its own plane about its centre
 //!   (C4).
-//! * Split: the quad under the pointer is cut across, parallel to the
-//!   picked edge's neighbours, at Position along the picked edge (C5).
+//! * Split: the polygon under the pointer is cut between two opposite sides,
+//!   at Position along them, between two of its corners picked one after
+//!   the other, or from the place clicked on one of its sides to the side
+//!   opposite. An edge alone does nothing (whole tool, by hand 2027-01-02).
 //! * Remove: the clicked polygon goes; its points stay while used (C7).
 //! * Tear: the picked corner of the picked polygon gets its own point,
 //!   moved by the drag (C8).
@@ -78,6 +80,14 @@ pub enum HaulTarget {
         polygon: u32,
     },
     Polygon(u32),
+    /// Two points picked one after the other (Split).
+    Points(u32, u32),
+    /// A side of `polygon` and then the polygon itself (Split). Position runs
+    /// from the side's first point.
+    SideThenPolygon {
+        side: (u32, u32),
+        polygon: u32,
+    },
 }
 
 /// The drag's amounts; each mode reads its own.
@@ -89,7 +99,7 @@ pub struct HaulAmount {
     pub inset: f64,
     /// Scale factor in the polygon's plane.
     pub scale: f64,
-    /// Split position along the picked edge, 0..1 from its first point.
+    /// Split position across the polygon, 0..1.
     pub position: f64,
     /// Tear and Slide movement, in the mesh's space.
     pub vector: DVec3,
@@ -260,42 +270,39 @@ pub fn poly_haul_mode_weighted(
     }
 }
 
-/// Split: cut the quad holding the picked edge `a`→`b` across it, from
-/// `position` along `a`→`b` to the same share along the opposite edge. On a
-/// polygon, see [`split_picked_polygon`].
 fn split(source: &Mesh, target: HaulTarget, position: f64) -> Result<HaulOutcome> {
-    let (a, b) = match target {
-        HaulTarget::Edge(a, b) => (a, b),
-        HaulTarget::Polygon(f) => {
-            return split_picked_polygon(source, f, position, Symmetry::OFF);
+    match target {
+        HaulTarget::Polygon(f) => split_picked_polygon(source, f, None, position, Symmetry::OFF),
+        HaulTarget::SideThenPolygon { side, polygon } => {
+            split_picked_polygon(source, polygon, Some(side), position, Symmetry::OFF)
         }
-        _ => return Err("Poly Haul: start the drag on an edge or polygon to split".into()),
-    };
-    // The quad that has a→b (either winding).
-    let (face, ia) = source
-        .faces
-        .iter()
-        .enumerate()
-        .filter(|(f, face)| !source.is_polyline(*f) && face.vertices.len() == 4)
-        .find_map(|(f, face)| {
-            let n = face.vertices.len();
-            (0..n)
-                .find(|&i| {
-                    let (x, y) = (face.vertices[i], face.vertices[(i + 1) % n]);
-                    (x, y) == (a, b) || (x, y) == (b, a)
-                })
-                .map(|i| (f, i))
-        })
-        .ok_or("Poly Haul Split needs an edge of a quad")?;
-    let ring = &source.faces[face].vertices;
-    let corner = |k: usize| ring[(ia + k) % 4];
-    // Opposite edge, walked the same way as the picked one.
-    let sides = if ring[ia] == a {
-        [(corner(0), corner(1)), (corner(3), corner(2))]
-    } else {
-        [(corner(1), corner(0)), (corner(2), corner(3))]
-    };
-    cut_across(source, face, sides, position).map(cut_outcome)
+        HaulTarget::Points(a, b) => join_corners(source, a, b),
+        // The first of two clicks: nothing to cut yet.
+        HaulTarget::Point { .. } | HaulTarget::Edge(..) => Ok(keep(source.clone())),
+        _ => Err("Poly Haul: click a polygon, or two of its corners, to split it".into()),
+    }
+}
+
+/// A new edge between two corners of one polygon. Corners with no polygon in
+/// common, or already joined by an edge, change nothing.
+fn join_corners(source: &Mesh, a: u32, b: u32) -> Result<HaulOutcome> {
+    match polygon_between(source, a, b) {
+        Some((face, p, q)) => crate::polygon_split::cut_face(source, face, p, q).map(cut_outcome),
+        None => Ok(keep(source.clone())),
+    }
+}
+
+/// The polygon two points are corners of, and where they are in its ring;
+/// `None` when it has an edge between them, or there is no such polygon.
+pub fn polygon_between(source: &Mesh, a: u32, b: u32) -> Option<(usize, usize, usize)> {
+    (0..source.faces.len()).find_map(|f| {
+        let ring = &source.faces[f].vertices;
+        let place = |v: u32| ring.iter().position(|&w| w == v);
+        let (p, q) = (place(a)?, place(b)?);
+        let apart = p.abs_diff(q);
+        let neighbours = apart <= 1 || apart == ring.len() - 1;
+        (!neighbours && !source.is_polyline(f)).then_some((f, p, q))
+    })
 }
 
 /// Split's result: the selection is cleared.
@@ -307,14 +314,30 @@ fn cut_outcome(mesh: Mesh) -> HaulOutcome {
     }
 }
 
-/// Split started on quad `f` (#1932, measured by hand 2026-12-22,
-/// MOUSE-RESULTS PH4 and PH5). The corner order decides the cut: it joins
-/// the first and third sides, `position` of the way from the second side to
-/// the fourth. With `symmetry` the mirror polygon gets the mirrored cut,
-/// whatever its own corner order.
+/// The place in polygon `f` of its side between `a` and `b`, when a cut can
+/// start there: the side opposite is known for an even number of sides only
+/// (PHW-16).
+pub fn side_to_split(source: &Mesh, f: u32, (a, b): (u32, u32)) -> Option<usize> {
+    let ring = &source.faces.get(f as usize)?.vertices;
+    let n = ring.len();
+    let even = n >= 4 && n.is_multiple_of(2);
+    (0..n).find(|&i| {
+        let ends = (ring[i], ring[(i + 1) % n]);
+        even && (ends == (a, b) || ends == (b, a))
+    })
+}
+
+/// Split started on polygon `f` (#1932, measured by hand 2026-12-22,
+/// MOUSE-RESULTS PH4 and PH5; any number of sides 2027-01-02). The corner
+/// order decides the cut: it joins the first side and side number
+/// 1 + half the number of sides, rounded down, `position` of the way from the
+/// second corner to the first. With `from`, a side clicked before, it starts
+/// on that side instead, `position` of the way along it. With `symmetry` the
+/// mirror polygon gets the mirrored cut, whatever its own corner order.
 pub(crate) fn split_picked_polygon(
     source: &Mesh,
     f: u32,
+    from: Option<(u32, u32)>,
     position: f64,
     symmetry: Symmetry,
 ) -> Result<HaulOutcome> {
@@ -322,18 +345,28 @@ pub(crate) fn split_picked_polygon(
         .faces
         .get(f as usize)
         .ok_or("Poly Haul: that polygon no longer exists")?;
-    let &[a, b, c, d] = face.vertices.as_slice() else {
-        return Err("Poly Haul Split needs a four-sided polygon".into());
-    };
-    if source.is_polyline(f as usize) {
+    let ring = &face.vertices;
+    let n = ring.len();
+    if source.is_polyline(f as usize) || n < 3 {
         return Err("Poly Haul supports surface polygons only".into());
     }
-    let sides = [(b, a), (c, d)];
-    let mut mesh = cut_across(source, f as usize, sides, position)?;
-    if let Some((partner, twins)) = crate::symmetry_sides::mirrored_quad(source, f, symmetry) {
-        let [a, b, c, d] = twins;
+    let (first, position) = match from {
+        None => (0, position),
+        Some(side) => {
+            let first = side_to_split(source, f, side)
+                .ok_or("Poly Haul: that polygon can't be split from that edge")?;
+            let backwards = ring[first] == side.0;
+            (first, if backwards { 1. - position } else { position })
+        }
+    };
+    let sides = |ring: &[u32]| {
+        let at = |i: usize| ring[(first + i) % n];
+        [(at(1), at(0)), (at(n / 2), at(n / 2 + 1))]
+    };
+    let mut mesh = cut_across(source, f as usize, sides(ring), position)?;
+    if let Some((partner, twins)) = crate::symmetry_sides::mirrored_polygon(source, f, symmetry) {
         // The first cut kept the numbers of the points and polygons.
-        mesh = cut_across(&mesh, partner as usize, [(b, a), (c, d)], position)?;
+        mesh = cut_across(&mesh, partner as usize, sides(&twins), position)?;
     }
     Ok(cut_outcome(mesh))
 }
@@ -366,9 +399,14 @@ fn cut_across(source: &Mesh, face: usize, sides: [(u32, u32); 2], position: f64)
     crate::polygon_split::cut_face(&mesh, face, p, q)
 }
 
-/// The one point of `ring` between `a` and `b`, if they have one.
+/// The one point of `ring` between `a` and `b`, if they have one. On a
+/// triangle the third corner isn't: they have their side between them.
 fn point_between(ring: &[u32], a: u32, b: u32) -> Option<u32> {
     let n = ring.len();
+    let side = |i: usize| (ring[i], ring[(i + 1) % n]);
+    if (0..n).any(|i| side(i) == (a, b) || side(i) == (b, a)) {
+        return None;
+    }
     (0..n).find_map(|i| {
         let (before, after) = (ring[(i + n - 1) % n], ring[(i + 1) % n]);
         ((before, after) == (a, b) || (before, after) == (b, a)).then_some(ring[i])

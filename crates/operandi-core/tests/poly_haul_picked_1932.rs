@@ -379,14 +379,3 @@ fn split_on_a_polygon_follows_its_corner_order() {
         assert_eq!(r.mesh, m);
     }
 }
-
-#[test]
-fn split_refuses_a_polygon_without_four_sides() {
-    let m = cube();
-    let target = HaulTarget::Polygon(square(&m, 0., 0.));
-    let m = haul(&m, &[], PolyHaulMode::Split, target, Default::default()).mesh;
-    let five = m.faces.iter().position(|f| f.vertices.len() == 5).unwrap();
-    let target = HaulTarget::Polygon(five as u32);
-    let split = PolyHaulMode::Split;
-    assert!(poly_haul_mode_geometry(&m, &[], split, target, Default::default()).is_err());
-}
