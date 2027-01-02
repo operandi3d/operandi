@@ -16,6 +16,30 @@ With a step picked in the list and no tool on, you can also change its
 numbers by dragging in a 3D view: see
 [Mesh Stack operations](../interface/hauling.md#mesh-stack-operations).
 
+## Change X, Y and Z together
+
+A step's **X**, **Y** and **Z** values, such as a **Cube** step's **Size**
+and **Segments**, have the same chain button as the tools, at the end of the
+**X** row. Each click picks the next link:
+
+| Link | What a change to one value does |
+|---|---|
+| Off | Changes only that value. |
+| Same value | Gives all of them that value. |
+| Scale together | Scales the others by the same ratio. |
+| Add together | Adds the same amount to the others. |
+
+It works whether you type a value or drag it, and each change is one undo
+step. Values with only **X** and **Y** link too, and so do the **Start**,
+**End**, **Center** and **Size** of a step's falloff. Whole numbers such as
+**Segments** are rounded and stay within their limits.
+
+To link a single entry, leave the button off and finish typing with
+**Ctrl+Alt+Enter** for the same value, **Ctrl+Enter** to scale together or
+**Alt+Enter** to add together (**Cmd** instead of **Ctrl** on a Mac).
+
+The button stays as you set it for that kind of step until you quit.
+
 ## The steps
 
 | Step | Folder | Works on | What it does |

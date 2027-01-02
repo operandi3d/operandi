@@ -354,7 +354,8 @@ fn number(
     let text_id = id.with("text");
     let focused = ui.memory(|m| m.has_focus(text_id));
     let arrows = arrows_cell(rect);
-    let text_end = match row.linked {
+    // Side by side (the value strip) the link's button stays in the panel.
+    let text_end = match row.linked && !super::captions::on() {
         true => link_cell(rect).left(),
         false => arrows.left(),
     };
@@ -415,6 +416,10 @@ fn number(
             && !ui.input(|i| i.key_pressed(Key::Escape))
         {
             changed = commit_draft(row, unit, (min, max), draft, value, fields);
+            // Enter on a linked row's own value still gives it to the
+            // others (UIC-56), so it counts as an edit.
+            let entered = row.linked && ui.input(|i| i.key_pressed(Key::Enter));
+            changed |= entered && !fields.drafts.contains_key(&row.key);
         }
     }
     // The mini-slider arrows (UIC-90).

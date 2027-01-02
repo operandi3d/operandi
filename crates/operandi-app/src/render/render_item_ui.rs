@@ -289,6 +289,7 @@ fn frame_size_rows(
         note(linked_number_d(
             ui,
             label,
+            label,
             &mut s.frame[side],
             defaults.frame[side],
             Unit::Suffix(" px"),
