@@ -148,6 +148,15 @@ impl MeshAttributes {
             || !self.edge_sets.is_empty()
     }
 
+    /// Typed maps, and point and polygon sets: what new geometry should
+    /// take from them isn't known for every tool (SET-Q07). Edge sets are
+    /// left out: an edge either is still there or it isn't. They also hold
+    /// Boolean seams, UV seam maps and hard edges, so a tool that refuses
+    /// them refuses an ordinary mesh.
+    pub(crate) fn has_data_to_remap(&self) -> bool {
+        !self.typed_maps.is_empty() || !self.vertex_sets.is_empty() || !self.polygon_sets.is_empty()
+    }
+
     /// Every check `Mesh::validate` makes of a mesh's attributes, in this
     /// order; the first one that fails is the error.
     pub fn validate(&self, mesh: &Mesh) -> Result<()> {

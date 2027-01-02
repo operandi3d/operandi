@@ -18,6 +18,11 @@ A selection set saves a selection under a name, so you can get it back later. Ea
 of the mode); the geometry itself is never deleted. **Create Selection Set
 Group...** collects sets into a named group.
 
+Edge sets stay with the mesh while you model. An edge that moves with its
+polygons, as in [Extrude](../polygon/extrude.md), keeps its set; new edges
+don't join one. Extrude and [Spike](../polygon/spike.md) still refuse most
+meshes that have a point or polygon set.
+
 ## Related
 
 - [Selection modes](selection-modes.md)

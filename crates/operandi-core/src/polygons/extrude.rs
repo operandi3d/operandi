@@ -84,7 +84,7 @@ fn check_input(
 ) -> Result<bool> {
     source.validate_extrude_selection(selected)?;
     let set_profile = !source.attributes.polygon_sets.is_empty();
-    if source.attributes.has_typed_data()
+    if source.attributes.has_data_to_remap()
         && (!set_profile || !set_profile_supported(source, selected, extent, sides, mode, uvs)?)
     {
         return Err("This tool cannot yet remap typed maps/named sets; source retained".into());
@@ -774,6 +774,25 @@ impl Extrusion<'_> {
             .map(|((a, b), weight)| MeshCrease { a, b, weight })
             .collect();
     }
+
+    /// An edge keeps its sets where it is, or where it went when it moved
+    /// with its polygons. Edges that are new or copies join none (SET-Q07).
+    fn edge_sets(&self, tip: &BTreeMap<u32, u32>, out: &mut Mesh) {
+        if out.attributes.edge_sets.is_empty() {
+            return;
+        }
+        let actual: BTreeSet<_> = out.edges().into_iter().collect();
+        let place = |&(a, b): &(u32, u32)| {
+            if actual.contains(&edge_key(a, b)) {
+                return Some((a, b));
+            }
+            let moved = edge_key(*tip.get(&a)?, *tip.get(&b)?);
+            actual.contains(&moved).then_some(moved)
+        };
+        for set in out.attributes.edge_sets.values_mut() {
+            *set = set.iter().filter_map(place).collect();
+        }
+    }
 }
 
 /// Records the edges more than two polygons share.
@@ -858,6 +877,7 @@ pub fn extrude_geometry(
     e.promote_and_bake(&moved, &promoted, &mut out);
     e.uv_identities(&mut out)?;
     e.creases(&rows, &mut out);
+    e.edge_sets(&tip, &mut out);
     record_edge_uses(&mut out);
     out.validate()?;
     correspondence.validate(source, &out)?;
@@ -1017,6 +1037,7 @@ fn set_profile_supported(
     let a = &source.attributes;
     let allowed = crate::MeshAttributes {
         polygon_sets: a.polygon_sets.clone(),
+        edge_sets: a.edge_sets.clone(),
         uv_records: a.uv_records.clone(),
         degenerate_faces: a.degenerate_faces.clone(),
         ..Default::default()

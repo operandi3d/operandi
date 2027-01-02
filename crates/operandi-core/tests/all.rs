@@ -462,6 +462,8 @@ mod edge_relax_chains;
 mod edge_relax_convergence_arc;
 #[path = "edge_relax_tension_propagate.rs"]
 mod edge_relax_tension_propagate;
+#[path = "edge_set_extrude.rs"]
+mod edge_set_extrude;
 #[path = "edge_slide_corners.rs"]
 mod edge_slide_corners;
 #[path = "edge_slide_duplicate.rs"]
