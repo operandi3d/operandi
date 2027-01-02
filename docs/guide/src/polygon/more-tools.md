@@ -101,6 +101,10 @@ Tool Properties shows the settings of the mode you are in:
 | **Add Loop** | **Split at the Middle** | Keeps the loop halfway along, wherever you click or drag. |
 | **Slide** | **Duplicate** | Leaves the edge where it is and slides a copy. |
 
+Push a polygon of a closed object right through to the other side with **Offset** or
+**Extrude** and it leaves a clean hole. An object with open edges, or a
+[falloff](../deform/index.md), gets no hole: the polygons pass through each other.
+
 You can also type the amount of the last drag there, such as **Offset** or
 **Position**.
 

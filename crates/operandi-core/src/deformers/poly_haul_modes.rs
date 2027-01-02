@@ -267,6 +267,14 @@ pub fn poly_haul_mode_with(
                 .try_normalize()
                 .ok_or("Poly Haul: the selection has no normal")?;
             let offset = normal * amount.offset;
+            if let Some(holed) =
+                super::poly_haul_join::hole_through(source, selected, offset, weights)
+            {
+                return Ok(HaulOutcome {
+                    faces: Some(Vec::new()),
+                    ..keep(holed)
+                });
+            }
             super::poly_haul_falloff::extruded(source, selected, offset, weights)
         }
         PolyHaulMode::Scale => {

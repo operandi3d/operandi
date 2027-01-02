@@ -22,6 +22,7 @@ pub mod heat_weight;
 pub mod laplacian_smooth;
 pub mod poly_haul;
 pub(crate) mod poly_haul_falloff;
+mod poly_haul_join;
 pub mod poly_haul_modes;
 pub(crate) mod poly_haul_pick;
 mod radial_align_surface;

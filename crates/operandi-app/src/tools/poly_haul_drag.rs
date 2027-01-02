@@ -116,6 +116,17 @@ fn heads_into(shown: &[Pos2], corner: usize, by: Vec2) -> Option<Facing> {
     (area != 0. && by != Vec2::ZERO && leads).then_some(facing)
 }
 
+/// Steps in a point that a drag's length is told apart by, finer than any
+/// screen's pixels.
+const STEPS_IN_A_POINT: f64 = 256.;
+
+/// How far the pointer went from `a` to `b` (points). Places on screen are
+/// rounded, a little differently from one to the next. Without the steps, two
+/// equal drags in different places would haul by amounts that differ a hair.
+fn travel(a: f32, b: f32) -> f64 {
+    ((f64::from(b) - f64::from(a)) * STEPS_IN_A_POINT).round() / STEPS_IN_A_POINT
+}
+
 /// What a mode's drag starts on, for its message.
 fn takes(mode: PolyHaulMode) -> &'static str {
     match mode {
@@ -471,13 +482,13 @@ impl Operandi {
             .map(|l| l.params.poly_haul_amount)
             .unwrap_or_default();
         let mut offset = drag.start_offset;
+        let (right, up) = (travel(start.x, pos.x), travel(pos.y, start.y));
         match drag.mode {
             // Up pulls out, down pushes in.
             PolyHaulMode::Offset | PolyHaulMode::Extrude => {
-                offset += (start.y - pos.y) as f64 * gain * drag.up;
+                offset += up * gain * drag.up;
             }
             PolyHaulMode::Bevel => {
-                let (right, up) = (f64::from(pos.x - start.x), f64::from(start.y - pos.y));
                 if let Some(shift) = drag.raises {
                     // The inset stays.
                     amount.shift = shift + up * SMALL_BEVEL * gain * drag.up;
@@ -489,17 +500,15 @@ impl Operandi {
                 }
             }
             // Right grows, left shrinks.
-            PolyHaulMode::Scale => {
-                amount.scale = (1. + f64::from(pos.x - start.x) * SIDEWAYS_GAIN).max(0.)
-            }
+            PolyHaulMode::Scale => amount.scale = (1. + right * SIDEWAYS_GAIN).max(0.),
             PolyHaulMode::Split => {
                 // Only sideways moves the cut (PH4).
                 let half = operandi_core::HaulAmount::default().position;
-                let moved = f64::from(pos.x - start.x) * SIDEWAYS_GAIN;
+                let moved = right * SIDEWAYS_GAIN;
                 amount.position = (half + moved).clamp(0., 1.);
             }
             PolyHaulMode::AddLoop => {
-                amount = drag.loop_at(f64::from(pos.x - start.x) * SIDEWAYS_GAIN);
+                amount = drag.loop_at(right * SIDEWAYS_GAIN);
             }
             PolyHaulMode::Tear | PolyHaulMode::Slide => {
                 let normal = haul_plane(&drag.camera);

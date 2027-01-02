@@ -617,3 +617,86 @@ fn a_selection_hauls_together() {
     assert!(has(&r.mesh, dvec3(S, 0.6, S)) && has(&r.mesh, dvec3(S, S, 0.6)));
     assert_eq!(r.faces.map(|f| f.len()), Some(2));
 }
+
+/// Pushed out through the far side of a solid, a polygon leaves a clean hole;
+/// stopped inside, a pocket.
+#[test]
+fn pushing_through_leaves_a_hole() {
+    let mut m = cube3();
+    let top = face_at(&m, dvec3(0., 0.5, 0.));
+    m.faces[top as usize].material = "painted".into();
+    let amount = |offset| HaulAmount {
+        offset,
+        ..Default::default()
+    };
+    for mode in [PolyHaulMode::Offset, PolyHaulMode::Extrude] {
+        for target in [HaulTarget::Polygon(top), HaulTarget::Selection] {
+            let run = |by| {
+                let r = poly_haul_mode_geometry(&m, &[top], mode, target, amount(by)).unwrap();
+                r.mesh.validate().unwrap();
+                r
+            };
+            let r = run(-1.23);
+            assert_eq!(counts(&r.mesh), (56, 56), "{mode:?} {target:?}");
+            assert!(closed(&r.mesh));
+            assert!(r.mesh.vertices.iter().all(|p| p.y.abs() < 0.5 + 1e-9));
+            let walls = r
+                .mesh
+                .faces
+                .iter()
+                .filter(|f| f.material == m.faces[top as usize].material);
+            assert_eq!(walls.count(), 4);
+            assert_eq!(r.faces, Some(vec![]));
+            assert_eq!(counts(&run(-0.5).mesh), (60, 58), "{mode:?} {target:?}");
+        }
+    }
+}
+
+/// Without a solid to cut, the polygons stay as they are (PHW-21).
+#[test]
+fn pushing_through_an_open_mesh_joins_nothing() {
+    let mut m = cube3();
+    let side = face_at(&m, dvec3(0.5, 0., 0.)) as usize;
+    let mut faces = m.faces.to_vec();
+    faces.remove(side);
+    m.faces = faces.into();
+    let r = offset(&m, dvec3(0., 0.5, 0.), -1.23);
+    assert_eq!(counts(&r), (60, 57));
+}
+
+/// Squares that touch at a corner, raised one after the other by the same
+/// amount, share one point there at the top. At another height they don't, and
+/// squares side by side are left as they were.
+#[test]
+fn raised_squares_share_the_corner_they_meet_at() {
+    let m = cube3();
+    let middle = dvec3(0., 0.5, 0.);
+    let corner = dvec3(-2. * S, 0.5, -2. * S);
+    let raise = |m: &Mesh, mode, at, offset| {
+        let amount = HaulAmount {
+            offset,
+            ..Default::default()
+        };
+        haul(m, mode, HaulTarget::Polygon(face_at(m, at)), amount)
+    };
+    let pairs = |m: &Mesh| {
+        let p = &m.vertices;
+        let same = |i: usize| (0..i).filter(|&j| p[i].distance(p[j]) < 1e-9).count();
+        (0..p.len()).map(same).sum::<usize>()
+    };
+    use PolyHaulMode::{Extrude, Offset};
+    for (mode, joined, apart) in [(Offset, (62, 60), (63, 60)), (Extrude, (63, 62), (64, 62))] {
+        for order in [[middle, corner], [corner, middle]] {
+            let first = raise(&m, mode, order[0], 0.13);
+            let r = raise(&first, mode, order[1], 0.13);
+            assert_eq!(counts(&r), joined, "{mode:?}");
+            assert_eq!(pairs(&r), 0);
+            assert!(r.edge_counts().values().all(|&n| n % 2 == 0));
+            let r = raise(&first, mode, order[1], 0.1);
+            assert_eq!(counts(&r), apart, "{mode:?}");
+        }
+    }
+    let first = raise(&m, Extrude, middle, 0.13);
+    let r = raise(&first, Extrude, middle + DVec3::X * 2. * S, 0.13);
+    assert_eq!(counts(&r), (64, 62));
+}
