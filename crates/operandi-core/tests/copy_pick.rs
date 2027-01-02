@@ -10,7 +10,11 @@
 //! 5. A move lands in world space even when the Instancer is turned.
 //! 6. Without a pick the tools move the whole Instancer, as before.
 //! 7. The pick is scriptable (`operandi.replicator.pickCopies`).
+//! 8. Lock on the Instancer (CP-A02) refuses the tools on picked copies as
+//!    on the Instancer: no override, no undo step. Picking still works, and
+//!    so do the tools once it is unlocked.
 use glam::DVec3;
+use operandi_core::item_common::{Choice, ItemCommonEdit};
 use operandi_core::item_list::AddItemKind;
 use operandi_core::replicator::{self, Replicator};
 use operandi_core::*;
@@ -214,4 +218,45 @@ fn picking_is_scriptable() {
     let line = format!("operandi.replicator.pickCopies item:{rep} ids:[2] add:true");
     assert_eq!(command_line::run_line(&mut e, &line), Some(Ok(None)));
     assert_eq!(picked(&e), [0]);
+}
+
+fn lock(e: &mut Editor, item: u64, choice: Choice) {
+    e.dispatch(Command::EditItemCommon {
+        items: vec![item],
+        edit: ItemCommonEdit::Lock(choice),
+    })
+    .unwrap();
+}
+
+#[test]
+fn a_locked_instancer_s_copies_stay_put() {
+    let (mut e, rep) = scene();
+    lock(&mut e, rep, Choice::Yes);
+    let settings = |e: &Editor| e.scene.item(rep).unwrap().replicator.clone();
+    let (before, still) = (settings(&e), places(&e, rep));
+    pick(&mut e, rep, vec![1, 2], false);
+    assert_eq!(picked(&e), [1, 2], "picking isn't a change");
+    let steps = e.history.undo.len();
+    for (tool, delta) in [
+        (Tool::Move, DVec3::Y),
+        (Tool::Rotate, DVec3::new(0., 0., 90.)),
+        (Tool::Scale, DVec3::splat(2.)),
+        (Tool::Transform, DVec3::Y),
+    ] {
+        e.dispatch(Command::Activate(tool)).unwrap();
+        let params = Parameters {
+            delta,
+            ..e.session.live.as_ref().unwrap().params.clone()
+        };
+        let err = e.dispatch(Command::Preview(params)).unwrap_err();
+        assert!(err.contains("is locked"), "{tool:?}: {err}");
+        e.dispatch(Command::Drop).unwrap();
+        assert_eq!(settings(&e), before, "{tool:?}");
+        assert_eq!(places(&e, rep), still, "{tool:?}");
+        assert_eq!(e.history.undo.len(), steps, "{tool:?} left an undo step");
+    }
+    lock(&mut e, rep, Choice::Default);
+    pick(&mut e, rep, vec![1], false);
+    run(&mut e, Tool::Move, DVec3::Y);
+    assert!(close(places(&e, rep)[1], still[1] + DVec3::Y));
 }

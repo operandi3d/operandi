@@ -57,7 +57,10 @@ impl Editor {
         // Picked Instancer copies take the values in their overrides
         // (copy_pick.rs); the Instancer itself stays put.
         let pivots = self.live_pivots().ok_or("Missing action frame")??;
-        if !pivots.copy_targets.is_empty() {
+        if let Some(target) = pivots.copy_targets.first() {
+            // CP-A02: a locked Instancer's copies stay put as it does. (A
+            // pick is of one Instancer.)
+            scene.refuse_locked(&[target.instancer])?;
             let (translate, angles, factors) = match live.tool {
                 Tool::Transform => (p.delta, p.rotation_delta, p.scale_delta),
                 Tool::Move => (p.delta, DVec3::ZERO, DVec3::ONE),
