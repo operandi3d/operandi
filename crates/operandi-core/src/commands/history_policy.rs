@@ -122,118 +122,16 @@ impl Editor {
     /// Inspect only: no dispatch, synchronization, reservations or history copies.
     /// The returned decision is descriptive, never a permit for later execution.
     pub fn history_eligibility(&self, action: HistoryAction) -> HistoryEligibility<'_> {
-        // Solid Sketch keeps its own edit steps (solid_sketch_editor.rs);
-        // with none left Undo closes the tool.
-        if let Some(session) = &self.session.solid_sketch {
-            let available = match action {
-                HistoryAction::Undo => true,
-                HistoryAction::Redo => session.can_redo(),
-            };
-            return HistoryEligibility {
-                owner: HistoryOwner::SolidSketch,
-                availability: if available {
-                    HistoryAvailability::Available
-                } else {
-                    HistoryAvailability::EmptyHistory
-                },
-                label: available.then_some("Solid Sketch"),
-            };
-        }
-        if let Some(draft) = &self.session.pen_draft {
-            return HistoryEligibility {
-                owner: HistoryOwner::Pen,
-                availability: match action {
-                    HistoryAction::Undo if !draft.points().is_empty() => {
-                        HistoryAvailability::Available
-                    }
-                    HistoryAction::Undo => HistoryAvailability::EmptyHistory,
-                    HistoryAction::Redo => HistoryAvailability::Refused(HistoryRefusal::PenRedo),
-                },
-                label: (action == HistoryAction::Undo && !draft.points().is_empty())
-                    .then_some("Pen Point"),
-            };
-        }
-        if self.session.reduction.is_some() {
-            return HistoryEligibility {
-                owner: HistoryOwner::Reduction,
-                availability: HistoryAvailability::Refused(HistoryRefusal::Reduction(action)),
-                label: None,
-            };
+        if let Some(own) = self.own_steps_eligibility(action) {
+            return own;
         }
         let stack = match action {
             HistoryAction::Undo => &self.history.undo,
             HistoryAction::Redo => &self.history.redo,
         };
         let label = stack.last().map(|entry| entry.label.as_str());
-        // Redo of a tool's activation step, right after Undo closed it (U4).
-        if action == HistoryAction::Redo
-            && let Some(tool) = self.redo_reopens_tool()
-        {
-            return HistoryEligibility {
-                owner: HistoryOwner::Document,
-                availability: HistoryAvailability::Available,
-                label: Some(tool),
-            };
-        }
-        // Inside a tool: its own tweaks come first (Jason, 2026-11-04).
-        if let Some(task) = self.tweak_session()
-            && match action {
-                HistoryAction::Undo => self.session.tweaks.can_undo(),
-                HistoryAction::Redo => self.session.tweaks.can_redo(),
-            }
-        {
-            return HistoryEligibility {
-                owner: match task {
-                    crate::ActiveTask::Live(tool) => HistoryOwner::LiveTool(tool),
-                    crate::ActiveTask::Cone => HistoryOwner::Cone,
-                    crate::ActiveTask::Ellipsoid => HistoryOwner::Ellipsoid,
-                    _ => HistoryOwner::Shape,
-                },
-                availability: HistoryAvailability::Available,
-                label: Some(
-                    self.session
-                        .tweaks
-                        .top_name(action == HistoryAction::Redo)
-                        .unwrap_or(task_label(task)),
-                ),
-            };
-        }
-        // With nothing of its own left, Undo closes the tool (MU-MID-02/03).
-        if action == HistoryAction::Undo
-            && self.undo_closes_tool()
-            && let Some(task) = self.mid_undo_task()
-            && !matches!(
-                task,
-                crate::ActiveTask::Ellipsoid | crate::ActiveTask::Shape(_)
-            )
-        {
-            return HistoryEligibility {
-                owner: match task {
-                    crate::ActiveTask::Live(tool) => HistoryOwner::LiveTool(tool),
-                    crate::ActiveTask::Cone => HistoryOwner::Cone,
-                    crate::ActiveTask::Spike => HistoryOwner::Spike,
-                    _ => HistoryOwner::Bridge,
-                },
-                availability: HistoryAvailability::Available,
-                label: Some(task_label(task)),
-            };
-        }
-        // Document Redo would replace the tool's unrecorded tweaks.
-        if action == HistoryAction::Redo
-            && let Some(task) = self.tweak_session()
-            && self.session.tweaks.can_undo()
-            && !self.history.redo.is_empty()
-        {
-            return HistoryEligibility {
-                owner: match task {
-                    crate::ActiveTask::Live(tool) => HistoryOwner::LiveTool(tool),
-                    crate::ActiveTask::Cone => HistoryOwner::Cone,
-                    crate::ActiveTask::Ellipsoid => HistoryOwner::Ellipsoid,
-                    _ => HistoryOwner::Shape,
-                },
-                availability: HistoryAvailability::Refused(HistoryRefusal::PendingPreview),
-                label,
-            };
+        if let Some(tool) = self.tool_steps_eligibility(action, label) {
+            return tool;
         }
         let ownership = self.session_ownership();
         if let HistoryRoute::LocalExtrude(stage) =
@@ -330,6 +228,130 @@ impl Editor {
             },
             label,
         }
+    }
+
+    /// The sessions with edit steps of their own, or none at all: Solid
+    /// Sketch, Pen and Reduction.
+    fn own_steps_eligibility(&self, action: HistoryAction) -> Option<HistoryEligibility<'_>> {
+        // Solid Sketch keeps its own edit steps (solid_sketch_editor.rs);
+        // with none left Undo closes the tool.
+        if let Some(session) = &self.session.solid_sketch {
+            let available = match action {
+                HistoryAction::Undo => true,
+                HistoryAction::Redo => session.can_redo(),
+            };
+            return Some(HistoryEligibility {
+                owner: HistoryOwner::SolidSketch,
+                availability: if available {
+                    HistoryAvailability::Available
+                } else {
+                    HistoryAvailability::EmptyHistory
+                },
+                label: available.then_some("Solid Sketch"),
+            });
+        }
+        if let Some(draft) = &self.session.pen_draft {
+            return Some(HistoryEligibility {
+                owner: HistoryOwner::Pen,
+                availability: match action {
+                    HistoryAction::Undo if !draft.points().is_empty() => {
+                        HistoryAvailability::Available
+                    }
+                    HistoryAction::Undo => HistoryAvailability::EmptyHistory,
+                    HistoryAction::Redo => HistoryAvailability::Refused(HistoryRefusal::PenRedo),
+                },
+                label: (action == HistoryAction::Undo && !draft.points().is_empty())
+                    .then_some("Pen Point"),
+            });
+        }
+        if self.session.reduction.is_some() {
+            return Some(HistoryEligibility {
+                owner: HistoryOwner::Reduction,
+                availability: HistoryAvailability::Refused(HistoryRefusal::Reduction(action)),
+                label: None,
+            });
+        }
+        None
+    }
+
+    /// Undo and Redo inside the active tool: its tweaks, and closing it or
+    /// opening it again. `label` names the document step next in line.
+    fn tool_steps_eligibility<'a>(
+        &'a self,
+        action: HistoryAction,
+        label: Option<&'a str>,
+    ) -> Option<HistoryEligibility<'a>> {
+        // Redo of a tool's activation step, right after Undo closed it (U4).
+        if action == HistoryAction::Redo
+            && let Some(tool) = self.redo_reopens_tool()
+        {
+            return Some(HistoryEligibility {
+                owner: HistoryOwner::Document,
+                availability: HistoryAvailability::Available,
+                label: Some(tool),
+            });
+        }
+        // Inside a tool: its own tweaks come first (Jason, 2026-11-04).
+        if let Some(task) = self.tweak_session()
+            && match action {
+                HistoryAction::Undo => self.session.tweaks.can_undo(),
+                HistoryAction::Redo => self.session.tweaks.can_redo(),
+            }
+        {
+            return Some(HistoryEligibility {
+                owner: match task {
+                    crate::ActiveTask::Live(tool) => HistoryOwner::LiveTool(tool),
+                    crate::ActiveTask::Cone => HistoryOwner::Cone,
+                    crate::ActiveTask::Ellipsoid => HistoryOwner::Ellipsoid,
+                    _ => HistoryOwner::Shape,
+                },
+                availability: HistoryAvailability::Available,
+                label: Some(
+                    self.session
+                        .tweaks
+                        .top_name(action == HistoryAction::Redo)
+                        .unwrap_or(task_label(task)),
+                ),
+            });
+        }
+        // With nothing of its own left, Undo closes the tool (MU-MID-02/03).
+        if action == HistoryAction::Undo
+            && self.undo_closes_tool()
+            && let Some(task) = self.mid_undo_task()
+            && !matches!(
+                task,
+                crate::ActiveTask::Ellipsoid | crate::ActiveTask::Shape(_)
+            )
+        {
+            return Some(HistoryEligibility {
+                owner: match task {
+                    crate::ActiveTask::Live(tool) => HistoryOwner::LiveTool(tool),
+                    crate::ActiveTask::Cone => HistoryOwner::Cone,
+                    crate::ActiveTask::Spike => HistoryOwner::Spike,
+                    _ => HistoryOwner::Bridge,
+                },
+                availability: HistoryAvailability::Available,
+                label: Some(task_label(task)),
+            });
+        }
+        // Document Redo would replace the tool's unrecorded tweaks.
+        if action == HistoryAction::Redo
+            && let Some(task) = self.tweak_session()
+            && self.session.tweaks.can_undo()
+            && !self.history.redo.is_empty()
+        {
+            return Some(HistoryEligibility {
+                owner: match task {
+                    crate::ActiveTask::Live(tool) => HistoryOwner::LiveTool(tool),
+                    crate::ActiveTask::Cone => HistoryOwner::Cone,
+                    crate::ActiveTask::Ellipsoid => HistoryOwner::Ellipsoid,
+                    _ => HistoryOwner::Shape,
+                },
+                availability: HistoryAvailability::Refused(HistoryRefusal::PendingPreview),
+                label,
+            });
+        }
+        None
     }
 }
 
