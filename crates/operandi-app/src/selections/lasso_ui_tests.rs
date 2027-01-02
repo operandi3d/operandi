@@ -450,3 +450,33 @@ fn wireframe_selection_lasso_reaches_both_sides_with_either_button() {
         }
     }
 }
+
+/// #3226, measured (LSH-01, LSH-20, LSH-30): a box around one corner of a cube
+/// seen straight on holds just the edge that runs away from the viewer, and
+/// its two points. A wireframe view takes them all, a shaded one only the
+/// near point.
+#[test]
+fn lasso_takes_an_edge_seen_end_on_only_in_wireframe() {
+    use crate::view_display::Style;
+    for view in [View::Front, View::Top] {
+        for (style, edges, points) in [(Style::Wireframe, 1, 2), (Style::Shaded, 0, 1)] {
+            let (mut a, ctx) = front_app();
+            a.editor.scene.active_mut().unwrap().mesh =
+                operandi_core::primitive::cube_geometry(DVec3::ZERO, DVec3::ONE)
+                    .unwrap()
+                    .into();
+            a.camera.view = view;
+            a.display.set_style(style, false);
+            draw(&mut a, &ctx, SIZE, vec![]);
+            let (lo, _) = screen_bounds(&a);
+            let corner = around(lo, lo, 20.);
+            for (mode, expected) in [(Mode::Edge, edges), (Mode::Vertex, points)] {
+                a.run(Command::Mode(mode));
+                a.run(Command::ClearSelection);
+                lasso(&mut a, &ctx, &corner, Modifiers::NONE);
+                let taken = a.editor.scene.selection.component_count();
+                assert_eq!(taken, expected, "{view:?} {style:?} {mode:?}");
+            }
+        }
+    }
+}
