@@ -208,8 +208,8 @@ fn a_remainder_by_zero_is_not_a_number() {
     let position = channel(&e, "Result", "pos.X");
     animation::write(&mut e.scene, &position, 5.).unwrap();
     check(&mut e, "mod", &[(8., 0., 0.), (-8., 0., 0.)]);
-    let mut e = import("A / B");
-    check(&mut e, "/", &[(8., 0., 0.), (0., 0., 0.), (8., -2., -4.)]);
+    let mut e = import("3 * A / (B + B)");
+    check(&mut e, "/", &[(8., 0., 0.), (0., 0., 0.), (8., -2., -6.)]);
 }
 
 /// Only an imported formula is translated; `mod` and `log` typed in
