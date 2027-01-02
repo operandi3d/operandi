@@ -47,9 +47,12 @@ old copy stays.
 If anything goes wrong, the old copy is put back and the next launch says
 what happened. Help > Check for Updates offers the update again.
 
-**Tip:** test builds on a Mac carry their build in the app's name (for
-example "Operandi Test Build 1a2b3c4d"). An update renames the app to the new
-build's name, so the name always matches what you're running.
+**Tip:** an update keeps the app's name and place, so on a Mac its Dock icon
+keeps working. An older test build may still have its build in the name (for
+example "Operandi Test Build 1a2b3c4d"), and an update leaves that name as it
+is. To tidy it, quit Operandi, rename the app in Finder to
+"Operandi Test Build", and add it to the Dock again once if its icon stops
+working. A test build's window title shows which build you're running.
 
 ## When Operandi can't install it itself
 

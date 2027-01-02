@@ -62,6 +62,7 @@ usage() { sed -n '2,/^set -eu/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit "${1:-0}"
 TAG=test-build
 TITLE="Test build"
 MAC_FILE=Operandi-Test-macOS.zip
+MAC_APP_NAME="Operandi Test Build.app"
 WIN_FILE=Operandi-Test-Windows-x64.zip
 LINUX_FILE=Operandi-Test-Linux-x86_64.AppImage
 # File names that must never be in a public download: Sylvain's model,
@@ -184,7 +185,7 @@ upload_build() {
         line Windows "$WIN_FILE" "$WIN_SHA"
         line Linux "$LINUX_FILE" "$LINUX_SHA"
         say
-        say "**macOS** (Apple silicon): unzip and drag the app to Applications. It isn't notarized, so the first time macOS refuses to open it: open System Settings > Privacy & Security, scroll down and click **Open Anyway**. Or run \`xattr -dr com.apple.quarantine \"/Applications/Operandi Test Build\"*.app\` in Terminal."
+        say "**macOS** (Apple silicon): unzip and drag the app to Applications, and choose **Replace** if it asks. An older copy with its build in the name (such as Operandi Test Build 1a2b3c4d) can go to the Trash. It isn't notarized, so the first time macOS refuses to open it: open System Settings > Privacy & Security, scroll down and click **Open Anyway**. Or run \`xattr -dr com.apple.quarantine \"/Applications/Operandi Test Build\"*.app\` in Terminal."
         say
         say "**Windows** (64-bit): unzip anywhere and run \`Operandi.exe\`. It isn't signed, so Windows may warn first (More info > Run anyway)."
         say
@@ -529,7 +530,15 @@ if [ "$WANT_MAC" = 1 ]; then
     say "   Cycles interface v$GOT_ABI (matches)"
     BAD="$(find "$APP" | grep -iE "$FORBIDDEN" || true)"
     [ -z "$BAD" ] || { say "$BAD" >&2; stop "The Mac app has files that must not be shared (above)."; }
-    ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/upload/$MAC_FILE"
+    # The published app has the same name in every build: with the commit in
+    # it, replacing the old app left a dead icon in the Dock.
+    NAMED="$OUT/mac-named"
+    rm -rf "$NAMED"
+    mkdir -p "$NAMED"
+    ditto "$APP" "$NAMED/$MAC_APP_NAME"
+    codesign --verify --deep --strict "$NAMED/$MAC_APP_NAME" || stop "The Mac app's signature doesn't hold after copying it."
+    ditto -c -k --sequesterRsrc --keepParent "$NAMED/$MAC_APP_NAME" "$OUT/upload/$MAC_FILE"
+    rm -rf "$NAMED"
     MAC_BUILT="$(date +%s)"
     say "   $(du -h "$OUT/upload/$MAC_FILE" | cut -f1) $MAC_FILE"
 fi

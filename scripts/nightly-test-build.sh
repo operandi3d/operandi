@@ -21,7 +21,7 @@
 #
 # Where things go:
 #   ~/Developer/Operandi-Builds/nightly/<date> <commit>/
-#       Operandi Test Build ... .app   the Mac app, ready to open
+#       Operandi Test Build.app        the Mac app, ready to open
 #       CHECK.md                       what to check (see below)
 #       upload/                        the three files --publish puts up
 #   E:\Operandi-Builds\nightly <date> <commit>\ on the Windows machine:

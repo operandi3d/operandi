@@ -167,9 +167,6 @@ pub struct Staged {
     pub new: PathBuf,
     /// The download's SHA-256, lowercase hex.
     pub sha256: String,
-    /// Where the new copy goes: `place.path`, or on the Mac a test build's
-    /// new name beside it (`final_path`).
-    pub final_path: PathBuf,
     /// `<data>/Updates/<build>`: the download, the unpacked copy, the
     /// helper script.
     pub work: PathBuf,
@@ -319,11 +316,9 @@ fn prepare(
         step(watch, "Unpacking the update…")?;
         unpack(place.platform, file, &work.join("new"))?
     };
-    let final_path = final_path(&place, &new);
     Ok(Staged {
         place,
         new,
-        final_path,
         sha256: asset.sha256.clone().unwrap_or_default(),
         work: work.to_path_buf(),
     })
@@ -546,40 +541,6 @@ fn no_console(_command: &mut Command) {
     }
 }
 
-/// Where the new copy goes. On the Mac a test build's bundle carries its
-/// commit ("Operandi Test Build 1a2b3c4d.app"); the new one takes its own
-/// name when the old one follows that pattern, so the name never shows an
-/// old commit. Otherwise (a release's "Operandi.app", a renamed copy) the
-/// user's own path is kept.
-fn final_path(place: &Place, new: &Path) -> PathBuf {
-    if place.platform != Platform::Mac {
-        return place.path.clone();
-    }
-    let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned());
-    let (Some(old), Some(new_name), Some(dir)) =
-        (name(&place.path), name(new), place.path.parent())
-    else {
-        return place.path.clone();
-    };
-    let renamed = dir.join(&new_name);
-    if takes_new_name(&old, &new_name) && (!renamed.exists() || renamed == place.path) {
-        renamed
-    } else {
-        place.path.clone()
-    }
-}
-
-/// "<prefix> <commit>.app" on both sides, with the same prefix.
-pub fn takes_new_name(old: &str, new: &str) -> bool {
-    let split = |name: &str| {
-        let stem = name.strip_suffix(".app")?;
-        let (prefix, commit) = stem.rsplit_once(' ')?;
-        let hex = commit.len() >= 7 && commit.chars().all(|c| c.is_ascii_hexdigit());
-        hex.then(|| prefix.to_owned())
-    };
-    matches!((split(old), split(new)), (Some(a), Some(b)) if a == b)
-}
-
 // ------------------------------------------------------------ the swap
 
 /// The old copy's name while the new one moves in: beside it, so the move
@@ -600,7 +561,9 @@ pub(super) fn ps_quote(text: &Path) -> String {
     format!("'{}'", text.to_string_lossy().replace('\'', "''"))
 }
 
-/// The macOS / Linux helper (`/bin/sh`).
+/// The macOS / Linux helper (`/bin/sh`). The new copy takes the old one's
+/// exact path, whatever its own name is: the Mac's Dock and aliases find an
+/// app by its path, and a new name on every update broke them.
 pub fn sh_script(staged: &Staged, pid: u32, relaunch: bool, result: &Path) -> String {
     let open = match staged.place.platform {
         Platform::Mac => "open \"$1\"",
@@ -613,7 +576,6 @@ pub fn sh_script(staged: &Staged, pid: u32, relaunch: bool, result: &Path) -> St
 pid={pid}
 target={target}
 staged={staged}
-final={final_path}
 backup={backup}
 result={result}
 work={work}
@@ -632,20 +594,19 @@ while kill -0 "$pid" 2>/dev/null; do
 done
 rm -rf "$backup"
 why="$(mv "$target" "$backup" 2>&1)" || fail "couldn't move the old copy aside: $why"
-if ! why="$(mv "$staged" "$final" 2>&1)"; then
-    rm -rf "$final"
+if ! why="$(mv "$staged" "$target" 2>&1)"; then
+    rm -rf "$target"
     mv "$backup" "$target"
     fail "couldn't move the new copy in: $why"
 fi
 rm -rf "$backup"
-printf 'ok %s\n' "$final" > "$result"
+printf 'ok %s\n' "$target" > "$result"
 rm -rf "$work"
-launch "$final"
+launch "$target"
 exit 0
 "#,
         target = sh_quote(&staged.place.path),
         staged = sh_quote(&staged.new),
-        final_path = sh_quote(&staged.final_path),
         backup = sh_quote(&backup_path(&staged.place)),
         result = sh_quote(result),
         work = sh_quote(&staged.work),
@@ -846,7 +807,6 @@ mod tests {
         };
         Staged {
             sha256: "0".repeat(64),
-            final_path: final_path(&place, Path::new(new)),
             place,
             new: new.into(),
             work: "/data/Updates/1a2b3c4d".into(),
@@ -910,42 +870,26 @@ mod tests {
         assert!(!asks_admin(Platform::Linux, PermissionDenied));
     }
 
+    /// The Mac's Dock loses an app whose name changes, so the new copy goes
+    /// exactly where the old one was, also when its own name differs.
     #[test]
-    fn a_test_build_bundle_takes_its_new_name() {
-        assert!(takes_new_name(
+    fn an_update_keeps_the_apps_own_path() {
+        for name in [
             "Operandi Test Build 1a2b3c4d.app",
-            "Operandi Test Build 9f8e7d6c.app"
-        ));
-        assert!(!takes_new_name("Operandi.app", "Operandi.app"));
-        assert!(!takes_new_name(
-            "My Operandi.app",
-            "Operandi Test Build 9f8e7d6c.app"
-        ));
-        assert!(!takes_new_name(
-            "Operandi Test Build old.app",
-            "Operandi Test Build 9f8e7d6c.app"
-        ));
-        let s = staged(
-            Platform::Mac,
-            "/nowhere/Applications/Operandi Test Build 1a2b3c4d.app",
-            "/data/Updates/x/new/Operandi Test Build 9f8e7d6c.app",
-        );
-        assert_eq!(
-            s.final_path,
-            PathBuf::from("/nowhere/Applications/Operandi Test Build 9f8e7d6c.app")
-        );
-        let release = staged(
-            Platform::Mac,
-            "/nowhere/Applications/Operandi.app",
-            "/data/Updates/v0.3.0/new/Operandi.app",
-        );
-        assert_eq!(release.final_path, release.place.path);
-        let win = staged(
-            Platform::Windows,
-            "C:/Tools/Op",
-            "C:/data/Updates/x/new/Op 9f8e",
-        );
-        assert_eq!(win.final_path, PathBuf::from("C:/Tools/Op"));
+            "Operandi Test Build.app",
+            "Operandi.app",
+        ] {
+            let path = format!("/nowhere/Applications/{name}");
+            let s = staged(
+                Platform::Mac,
+                &path,
+                "/data/Updates/x/new/Operandi Test Build 9f8e7d6c.app",
+            );
+            let script = sh_script(&s, 7, true, Path::new("/data/Updates/last-install.txt"));
+            assert!(script.contains(&format!("target='{path}'\n")), "{script}");
+            assert!(script.contains("mv \"$staged\" \"$target\""), "{script}");
+            assert!(script.contains("launch \"$target\"\nexit 0"), "{script}");
+        }
     }
 
     #[test]

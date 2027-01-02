@@ -127,12 +127,11 @@ mod tests {
         Staged {
             place: Place {
                 platform: Platform::Windows,
-                path: target.clone(),
+                path: target,
                 admin: true,
             },
             new: zip,
             sha256,
-            final_path: target,
             work,
         }
     }
