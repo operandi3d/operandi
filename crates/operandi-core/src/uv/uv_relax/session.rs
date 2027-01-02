@@ -3,7 +3,7 @@ use super::area::{Area, Reach};
 use super::{RelaxOptions, UvPin, held_islands, key, relax_selection};
 use crate::uv_box::BoxTransform;
 use crate::uv_symmetry::{UvSymmetry, mirror_edit};
-use crate::{ActiveFalloff, Editor, Live, Mesh, MeshSlot, Mode, Parameters, Result, Scene, Tool};
+use crate::{ActiveFalloff, Editor, Live, Mesh, MeshSlot, Parameters, Result, Scene, Tool};
 use glam::DVec2;
 use std::sync::Arc;
 
