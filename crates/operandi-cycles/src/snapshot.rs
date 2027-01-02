@@ -679,19 +679,9 @@ fn material(
         materialx_text: Some(operandi_core::materialx::tree::write(p, scene, &mx_name)),
         id,
         name: mx_name,
-        light_links: super::ShaderLightRule::of(&p.shader, scene)
-            .link
-            .map(|(mode, items)| {
-                use operandi_core::camera_light::LinkMode;
-                ors::LightLinks {
-                    mode: match mode {
-                        LinkMode::Include => "include",
-                        LinkMode::Exclude => "exclude",
-                    }
-                    .into(),
-                    items,
-                }
-            }),
+        light_links: operandi_core::kits::render_snapshot_lights::shader_light_links(
+            &p.shader, scene,
+        ),
         shader,
         openpbr,
         approximate,

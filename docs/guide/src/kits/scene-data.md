@@ -30,7 +30,7 @@ print(scene["render"], len(scene["meshes"]))
 | `time` | The current time, frame rate, start and end. |
 | `render` | The render size and samples. |
 | `camera` | The render camera. |
-| `materials` | Each material tag's main values and image files. |
+| `materials` | Each material tag's main values and image files; `light_links` (`mode`, `items`) when its Shader links lights, as in [ORS](ors.md). |
 | `environment` | The visible environment, or `null`. [More](#read-the-environment-from-a-scene-snapshot). |
 | `lights` | Every light that renders. [More](#read-lights-from-a-scene-snapshot). |
 | `meshes` | Every mesh: `id`, `name`, `visible`, `world` and `revision`. Points and polygons come only when you ask. |
