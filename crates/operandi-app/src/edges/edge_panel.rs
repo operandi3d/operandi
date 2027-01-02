@@ -361,8 +361,19 @@ pub(crate) fn edge_action(command: EdgeCommand) -> &'static str {
     }
 }
 
+/// Edge End as the panel shows it. Edge Bevel keeps its own
+/// (`keep_end_points`).
+fn end_of(o: &operandi_core::EdgeBevelOptions, bevel: bool) -> operandi_core::EdgeEnd {
+    use operandi_core::EdgeEnd;
+    match (bevel, o.keep_end_points) {
+        (false, _) => o.edge_end,
+        (true, true) => EdgeEnd::Profile,
+        (true, false) => EdgeEnd::TriangleFan,
+    }
+}
+
 /// What `tool.attr edge.bevel|edge.chamfer <attr> ?` answers.
-fn edge_bevel_attribute(p: &operandi_core::Parameters, attr: &str) -> String {
+fn edge_bevel_attribute(p: &operandi_core::Parameters, bevel: bool, attr: &str) -> String {
     use operandi_core::EdgeEnd;
     let o = &p.edge_bevel;
     match attr {
@@ -380,11 +391,12 @@ fn edge_bevel_attribute(p: &operandi_core::Parameters, attr: &str) -> String {
             operandi_core::CornerPattern::Balanced => "default".into(),
             c => format!("{c:?}").to_ascii_lowercase(),
         },
+        "stopatedge" if bevel => (o.hold_at_edge as u8).to_string(),
         "stopatedge" => (o.stop_at_edge as u8).to_string(),
         "autoweld" => (o.auto_weld as u8).to_string(),
         "cleanshading" => (o.clean_shading as u8).to_string(),
         "evenwidth" => (o.even_width as u8).to_string(),
-        "edgeend" => match o.edge_end {
+        "edgeend" => match end_of(o, bevel) {
             EdgeEnd::Profile => "profile".into(),
             EdgeEnd::TriangleFan => "triangleFan".into(),
         },
@@ -414,7 +426,7 @@ impl Operandi {
         let mut p = live.params.clone();
         let o = &mut p.edge_bevel;
         if value == "?" {
-            self.status = edge_bevel_attribute(&p, attr);
+            self.status = edge_bevel_attribute(&p, bevel, attr);
             return;
         }
         let flag = || match value.to_ascii_lowercase().as_str() {
@@ -502,13 +514,19 @@ impl Operandi {
                         }
                     }
                 }
-                "stopatedge" if !bevel => o.stop_at_edge = flag()?,
+                "stopatedge" if bevel => o.hold_at_edge = flag()?,
+                "stopatedge" => o.stop_at_edge = flag()?,
                 "autoweld" => o.auto_weld = flag()?,
-                "edgeend" if !bevel => {
-                    o.edge_end = match value.to_ascii_lowercase().as_str() {
+                "edgeend" => {
+                    let end = match value.to_ascii_lowercase().as_str() {
                         "profile" => EdgeEnd::Profile,
                         "trianglefan" => EdgeEnd::TriangleFan,
                         _ => return Err("Edge End: profile or triangleFan".into()),
+                    };
+                    if bevel {
+                        o.keep_end_points = end == EdgeEnd::Profile;
+                    } else {
+                        o.edge_end = end;
                     }
                 }
                 "usemat" => o.use_material = flag()?,

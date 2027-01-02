@@ -379,6 +379,37 @@ fn edge_bevel_even_width_script_attribute() {
     assert_eq!(a.status, "1");
 }
 
+/// Edge Bevel's own Stop At Edge and Edge End (the maintainer, 2027-01-02):
+/// off and Triangle Fan from the start, by script, apart from Edge Chamfer's.
+#[test]
+fn edge_bevel_stop_at_edge_and_edge_end_script_attributes() {
+    let edges = mesh(&box_app()).edges().to_vec();
+    let mut a = live(Mode::Edge, Tool::EdgeBevel, |a| {
+        a.editor.scene.selection.edges = edges.into();
+    });
+    let ask = |a: &mut Operandi, tool: &str, name: &str| {
+        a.execute(&format!("tool.attr {tool} {name} ?"));
+        a.status.clone()
+    };
+    assert_eq!(ask(&mut a, "edge.bevel", "stopAtEdge"), "0");
+    assert_eq!(ask(&mut a, "edge.bevel", "edgeEnd"), "triangleFan");
+    a.execute("tool.attr edge.bevel stopAtEdge on");
+    a.execute("tool.attr edge.bevel edgeEnd profile");
+    assert_eq!(ask(&mut a, "edge.bevel", "stopAtEdge"), "1");
+    assert_eq!(ask(&mut a, "edge.bevel", "edgeEnd"), "profile");
+    a.execute("tool.attr edge.bevel segments 1");
+    a.fields.insert("chamfer_offset".into(), "50 m".into());
+    assert!(a.confirm_fields(), "{}", a.status);
+    // Every side stopped in its middle: a box becomes an octahedron.
+    assert_eq!((mesh(&a).vertices.len(), mesh(&a).faces.len()), (6, 8));
+    a.run(Command::Cancel);
+    a.execute("tool.set edge.chamfer on");
+    assert_eq!(ask(&mut a, "edge.chamfer", "stopAtEdge"), "1");
+    assert_eq!(ask(&mut a, "edge.chamfer", "edgeEnd"), "profile");
+    a.execute("tool.attr edge.chamfer edgeEnd triangleFan");
+    assert_eq!(ask(&mut a, "edge.chamfer", "edgeEnd"), "triangleFan");
+}
+
 /// Edge Bevel's Mitering Style dropdown (2026-11-24; Corner Pattern until
 /// 2026-11-25): Default first and the default (2026-11-26), set by script,
 /// and Uniform and Pinch fill the corner where the box's three edges meet

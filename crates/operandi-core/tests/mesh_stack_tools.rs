@@ -339,6 +339,44 @@ fn edge_bevel_auto_weld_closes_the_box() {
     assert_eq!(set(&mut e, json!({ "autoWeld": false })), on);
 }
 
+/// The Edge Bevel step's Stop At Edge and Edge End (the maintainer,
+/// 2027-01-02) do what the tool's do; off, they aren't saved.
+#[test]
+fn edge_bevel_stop_at_edge_and_edge_end_match_the_tool() {
+    let (mut e, id) = with_base(cube());
+    let base = cube();
+    let op = add(&mut e, id, "edge.bevel.item", json!({ "inset": 3. }));
+    let values = |e: &Editor| {
+        let item = e.scene.item(id).unwrap();
+        item.mesh_stack.as_ref().unwrap().ops[0].kind.values()
+    };
+    for name in ["stopAtEdge", "edgeEnd"] {
+        assert!(values(&e).get(name).is_none(), "{name}");
+    }
+    let on = json!({ "stopAtEdge": true, "edgeEnd": 1 });
+    let on = on.as_object().unwrap().clone();
+    e.dispatch(Command::MeshOpSet { op, values: on }).unwrap();
+    let settings = operandi_core::EdgeBevelSettings {
+        width: 3.,
+        rows: 1,
+        depth: 100.,
+        chamfer: false,
+        options: operandi_core::EdgeBevelOptions {
+            even_width: true,
+            hold_at_edge: true,
+            keep_end_points: true,
+            ..Default::default()
+        },
+    };
+    let tool = operandi_core::edge_bevel_with(&base, &base.edges(), &settings, None).unwrap();
+    assert_eq!(ok(&e, id).vertices, tool.mesh.vertices);
+    let needed = operandi_core::scene_features::version_of("edge_bevel_step_stop_at_edge");
+    let bytes = operandi_core::persistence::encode(&e.scene).unwrap();
+    assert_eq!(operandi_core::persistence::decode(&bytes).unwrap(), e.scene);
+    let saved: Value = serde_json::from_slice(&bytes).unwrap();
+    assert!(saved["version"].as_u64().unwrap() as u32 >= needed.unwrap());
+}
+
 /// A new Edge Bevel step has Even Width on, as the tool; one from a scene
 /// that doesn't mention it stays off, and turning it off saves as before.
 #[test]

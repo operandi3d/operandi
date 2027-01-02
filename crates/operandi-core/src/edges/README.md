@@ -31,8 +31,8 @@ Chamfer Edit and the one-shot edge commands.
   edges, cut into the rails through `edge_insert.rs`).
 - `bridge.rs`, `bridge_editor.rs`, `bridge_commands.rs`: Bridge;
   `bridge/bridge_curve.rs` joins a face to a curve (#1868).
-- `edge_chamfer_stop.rs`: Edge Chamfer's Stop At Edge, the Offset at which
-  the whole chamfer is held.
+- `edge_chamfer_stop.rs`: Stop At Edge, the Offset or Inset at which
+  the whole chamfer or bevel is held.
 - `chamfer.rs`: Chamfer Edit (rework an existing bevel's width and shape).
 - `unbevel.rs`: Unbevel (UNB-xx): takes a bevel back into a sharp edge.
 

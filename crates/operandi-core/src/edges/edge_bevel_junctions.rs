@@ -1406,8 +1406,11 @@ fn general_with(
     // The tester (2026-11-24): the bevel comes first and the surrounding
     // edges adapt to it from the start. (Edge Bevel's Loop Slide, where the
     // bevel adapted to them instead, was removed on 2026-12-03, Jason.)
+    // With Stop At Edge the bevel stops at those edges instead, as Edge
+    // Chamfer does.
     if make_room
         && !chamfer
+        && !settings.options.hold_at_edge
         && let Some((moved, pushed)) = push_points_aside(&facts)
     {
         return general_with(&moved, selected, settings, weights, what, Some(&pushed));
@@ -1527,6 +1530,11 @@ impl SidePoints {
             .filter_map(|&v| inside.get(&(face, v)))
             .any(|&id| !within(facts.mesh, face, self.at(id), normal))
     }
+    /// Whether two strips turn a corner inside polygon `face`.
+    pub(super) fn turns_in(&self, facts: &Strips, face: usize) -> bool {
+        (facts.mesh.faces[face].vertices.iter())
+            .any(|&v| self.build.inside.contains_key(&(face, v)))
+    }
     /// Whether polygon `face`'s new outline crosses itself.
     pub(super) fn crosses(&self, facts: &Strips, face: usize) -> bool {
         NewPoints {
@@ -1581,7 +1589,9 @@ fn outline(facts: &Strips, build: &Build) -> Outline {
 /// (EBC-Q-MIT3).
 fn rows_on_point_welds(facts: &Strips, build: &Build) -> Vec<(Vec<u32>, DVec3)> {
     let (square, chamfer) = (facts.shape.square, facts.shape.chamfer);
-    if square == chamfer {
+    // Edge Bevel with Edge End Profile ends the same way.
+    let round_ends = !square && facts.shape.keeps_ends;
+    if !round_ends && square == chamfer {
         return Vec::new();
     }
     let owners = new_point_owners(build);
@@ -1606,7 +1616,7 @@ fn rows_on_point_welds(facts: &Strips, build: &Build) -> Vec<(Vec<u32>, DVec3)> 
         .filter_map(|(v, mut ids)| {
             if used.contains(&v) {
                 ids.push(v);
-            } else if chamfer {
+            } else if chamfer || round_ends {
                 return None;
             }
             (ids.len() >= 2).then(|| (ids, facts.p(v)))
@@ -1619,6 +1629,8 @@ struct StripShape {
     chamfer: bool,
     /// Edge Chamfer with Edge End Triangle Fan (EBC-B3-07).
     fan_ends: bool,
+    /// An end inside a surface keeps its point: Edge End Profile.
+    keeps_ends: bool,
     /// Each strip keeps its full width at a corner: Edge Chamfer's Parallel,
     /// Edge Bevel's Even Width.
     parallel: bool,
@@ -1677,6 +1689,11 @@ impl<'a> Strips<'a> {
         // triangles from it; with Profile it keeps the point.
         let fan_ends = settings.chamfer && options.edge_end == EdgeEnd::TriangleFan;
         let (width, chamfer) = (settings.width, settings.chamfer);
+        let keeps_ends = if chamfer {
+            !fan_ends
+        } else {
+            options.keep_end_points
+        };
         let parallel = if chamfer {
             options.parallel
         } else {
@@ -1787,6 +1804,7 @@ impl<'a> Strips<'a> {
             shape: StripShape {
                 chamfer,
                 fan_ends,
+                keeps_ends,
                 parallel,
                 square,
                 rows,
@@ -1883,7 +1901,12 @@ impl<'a> Strips<'a> {
     /// 2026-11-03).
     fn past_end(&self) -> String {
         let what = self.what;
-        format!("{what} width reaches the far end of an edge; reduce it or tick Auto Weld")
+        let tick = if self.shape.chamfer {
+            "Auto Weld"
+        } else {
+            "Stop At Edge"
+        };
+        format!("{what} width reaches the far end of an edge; reduce it or tick {tick}")
     }
     /// Whether end point `v` may slide along unselected edge (v, s): the
     /// polygons the slide runs over must face nearly the same way as the
@@ -2382,7 +2405,8 @@ fn mitre_points(facts: &Strips, build: &mut Build, touched: &BTreeSet<u32>) -> R
     Ok(())
 }
 
-/// How far Edge Chamfer's point at `v` may slide along unselected edge
+/// How far Edge Chamfer's point at `v`, or Edge Bevel's with its own Stop At
+/// Edge, may slide along unselected edge
 /// (v, s) of length `len` before it stops and becomes one with the point it
 /// meets there. `None`: no stop of its own.
 ///
@@ -2392,16 +2416,17 @@ fn mitre_points(facts: &Strips, build: &mut Build, touched: &BTreeSet<u32>) -> R
 ///   slides alone still stops at the far end (CSE-09).
 fn chamfer_room(facts: &Strips, v: u32, s: u32, len: f64) -> Option<f64> {
     let options = &facts.settings.options;
-    if !facts.shape.chamfer || facts.partner(v, s).is_none() {
+    let chamfer = facts.shape.chamfer;
+    if !(chamfer || options.hold_at_edge) || facts.partner(v, s).is_none() {
         return None;
     }
     let far_touched = facts.touched.contains(&s);
     if far_touched && facts.partner(s, v).is_some() {
-        return options.stop_at_edge.then_some(len / 2.);
+        return (!chamfer || options.stop_at_edge).then_some(len / 2.);
     }
     // A fanned end leaves its place, so there is no point to stop on.
     let far_point_stays = !far_touched || !facts.shape.fan_ends;
-    let stops = options.stop_at_edge || options.mode == EdgeBevelMode::Inset;
+    let stops = !chamfer || options.stop_at_edge || options.mode == EdgeBevelMode::Inset;
     (stops && far_point_stays).then_some(len)
 }
 
@@ -2468,8 +2493,10 @@ fn slide_edge_point(facts: &Strips, build: &mut Build, v: u32, s: u32) -> Result
             dir.cross(axis).length() < IN_LINE_DEGREES.to_radians().sin()
         })
     };
-    let runs_off =
-        || partner(v, s).is_some_and(|o| width * weight(v) * factor_of(v, o) >= len - 1e-9);
+    let runs_off = || {
+        !options.hold_at_edge
+            && partner(v, s).is_some_and(|o| width * weight(v) * factor_of(v, o) >= len - 1e-9)
+    };
     if !chamfer
         && (in_line() || facts.moved.contains(&s) || runs_off())
         && let Some((q, def)) = even_point(v, s)
@@ -2519,7 +2546,7 @@ fn slide_edge_point(facts: &Strips, build: &mut Build, v: u32, s: u32) -> Result
         // over face the strip's way (the measured grid cases,
         // UVN-T-01 / EBC-B3-06; EBC-Q11). At a sharp fold the
         // point stays put instead (N08).
-        None if (chamfer && !fan_ends) || keep_end(v) => {
+        None if facts.shape.keeps_ends || keep_end(v) => {
             kept.insert(v);
             return Ok(());
         }
@@ -2532,7 +2559,12 @@ fn slide_edge_point(facts: &Strips, build: &mut Build, v: u32, s: u32) -> Result
         }
         _ if options.stop_at_edge && distance >= len - 1e-9 => {
             // Edge Bevel's Auto Weld joins it with whatever is there.
-            if !options.auto_weld || (chamfer && touched.contains(&s)) {
+            let joins = if chamfer {
+                options.auto_weld && !touched.contains(&s)
+            } else {
+                options.bevel_joins()
+            };
+            if !joins {
                 return Err(past_end());
             }
             len
@@ -2700,7 +2732,7 @@ fn inside_corner_point(facts: &Strips, build: &mut Build, v: u32, c: &Corner) ->
     };
     // Edge Bevel's Auto Weld holds the width where this point arrives and
     // joins it with the one there (`edge_bevel_hold.rs`).
-    let joins = !chamfer && options.auto_weld;
+    let joins = !chamfer && options.bevel_joins();
     if options.stop_at_edge && !joins && (past(sa, ua, la, c.prev) || past(sb, ub, lb, c.next)) {
         return Err(past_end());
     }
@@ -3543,7 +3575,7 @@ fn slide_extra_edges(
         }
         let len = facts.p(s).distance(facts.p(v));
         let distance = if options.stop_at_edge && distance >= len - 1e-9 {
-            if !options.auto_weld {
+            if !(options.auto_weld || !facts.shape.chamfer && options.hold_at_edge) {
                 return Err(facts.past_end());
             }
             len
@@ -4001,7 +4033,8 @@ fn fill_opening(facts: &Strips, build: &mut Build, v: u32, mut ring: Vec<u32>) -
         }
         return Ok(());
     }
-    let at_point = (chamfer && !square).then(|| parted_at_point(out, &ring, v, facts.p(v)));
+    let at_point = (facts.shape.keeps_ends || chamfer) && !square;
+    let at_point = at_point.then(|| parted_at_point(out, &ring, v, facts.p(v)));
     for ring in at_point.flatten().unwrap_or_else(|| vec![ring]) {
         if ring.len() >= 3 && !flat_opening(out, &ring, new_faces, from_corner) {
             new_faces.push((ring, homes.clone()));
@@ -4123,7 +4156,8 @@ fn finish(
     let mut touched = touched;
     let mut welded_to: Option<Vec<Option<u32>>> = None;
     let mut groups = closed;
-    if options.auto_weld || stopped {
+    let joins = !chamfer && options.bevel_joins();
+    if joins || options.auto_weld || stopped {
         // New points that landed on another point (Stop At Edge, coincident
         // ends) merge with it; the lower index survives. Polygons that
         // collapse onto merged points are removed by the weld, so the mesh
@@ -4135,7 +4169,6 @@ fn finish(
             join_met(&out, near, MET_TOLERANCE * width, &mut groups);
         }
     }
-    let joins = !chamfer && options.auto_weld;
     if joins || !groups.is_empty() {
         // The weld keeps unused points, so the touched ones are
         // removed below under their new numbers.
