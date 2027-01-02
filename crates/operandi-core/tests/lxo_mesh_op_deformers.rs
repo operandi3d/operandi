@@ -212,7 +212,13 @@ fn a_hidden_source_still_feeds_the_step_that_reads_it() {
     let file = |eye: &str| {
         let mut f = File::with_paint();
         f.item("mesh", "Out", 10, &[], &[]);
-        f.item("pmodel.meshmerge", "Merge", 20, &[("deformers", 10, 0)], &[]);
+        f.item(
+            "pmodel.meshmerge",
+            "Merge",
+            20,
+            &[("deformers", 10, 0)],
+            &[],
+        );
         let helper = [("pmodel.meshmerge.graph", 20, 0)];
         f.item("mesh", "Helper", 11, &helper, &[("visible", T(eye))]);
         let size = [("sizeX", N(0.5)), ("sizeY", N(0.25)), ("sizeZ", N(0.75))];
@@ -246,7 +252,12 @@ fn skipped_items_are_listed_by_type() {
         notes || left_out(&c, kind) > 0
     };
     for kind in ["madeUpNote.item", "madeUpBackdrop.item"] {
-        assert!(listed(kind), "{kind}: {:?} {:?}", c.report.notes, c.report.omissions);
+        assert!(
+            listed(kind),
+            "{kind}: {:?} {:?}",
+            c.report.notes,
+            c.report.omissions
+        );
     }
     assert_eq!(finished(&editor(c), "Box").0.len(), 8);
 }
