@@ -30,7 +30,7 @@ impl Operandi {
             return input::GestureKind::Numeric(NumericDrag::Spike(spike.requested));
         }
         if let Some(bridge) = &self.editor.session.bridge {
-            return input::GestureKind::Numeric(NumericDrag::Bridge(bridge.requested));
+            return input::GestureKind::Numeric(NumericDrag::Bridge(bridge.requested.clone()));
         }
         if let Some(reduction) = &self.editor.session.reduction {
             // The press initializes from the selected mesh (RED-002's
@@ -103,7 +103,7 @@ impl Operandi {
                     .as_ref()
                     .is_some_and(|b| b.requested.segments != segments)
                 {
-                    let mut p = *base;
+                    let mut p = base.clone();
                     p.segments = segments;
                     self.run(Command::ConfigureBridge(p));
                     self.apply_bridge_while_dragging();

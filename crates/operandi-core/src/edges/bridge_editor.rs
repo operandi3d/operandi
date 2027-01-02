@@ -36,7 +36,7 @@ impl Editor {
             .id;
         self.session.bridge = Some(NumericBridge::armed(
             target,
-            *self.presets.get::<crate::BridgePreset>(),
+            self.presets.get::<crate::BridgePreset>().clone(),
         ));
         Ok(())
     }
@@ -44,10 +44,13 @@ impl Editor {
         if !p.tension.is_finite() || p.twist == i32::MIN {
             return Err("Bridge requires finite Tension and normalized Twist".into());
         }
+        if !p.inset.is_finite() {
+            return Err("Bridge Inset must be a number".into());
+        }
         let session = self.session.bridge.as_mut().ok_or("Arm Bridge first")?;
         let changed = session.requested != p;
-        session.requested = p;
-        *self.presets.get_mut::<crate::BridgePreset>() = p;
+        session.requested = p.clone();
+        *self.presets.get_mut::<crate::BridgePreset>() = p.clone();
         // UIC-78: while the last Apply's result is live, a new value
         // reshapes that bridge, still one undo step.
         if changed && self.bridge_result_live() {
@@ -62,7 +65,7 @@ impl Editor {
         if !self.bridge_result_live() {
             return Ok(());
         }
-        let p = self.session.bridge.as_ref().map(|s| s.requested);
+        let p = self.session.bridge.as_ref().map(|s| s.requested.clone());
         self.remake_bridge(p.ok_or("Arm Bridge first")?)
     }
 
@@ -133,7 +136,8 @@ impl Editor {
             .bridge
             .as_ref()
             .ok_or("Arm Bridge first")?
-            .requested;
+            .requested
+            .clone();
         let edges = self.scene.selection.mode == Mode::Edge;
         let id = self.scene.active().ok_or("Missing Bridge target")?.id;
         let candidate = self.bridged_scene(p)?;
@@ -220,7 +224,7 @@ impl Editor {
             }
         }
         crate::symmetry_sides::two_pass(&mut candidate, symmetry, |scene, mirrored| {
-            let mut p = p;
+            let mut p = p.clone();
             if mirrored {
                 p.twist = -p.twist;
             }

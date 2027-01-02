@@ -1983,10 +1983,8 @@ fn spatial_falloff(kind: &str, f: &Map<String, Value>) -> Result<operandi_core::
 
 /// Bridge's panel options the bridge doesn't have yet: refused when given
 /// (BRQ-03), so a check that needs one fails loudly.
-const BRIDGE_NOT_BUILT: [&str; 9] = [
+const BRIDGE_NOT_BUILT: [&str; 7] = [
     "orient",
-    "inset",
-    "aspect",
     "steps",
     "auto_step",
     "guide_curve",
@@ -2110,7 +2108,7 @@ fn curve_extrude_run(e: &mut Editor, params: Option<&Value>) -> Result<()> {
 /// The remembered Bridge options are left as they were.
 fn bridge_run(e: &mut Editor, params: Option<&Value>) -> Result<()> {
     use operandi_core::{BridgeMode, BridgeParameters};
-    const KEYS: [&str; 10] = [
+    const KEYS: [&str; 15] = [
         "segments",
         "mode",
         "twist",
@@ -2121,6 +2119,11 @@ fn bridge_run(e: &mut Editor, params: Option<&Value>) -> Result<()> {
         "continuous",
         "close_loop",
         "connect",
+        "profile",
+        "inset",
+        "keep_aspect",
+        "reverse_profile",
+        "reverse_inset",
     ];
     let empty = Map::new();
     let params = match params {
@@ -2155,6 +2158,11 @@ fn bridge_run(e: &mut Editor, params: Option<&Value>) -> Result<()> {
             "continuous" => p.continuous = boolean(v)?,
             "close_loop" => p.close = boolean(v)?,
             "connect" => p.connect = boolean(v)?,
+            "profile" => p.profile.shape = bridge_profile(v)?,
+            "inset" => p.inset = num(v)?,
+            "keep_aspect" => p.profile.keep_aspect = boolean(v)?,
+            "reverse_profile" => p.profile.reverse_direction = boolean(v)?,
+            "reverse_inset" => p.profile.reverse_inset = boolean(v)?,
             "mode" => {
                 p.mode = match v.as_str().map(str::to_ascii_lowercase).as_deref() {
                     Some("linear") => BridgeMode::Linear,
@@ -2166,7 +2174,7 @@ fn bridge_run(e: &mut Editor, params: Option<&Value>) -> Result<()> {
             _ => unreachable!("keys are checked"),
         }
     }
-    let remembered = *e.presets.get::<operandi_core::BridgePreset>();
+    let remembered = (e.presets.get::<operandi_core::BridgePreset>()).clone();
     let mark = e.history_mark();
     e.dispatch(Command::ArmBridge)?;
     e.dispatch(Command::ConfigureBridge(p))?;
@@ -2182,12 +2190,35 @@ fn bridge_run(e: &mut Editor, params: Option<&Value>) -> Result<()> {
     Ok(())
 }
 
+/// `profile` of `edge.bridge`: a built-in shape's slug, or none.
+fn bridge_profile(v: &Value) -> Result<Option<operandi_core::Profile>> {
+    use operandi_core::{BridgeParameters, Profile, ProfileShape};
+    let name = v.as_str().ok_or("profile is a name")?.to_ascii_lowercase();
+    if name == "none" {
+        return Ok(None);
+    }
+    let usable = || {
+        (ProfileShape::ALL.iter())
+            .filter(|s| BridgeParameters::takes_profile(&Profile::from(**s)))
+            .map(|s| s.slug())
+            .collect::<Vec<_>>()
+    };
+    match ProfileShape::from_slug(&name) {
+        Some(s) if usable().contains(&s.slug()) => Ok(Some(s.into())),
+        _ => Err(format!(
+            "Bridge's profile is none or one of: {}",
+            usable().join(", ")
+        )),
+    }
+}
+
 /// `tool_run`'s `bridge` schema (its own function: one json! macro would
 /// pass the recursion limit).
 fn bridge_schema() -> Value {
-    json!({"type": "object", "description": "edge.bridge (sections or edge runs bridged in selection order): segments (default 0), mode (linear, curve (default), smooth), twist (whole number), tension (1 = 100 %), remove (default true), flip, reverse, continuous (default true: every neighbouring pair; false: two at a time), close_loop (default false: last back to first), connect (Auto Connection, default true, no effect).", "properties": {
+    json!({"type": "object", "description": "edge.bridge (sections or edge runs bridged in selection order): segments (default 0), mode (linear, curve (default), smooth), twist (whole number), tension (1 = 100 %), remove (default true), flip, reverse, continuous (default true: every neighbouring pair; false: two at a time), close_loop (default false: last back to first), connect (Auto Connection, default true, no effect), profile (a groove shape such as v-groove; mode and tension then have no effect, and twist must be 0), keep_aspect (default true: the depth follows the bridge's length), inset (the depth with keep_aspect false), reverse_profile, reverse_inset.", "properties": {
         "segments": {"type": "integer"}, "mode": {"enum": ["linear", "curve", "smooth"]}, "twist": {"type": "integer"},
-        "tension": {"type": "number"}, "remove": {"type": "boolean"}, "flip": {"type": "boolean"}, "reverse": {"type": "boolean"}, "continuous": {"type": "boolean"}, "close_loop": {"type": "boolean"}, "connect": {"type": "boolean"}
+        "tension": {"type": "number"}, "remove": {"type": "boolean"}, "flip": {"type": "boolean"}, "reverse": {"type": "boolean"}, "continuous": {"type": "boolean"}, "close_loop": {"type": "boolean"}, "connect": {"type": "boolean"},
+        "profile": {"type": "string"}, "inset": {"type": "number"}, "keep_aspect": {"type": "boolean"}, "reverse_profile": {"type": "boolean"}, "reverse_inset": {"type": "boolean"}
     }})
 }
 

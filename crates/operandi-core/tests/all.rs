@@ -218,6 +218,8 @@ mod bridge_falloff;
 mod bridge_kind;
 #[path = "bridge_parity_spec.rs"]
 mod bridge_parity_spec;
+#[path = "bridge_profile.rs"]
+mod bridge_profile;
 #[path = "bridge_s1.rs"]
 mod bridge_s1;
 #[path = "cage_deformer.rs"]

@@ -214,6 +214,7 @@ impl TypedOp for BridgeOp {
             continuous: self.continuous,
             close: self.close_loop,
             connect: self.connect,
+            ..Default::default()
         };
         if let (Some(picked), SelElement::Polygon) = (ctx.selection, ctx.element) {
             return bridge_islands(ctx, picked, p);

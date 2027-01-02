@@ -71,6 +71,7 @@ fn params(o: &Value) -> BridgeParameters {
         continuous: flag(o, "continuous", d.continuous),
         close: flag(o, "closeLoop", d.close),
         connect: flag(o, "connect", d.connect),
+        ..d
     }
 }
 

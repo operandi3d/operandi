@@ -132,12 +132,12 @@ fn the_step_matches_the_tool() {
     let [l, m1, m2, r] = sides(&m);
     let base = operandi_core::BridgeParameters::default();
     let cases = [
-        (vec![l, m1], base, json!({})),
+        (vec![l, m1], base.clone(), json!({})),
         (
             vec![r, l, m1],
             operandi_core::BridgeParameters {
                 segments: 3,
-                ..base
+                ..base.clone()
             },
             json!({ "segments": 3 }),
         ),
@@ -145,7 +145,7 @@ fn the_step_matches_the_tool() {
             vec![l, m1, m2, r],
             operandi_core::BridgeParameters {
                 continuous: false,
-                ..base
+                ..base.clone()
             },
             json!({ "continuous": false }),
         ),
@@ -153,7 +153,7 @@ fn the_step_matches_the_tool() {
             vec![l, m1, r],
             operandi_core::BridgeParameters {
                 close: true,
-                ..base
+                ..base.clone()
             },
             json!({ "closeLoop": true }),
         ),

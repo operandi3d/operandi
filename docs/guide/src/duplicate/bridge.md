@@ -75,6 +75,28 @@ polygons are triangles. With more segments, every ring of new points has the
 larger side's count, and the triangles all sit in the row next to the
 smaller side, so the rest of the bridge stays quads.
 
+## With a profile
+
+Pick a **Profile** to shape the bridge, for example with a groove round it.
+Each point of the profile makes one ring of points. The profile starts at
+the side you selected first.
+
+- With **Keep Aspect** on, the profile keeps its proportions: the longer the
+  bridge, the deeper it goes. On a long bridge between small polygons the
+  rings can pass through the middle and turn inside out.
+- With **Keep Aspect** off, **Inset** sets the depth. It starts at 0, which
+  gives straight walls.
+- **Segments** at 0 uses the profile as it is. A lower number than the
+  profile has leaves out points at its end, and a higher one splits its
+  rows in half, starting at the first side.
+- **Mode** and **Tension** have no effect, so they are greyed.
+- Between edges, the rings move towards the side the polygons are on.
+
+Some combinations aren't available yet, and Bridge says so: **Twist**, a
+falloff, a curve, two sides with different numbers of points, and edge runs
+that bend or close into a loop. The list leaves out profiles whose two ends
+are at different heights.
+
 ## Chains
 
 With three or more sections, **Continuous Bridges** (on) joins each
@@ -106,15 +128,20 @@ A falloff doesn't change a bridge from a polygon to a curve.
 | **Flip Polygons** | Turns the new polygons to face the other way. | Off |
 | **Reverse Direction** | Joins the two sides the other way round. | Off |
 | **Tension** | How far the curve bulges between the sides. | 100% |
+| **Profile** | Shapes the bridge with a profile. | None |
+| **Inset** | The profile's depth when **Keep Aspect** is off. Negative goes outward. | 0 |
+| **Reverse Inset** | Pushes the profile outward instead of inward. | Off |
+| **Reverse Profile** | Runs the profile from the other end. | Off |
+| **Keep Aspect** | The profile's depth follows the bridge's length. | On |
 | **Auto Connection** | Kept for scripts; it doesn't change the bridge. | On |
 | **Continuous Bridges** | Joins every section to the next one. Off joins them two at a time. | On |
 | **Close Bridges** | Also joins the last section back to the first. Needs **Continuous Bridges**. | Off |
 
 **Remove Polygons**, **Flip Polygons** and **Reverse Direction** are greyed
 in Edge mode: an edge bridge always faces the same way as the polygons it
-joins. **Use Guide Curve**, the profile options (**Profile**, **Inset**,
-**Reverse Inset**, **Reverse Profile**, **Keep Aspect**), **Automatic**,
-**Steps** and **Make UVs** are greyed, with the reason in their tooltip.
+joins. The profile's own options are greyed until you pick a **Profile**.
+**Use Guide Curve**, **Automatic**, **Steps** and **Make UVs** are greyed,
+with the reason in their tooltip.
 
 **Reset Attributes** puts every value back to its starting value.
 

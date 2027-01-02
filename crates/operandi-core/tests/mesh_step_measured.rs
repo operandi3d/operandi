@@ -263,7 +263,7 @@ fn a_flat_bridge_in_one_plane_is_still_refused() {
     ];
     let m = mesh(&points, &[&[0, 1, 2, 3], &[4, 5, 6, 7]]);
     let flat = BridgeParameters::default();
-    assert!(bridge_geometry(&m, &[0, 1], flat).is_err());
+    assert!(bridge_geometry(&m, &[0, 1], flat.clone()).is_err());
     let curved = BridgeParameters {
         segments: 3,
         ..flat
