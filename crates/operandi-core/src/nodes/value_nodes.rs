@@ -428,7 +428,7 @@ pub fn evaluate(id: &str, ev: &Eval) -> Option<f64> {
 
 /// A divisor this small counts as 0 (RNB-20: measured at this size; where
 /// the limit is isn't known).
-const DIVISOR_ZERO: f64 = 1e-12;
+pub(crate) const DIVISOR_ZERO: f64 = 1e-12;
 
 /// Math's Divide: 0 when the divisor is 0 (RNB-20).
 fn divide(a: f64, b: f64) -> f64 {

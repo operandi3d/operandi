@@ -774,6 +774,8 @@ mod lxo;
 mod lxo_acs3_import;
 #[path = "lxo_acs3_rig_read.rs"]
 mod lxo_acs3_rig_read;
+#[path = "lxo_angle_links.rs"]
+mod lxo_angle_links;
 #[cfg(operandi_specs)]
 #[path = "lxo_anim_rig_spec.rs"]
 mod lxo_anim_rig_spec;
