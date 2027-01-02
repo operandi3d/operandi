@@ -15,6 +15,11 @@ impl Playing {
         self.own = vec![None; self.lesson().steps.len() + 1];
         self.begun = false;
         self.done = 0;
+        // Its clock isn't the app's: the camera would be lost on its way.
+        if self.film.take().is_some() {
+            self.away = None;
+        }
+        self.watched = false;
         self.detail = self.lesson().level.detail();
         self.note = "";
         self.hint = None;
@@ -30,6 +35,7 @@ impl Playing {
         // A drag may do a step and undo it again: that one didn't just begin.
         self.begun = done > self.done;
         self.done = done;
+        self.watched = false;
     }
 }
 

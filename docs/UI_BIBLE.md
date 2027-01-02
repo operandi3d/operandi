@@ -1356,6 +1356,23 @@ Added 2026-11-14, the maintainer's OK.
   through the MCP Bridge says that AI wrote it and never joins the list. Esc drops
   the tool, as anywhere, and doesn't end a lesson, also in the window. A lesson
   that no longer fits the version leaves the list.
+  **Watch**, beside Start Lesson in the list, plays the whole lesson once as a
+  film in the practice scene: each step is lit, shown as Show Me does, and its
+  result stays up until there was time to read the step. Unlike in Show Me the
+  drawn pointer shows all the time: it goes from one step's place to the next and
+  clicks there, also in the menu of a mode bar button. Its buttons are in a bar
+  fixed at the bottom of the page: a large **Pause** or **Play** in the accent
+  colour (exception to UIC-01), the speed as a menu (**0.5x**, **1x**, **2x**), and
+  **Stop** at the edge. Pause holds
+  everything still, the drawn pointer and the camera too. A click outside those
+  buttons, or any key but Esc, pauses it as well and changes nothing in the scene;
+  so does going to another scene. A click on a step goes there. Esc (exception to
+  the above) and Stop end the film, and the lesson waits at step 1. At its end:
+  "Now you try", **Start Lesson**, **Watch Again** and **Back to My Scene**.
+  **Watch** is in a lesson too, beside Show Me: the whole lesson plays from step
+  1, and at its end, or with Stop, the user's own practice scene, step and view
+  are back as they were.
+  Watching gives no ticks and no burst.
 - **UIC-182** **Changes in a popover apply live**, as you make them. No OK,
   Cancel or Apply. Each change is one undo step (a whole drag counts as one).
   Closing it, any way, keeps the changes. Esc during a drag cancels only that

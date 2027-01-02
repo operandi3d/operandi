@@ -58,12 +58,37 @@ lesson says so.
 - **Stop Lesson** closes the practice scene and goes back to yours. So does
   closing the Tips window.
 
-At the end, **Next Lesson** starts the next one you haven't done. **Try It Without
+### Watch a lesson first
+
+Click **Watch** beside **Start Lesson** to see the whole lesson once, like a short
+film. It plays in the practice scene. A large white pointer goes to each button or
+spot and clicks or drags there. Each step is lit in the list, shown in the
+window, and its result stays up until you had time to read the step.
+
+- **Pause** holds everything still, and **Play** goes on from there. A click
+  anywhere else or a key pauses it too, and changes nothing in the scene. So does
+  going to another scene.
+- The menu beside it sets the speed: **0.5x**, **1x** or **2x**.
+- A click on a step in the list goes to the start of that step.
+- **Stop** or Esc ends the film, and the lesson waits at its first step.
+
+At the end, **Start Lesson** lets you do it yourself, **Watch Again** plays it once
+more and **Back to My Scene** closes the practice scene. Watching doesn't tick the
+lesson off: only doing it does.
+
+**Watch** is there inside a lesson too, beside **Show Me**. It plays the whole lesson
+from the first step. Afterwards, or when you stop it, you are back at the step you
+were at, with your practice scene and view as you left them.
+
+### When you are done
+
+At the end of a lesson, **Next Lesson** starts the next one you haven't done. **Try It Without
 Steps** starts this one over with only the goal to go by, and **Show the Steps**
 brings the steps back if you get stuck. **Do It Again** starts it over as before and **Back to My Scene** closes the practice scene. The list
 has a tick on every lesson you have done.
 
-Esc drops the tool, as it does anywhere else. It doesn't end the lesson.
+Esc drops the tool, as it does anywhere else. It doesn't end the lesson. Only a film you are
+watching ends with Esc.
 
 To keep what you made, save the practice scene with **File > Save As…**. It is
 then an ordinary scene and stays open after the lesson.

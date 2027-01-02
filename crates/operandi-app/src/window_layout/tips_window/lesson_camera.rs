@@ -5,6 +5,7 @@
 //!
 //! Only steps with a `mark` do this, and never a view through a camera or a
 //! light, which would move that item.
+use super::lesson_film;
 use super::lesson_play::Playing;
 use super::ui::{LESSON_AT, LESSON_SIZE};
 use crate::camera::ViewPose;
@@ -71,7 +72,7 @@ impl Operandi {
     /// long that takes.
     pub(super) fn look_at_step(&mut self, ctx: &Context, on: &mut Playing, step: usize) -> f64 {
         let mark = on.lesson().steps[step].mark.clone();
-        let now = ctx.input(|i| i.time);
+        let now = lesson_film::now(ctx);
         let here = self.camera.pose();
         let Some(goal) = mark.and_then(|mark| self.view_of(&mark)) else {
             // What shows from here shows; the way back can wait.
@@ -95,10 +96,18 @@ impl Operandi {
         WAY
     }
 
+    /// Back to the person's own view at once, if the camera is away from it.
+    pub(super) fn camera_home(&mut self, on: &mut Playing) {
+        let here = self.camera.pose();
+        if let Some(away) = on.away.take().filter(|away| away.put == here) {
+            self.camera.restore_pose(away.home);
+        }
+    }
+
     /// Each frame of a lesson: the next bit of the way, or the way back once
     /// another step is on.
     pub(super) fn camera_frame(&mut self, ctx: &Context, on: &mut Playing) {
-        let now = ctx.input(|i| i.time);
+        let now = lesson_film::now(ctx);
         let here = self.camera.pose();
         let step = on.step();
         let Some(away) = &mut on.away else {
@@ -119,7 +128,7 @@ impl Operandi {
         };
         away.put = pose;
         if t < 1. {
-            ctx.request_repaint();
+            lesson_film::repaint(ctx);
         } else if away.to == away.home {
             on.away = None;
         }
