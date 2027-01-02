@@ -1885,6 +1885,7 @@ impl Operandi {
             && self.draw.is_none()
             && self.utility.is_none()
             && self.sculpt.brush.is_none()
+            && !self.rig_tool_active()
     }
 
     /// VM-02: the selected weight map of the active mesh, which the Vertex
