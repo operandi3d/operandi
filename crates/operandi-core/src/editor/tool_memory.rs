@@ -123,6 +123,7 @@ impl Parameters {
         let rest = Parameters::default();
         let mut p = self.clone();
         p.sketch_path = rest.sketch_path;
+        p.poly_haul_once = rest.poly_haul_once;
         p.poly_haul_target = rest.poly_haul_target;
         p.poly_haul_amount = rest.poly_haul_amount;
         p.tweak = rest.tweak;

@@ -822,9 +822,7 @@ impl Editor {
             next.params.smooth_shift.scale = 1.;
         }
         if haul {
-            next.params.poly_haul_offset = 0.;
-            next.params.poly_haul_amount = Default::default();
-            next.params.poly_haul_target = crate::HaulTarget::None;
+            next.params.start_next_haul();
         }
         if sketch {
             next.params.sketch_path.clear();

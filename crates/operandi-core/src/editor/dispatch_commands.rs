@@ -471,6 +471,7 @@ impl Editor {
                         .get_mut::<crate::transform_duplicate::TransformDuplicatePreset>() =
                         p.transform_duplicate;
                 }
+                let p = self.keep_haul_on_new_mode(p)?;
                 if let Err(error) = self.preview(p, false) {
                     if let Some(live) = self.session.live.as_mut()
                         && (matches!(live.tool, Tool::Bevel | Tool::TwistBevel | Tool::Extrude)

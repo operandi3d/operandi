@@ -118,6 +118,21 @@ impl Default for HaulAmount {
     }
 }
 
+impl crate::Parameters {
+    /// What the Poly Haul in hand does.
+    pub fn haul_mode(&self) -> PolyHaulMode {
+        self.poly_haul_once.unwrap_or(self.poly_haul_mode)
+    }
+
+    /// The amounts of the next haul: every drag starts from the defaults.
+    pub(crate) fn start_next_haul(&mut self) {
+        self.poly_haul_offset = 0.;
+        self.poly_haul_amount = Default::default();
+        self.poly_haul_target = HaulTarget::None;
+        self.poly_haul_once = None;
+    }
+}
+
 /// The result and the polygon selection afterwards (`None`: unchanged).
 pub struct HaulOutcome {
     pub mesh: Mesh,
