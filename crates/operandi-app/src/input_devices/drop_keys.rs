@@ -13,10 +13,10 @@
 //!   selection. The order, one step per press: a field being edited
 //!   cancels its edit (UIC-51, in the field); an open menu, pie or
 //!   popover closes; a drag in progress cancels; the background
-//!   constraint and the falloff clear (their own rules); then, over a 3D
-//!   view, Esc drops the active tool like Q (UIC-24, UIC-66; Create's
-//!   scratch points are cancelled instead); with no tool on, it drops
-//!   the selection of the selection mode ("Drop Selection", which the
+//!   constraint clears (its own rule); then, over a 3D view, Esc drops
+//!   the active tool like Q (UIC-24, UIC-66; Create's scratch points are
+//!   cancelled instead); with no tool on, it clears the falloff and the
+//!   Action Center in one press (ESC-01); then it drops the selection of the selection mode ("Drop Selection", which the
 //!   input map holds, so it can be rebound), or, when that is empty,
 //!   every selected item and material row (ESC-01/02). The tool drop follows SS-U03's
 //!   factory-map rule: moving or unbinding Drop Cube, or putting another
@@ -132,6 +132,36 @@ impl Operandi {
                         .chain(&self.text_editors)
                         .any(|&id| m.had_focus_last_frame(id))
             })
+    }
+
+    /// Esc over a view clears the falloff and the Action Center next: one
+    /// of them is set and no tool is on, as the tool goes first (ESC-01).
+    pub(crate) fn escape_clears_falloff_and_center(&self) -> bool {
+        (self.editor.spatial_falloff.is_some()
+            || self.editor.action_context != ActionContext::default())
+            && !self.any_tool_on()
+            && !self.rig_tool_active()
+    }
+
+    /// Clears every falloff layer and sets the Action Center to (none), in
+    /// one press (ESC-01).
+    pub(crate) fn clear_falloff_and_center(&mut self) {
+        let falloff = self.editor.spatial_falloff.is_some();
+        let center = self.editor.action_context != ActionContext::default();
+        if falloff {
+            self.run(Command::SpatialFalloff(None));
+        }
+        if center {
+            self.clear_action_center();
+        }
+        if falloff {
+            self.status = if center {
+                "Falloff and Action Center cleared"
+            } else {
+                "Falloff cleared"
+            }
+            .into();
+        }
     }
 
     /// "Drop Selection" (`select.drop`, Esc with no tool on): clears one

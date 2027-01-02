@@ -1870,23 +1870,6 @@ impl Operandi {
             })
     }
 
-    /// Esc over a view with no tool edit in progress clears the falloff
-    /// (FO-02), as it does Constrain to Background.
-    pub(crate) fn escape_clears_falloff(&self) -> bool {
-        self.editor.spatial_falloff.is_some()
-            && self.editor.open_tool_takes_falloff()
-            && !self.editor.session.live.as_ref().is_some_and(|l| l.applied)
-            && self
-                .editor
-                .session
-                .pen_draft
-                .as_ref()
-                .is_none_or(|d| d.points().is_empty())
-            && self.draw.is_none()
-            && self.utility.is_none()
-            && self.sculpt.brush.is_none()
-    }
-
     /// VM-02: the selected weight map of the active mesh, which the Vertex
     /// Map falloff reads and the Vertex Map Tools paint.
     pub(crate) fn weight_map_row(&mut self, ui: &mut Ui) {

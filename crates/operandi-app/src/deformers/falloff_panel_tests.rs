@@ -230,8 +230,8 @@ fn falloff_sections_show_with_no_tool() {
     assert!(FalloffFields::params(&a).is_none());
 }
 
-/// FO-02: Esc over a view with no tool edit in progress clears the falloff
-/// (every layer) and leaves the tool open.
+/// FO-02, ESC-01: Esc over a view drops the tool first and keeps the
+/// falloff; the next Esc clears the falloff, every layer.
 #[test]
 fn escape_in_the_view_clears_the_falloff() {
     let ctx = Context::default();
@@ -251,12 +251,12 @@ fn escape_in_the_view_clears_the_falloff() {
         SIZE,
         vec![Event::PointerMoved(at), key(Key::Escape)],
     );
+    assert!(a.editor.session.live.is_none(), "{}", a.status);
+    assert!(a.editor.spatial_falloff.is_some());
+    assert_eq!(a.editor.added_falloffs.len(), 1);
+    draw(&mut a, &ctx, SIZE, vec![key(Key::Escape)]);
     assert_eq!(a.editor.spatial_falloff, None, "{}", a.status);
     assert!(a.editor.added_falloffs.is_empty());
-    assert_eq!(
-        a.editor.session.live.as_ref().map(|l| l.tool),
-        Some(Tool::Move)
-    );
 }
 
 fn right_press(a: &mut Operandi, ctx: &Context, from: Pos2, by: Vec2) {

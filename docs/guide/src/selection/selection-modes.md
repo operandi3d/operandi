@@ -153,7 +153,9 @@ the opposite: everything in a shaded view, and only what you could see in a
 shaded view in **Wireframe**. This is with the default **Polygon Selection**
 and **Lasso: Ignore Shading Style** settings.
 
-With no tool active, press **Esc** to clear the selection. In
+With no tool, falloff or **Action Center** on, press **Esc** to clear the
+selection. (Otherwise **Esc** first drops the tool, then clears the falloff
+and the **Action Center** together.) In
 **Vertices**, **Edges** or **Polygons**, press it a second time to deselect
 every item and every row in the **Shader Tree** too. If no points, edges
 or polygons are selected, or you are in **Items**, one press does it. The
