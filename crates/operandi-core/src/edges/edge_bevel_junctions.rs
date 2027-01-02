@@ -517,10 +517,11 @@ struct RowShape<'a> {
     /// both side points: the round turns about the old point so it stays
     /// in that polygon ([`end_in_cap`]).
     in_cap: bool,
-    /// Square or Sharp where [`CORNER_STRIPS`] or more meet: how far the middle
-    /// row ends along the strip's own edge (EBQ-02, research 2026-12-14),
-    /// the Inset every edge at the kept point slides.
-    square_slide: Option<f64>,
+    /// Where [`CORNER_STRIPS`] or more meet: how far along the strip's own
+    /// edge the sides of its round meet, which is where Square's middle row
+    /// ends (EBQ-02, research 2026-12-14). It is the Inset, whatever the
+    /// corner's angles and the side points' levels (EBK-19).
+    corner_slide: Option<f64>,
 }
 
 /// From this many strips on, a point is a corner whose Square middle rows
@@ -610,7 +611,8 @@ fn end_rows(
         // EBQ-01..05: the old point stays and the middle row ends the
         // Inset along the edge, whatever the side points' levels; the
         // corner patch then meets on the kept point in quads.
-        None if let Some(d) = shape.square_slide => v + (other - v).normalize_or_zero() * d,
+        // EBK-19: a round at such a corner turns about that same point.
+        None if let Some(d) = shape.corner_slide => v + (other - v).normalize_or_zero() * d,
         None => profile_corner(v, other, a, b, shape.at_point),
     };
     draw(corner, a, b)
@@ -3159,6 +3161,12 @@ fn strip_ends(facts: &Strips, build: &mut Build) -> Result<()> {
                         Some(tp + e * (s - tp).dot(e))
                     })
                     .flatten();
+                // Measured where both side points lie inside their polygon's
+                // corner (EBK-20), not slid along an unselected edge.
+                let slid = |q: u32| {
+                    arch_ends.contains(&q) || matches!(defs.get(&q), Some(Def::Edge { .. }))
+                };
+                let both_in_corners = !slid(q1) && !slid(q2);
                 let shape = RowShape {
                     rows,
                     depth,
@@ -3177,7 +3185,10 @@ fn strip_ends(facts: &Strips, build: &mut Build) -> Result<()> {
                     // corner: their shared middle row is the old point
                     // itself (EBQ-09), also where they run dead straight
                     // on and have no mitre to find it (#1672).
-                    square_slide: (square && !chamfer && facts.strips_at(v) >= CORNER_STRIPS)
+                    // A picked profile wasn't measured there (EBK-Q06).
+                    corner_slide: (!chamfer
+                        && (square || (shaped.is_none() && both_in_corners))
+                        && facts.strips_at(v) >= CORNER_STRIPS)
                         .then(|| facts.width * facts.weight(v) * facts.mean_factor(v)),
                 };
                 let turn = turn_partner(&corners[&v], other, |s| is_sel(v, s)).map(p);
