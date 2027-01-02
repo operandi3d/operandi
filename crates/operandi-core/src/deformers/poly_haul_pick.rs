@@ -10,7 +10,7 @@
 //!   a point becomes a polygon, its new points selected.
 //! * Scale: a polygon about its centre, an edge about its middle.
 //! * Remove: a polygon goes; an edge or point goes and the polygons round it
-//!   join.
+//!   join. An edge on an open border stays.
 //! * Tear: an edge of one polygon comes loose.
 //! * Slide: an edge slides on its neighbours' lines, no further than their
 //!   far points, and nothing is merged there. The reference moved it only
@@ -335,6 +335,8 @@ fn remove(source: &Mesh, selected: &[u32], target: HaulTarget) -> Result<HaulOut
             out.validate()?;
             out
         }
+        // An open border has no second polygon to join.
+        HaulTarget::Edge(a, b) if on_border(source, a, b) => source.clone(),
         HaulTarget::Edge(a, b) => crate::edge_delete_geometry(source, &[(a, b)])?,
         HaulTarget::Point { point, .. } => {
             let round: Vec<_> = source
@@ -342,7 +344,15 @@ fn remove(source: &Mesh, selected: &[u32], target: HaulTarget) -> Result<HaulOut
                 .into_iter()
                 .filter(|&(a, b)| a == point || b == point)
                 .collect();
-            crate::edge_delete_geometry(source, &round)?
+            // On an open border the polygons join and the border closes up.
+            let (border, inner): (Vec<_>, Vec<_>) =
+                (round.iter()).partition(|&&(a, b)| on_border(source, a, b));
+            let joins = if border.is_empty() || inner.is_empty() {
+                round
+            } else {
+                inner
+            };
+            crate::edge_delete_geometry(source, &joins)?
         }
         HaulTarget::None | HaulTarget::Points(..) | HaulTarget::SideThenPolygon { .. } => {
             return Err("Poly Haul: click what to remove".into());
@@ -353,6 +363,12 @@ fn remove(source: &Mesh, selected: &[u32], target: HaulTarget) -> Result<HaulOut
         faces: Some(faces),
         ..keep(mesh)
     })
+}
+
+/// Whether the side between `a` and `b` is on one polygon only.
+fn on_border(source: &Mesh, a: u32, b: u32) -> bool {
+    let rings = source.faces.iter().map(|face| &face.vertices);
+    rings.filter(|ring| has_edge(ring, a, b)).count() == 1
 }
 
 fn tear_edge(source: &Mesh, a: u32, b: u32, vector: DVec3) -> Result<HaulOutcome> {

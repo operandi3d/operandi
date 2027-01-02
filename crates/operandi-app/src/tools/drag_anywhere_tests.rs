@@ -624,6 +624,109 @@ fn poly_haul_split_cuts_from_a_clicked_edge() {
     }
 }
 
+/// Tear and Slide keep a point under the pointer: on the world's X/Y plane in
+/// Perspective, however it is turned, and on the view's own plane elsewhere.
+#[test]
+fn poly_haul_tears_and_slides_on_the_views_plane() {
+    use operandi_core::PolyHaulMode as M;
+    let front = |p: DVec3| p;
+    let right = |p: DVec3| DVec3::new(0., p.x, p.y);
+    let top = |p: DVec3| DVec3::new(p.y, 0., p.x);
+    type Turn = fn(DVec3) -> DVec3;
+    let views: [(View, f64, Turn, DVec3); 5] = [
+        (View::Front, 0., front, DVec3::Z),
+        (View::Perspective, 0.5, front, DVec3::Z),
+        (View::Perspective, -1., front, DVec3::Z),
+        (View::Right, 0., right, DVec3::X),
+        (View::Top, 0., top, DVec3::Y),
+    ];
+    for mode in [M::Tear, M::Slide] {
+        for (view, yaw, turned, plane) in views {
+            let mut rig = Rig::new(Mode::Polygon);
+            let mut mesh = grid();
+            for p in mesh.vertices.iter_mut() {
+                *p = turned(*p);
+            }
+            rig.a.editor.scene.active_mut().unwrap().mesh = mesh.into();
+            rig.a.camera.view = view;
+            (rig.a.camera.yaw, rig.a.camera.pitch) = (yaw, 0.4);
+            rig.a.camera.target = turned(DVec3::new(1.5, 1.5, 0.));
+            rig.activate(Tool::PolyHaul);
+            let mut params = rig.params();
+            params.poly_haul_mode = mode;
+            rig.a.run(Command::Preview(params));
+            let r = rig.a.viewport_rect;
+            let from = turned(DVec3::new(1., 1., 0.));
+            let from = rig.a.camera.project(from, r).unwrap().0;
+            let by = vec2(35., -25.);
+            rig.drag(from, by);
+            let mesh = &rig.a.editor.scene.active().unwrap().mesh;
+            let moved = mesh.vertices[if mode == M::Tear { 16 } else { 5 }];
+            let what = format!("{mode:?} {view:?} {yaw}: {moved}");
+            assert!(moved.dot(plane).abs() < 1e-9, "{what}");
+            let shown = rig.a.camera.project(moved, r).unwrap().0;
+            assert!(shown.distance(from + by) < 1., "{what}");
+        }
+    }
+}
+
+/// Tear takes the polygon the drag heads into from the point, whichever one
+/// was pressed (whole tool, Tear 1a).
+#[test]
+fn poly_haul_tears_the_polygon_the_drag_heads_into() {
+    let torn = |turn: glam::DQuat, yaw: f64, by: Vec2| {
+        let (mut rig, _) = haul_rig(operandi_core::PolyHaulMode::Tear);
+        let mut mesh = grid();
+        for p in mesh.vertices.iter_mut() {
+            *p = turn * *p;
+        }
+        rig.a.run(Command::Drop);
+        rig.a.editor.scene.active_mut().unwrap().mesh = mesh.into();
+        rig.activate(Tool::PolyHaul);
+        let mut params = rig.params();
+        params.poly_haul_mode = operandi_core::PolyHaulMode::Tear;
+        rig.a.run(Command::Preview(params));
+        if yaw != 0. {
+            rig.a.camera.view = View::Perspective;
+            (rig.a.camera.yaw, rig.a.camera.pitch) = (yaw, 0.3);
+        }
+        let point = turn * DVec3::new(1., 1., 0.);
+        let from = rig.a.camera.project(point, rig.a.viewport_rect).unwrap().0;
+        // Pressed a little inside one polygon or the other.
+        let found: Vec<Vec<usize>> = [vec2(2., 2.), vec2(-2., -2.)]
+            .into_iter()
+            .map(|off| {
+                rig.drag(from + off, by);
+                let mesh = &rig.a.editor.scene.active().unwrap().mesh;
+                assert_eq!(mesh.vertices.len(), 17, "{}", rig.a.status);
+                let has = |f: &usize| mesh.faces[*f].vertices.contains(&16);
+                let found = (0..mesh.faces.len()).filter(has).collect();
+                rig.a.run(Command::Undo);
+                found
+            })
+            .collect();
+        assert_eq!(found[0], found[1], "{by}");
+        found[0].clone()
+    };
+    for yaw in [0., 0.4] {
+        for (by, polygon) in [
+            (vec2(40., -30.), 4),
+            (vec2(-40., -30.), 3),
+            (vec2(40., 30.), 1),
+            (vec2(-40., 30.), 0),
+        ] {
+            assert_eq!(
+                torn(glam::DQuat::IDENTITY, yaw, by),
+                [polygon],
+                "{yaw} {by}"
+            );
+        }
+    }
+    // Seen from behind, left and right trade places.
+    let behind = glam::DQuat::from_rotation_y(std::f64::consts::PI);
+    assert_eq!(torn(behind, 0., vec2(40., -30.)), [3]);
+}
+
 #[test]
 fn poly_haul_consecutive_extrusions_add_new_caps() {
     let mut rig = Rig::new(Mode::Polygon);

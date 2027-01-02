@@ -78,11 +78,15 @@ changes, in any selection mode.
 | **Offset** | a polygon | Up or down moves it out or in. Sides that meet their neighbor squarely stretch; the others, and sides on an open border, get new walls. |
 | **Extrude** | a polygon | Up or down moves it, with new walls on every side each time. |
 | **Bevel** | a polygon, edge or point | Right insets a polygon; up bevels an edge or point. |
-| **Scale** | a polygon or edge | Left or right. |
+| **Scale** | a polygon or edge | Right grows it, left shrinks it. |
 | **Split** | a polygon, or an edge or corner first | Click a polygon to cut it in half; drag left or right on it to move the cut. To cut from a place on an edge, click there, then click the polygon. To join two corners, click one, then the other. |
-| **Remove** | a polygon, edge or point | Click it. Removing an edge or point joins the polygons round it. |
-| **Tear** | an edge or point | Pulls it loose from its neighbours. |
-| **Slide** | an edge or point | Moves it along the edges beside it. |
+| **Remove** | a polygon, edge or point | Click it. Removing an edge or point joins the polygons round it. An edge on an open border stays. |
+| **Tear** | an edge or point | Pulls it loose from its neighbors. On a point that several polygons share, drag toward the polygon you want to tear. |
+| **Slide** | an edge or point | Moves a point freely, and an edge along the edges beside it. |
+
+**Tear** and **Slide** follow the pointer. In a flat view such as **Top** or
+**Right** they move in that view's plane. In **Perspective** they move up, down
+and sideways in the world, never in depth (along **Z**).
 
 You don't have to change the mode for the two most common switches:
 

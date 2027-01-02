@@ -410,10 +410,15 @@ pub fn mirrored_haul_target(
             let found = find(&end)?[0];
             // Only Tear cares which polygon; another haul may have changed
             // the one both points share.
+            let on = |face: &crate::Face| face.vertices.contains(&found);
             let theirs = polygon(f).map(|(_, theirs)| theirs).or_else(|| {
-                let on = |face: &crate::Face| face.vertices.contains(&found);
-                let any = after.faces.iter().position(on)?;
-                (!tears).then_some(any as u32)
+                // A torn polygon across the plane is its own partner, and
+                // isn't where it was any more. Tear keeps the polygons' order.
+                let own = after.faces.get(f as usize).is_some_and(on);
+                if tears {
+                    return own.then_some(f);
+                }
+                Some(after.faces.iter().position(on)? as u32)
             })?;
             Some(HaulTarget::Point {
                 point: found,
