@@ -47,7 +47,9 @@ blends smoothly into place.
   - **Chamfer Edit** weighs Offset at each border point. The **Merge
     Tool** merges the points the falloff reaches, however weak it is
     there.
-  - Smart Inset, Poly Haul and Tear don't take a falloff yet: with one
+  - **Poly Haul** weighs Offset, Extrude and Bevel; its other modes ignore
+    the falloff. **Falloff Mode** keeps the hauled polygons flat.
+  - Smart Inset and Tear don't take a falloff yet: with one
     active they say so and change nothing.
   - **Bevel** scales Shift and Inset by the weight. A polygon at zero
     weight is still beveled, its new points on top of the old ones.

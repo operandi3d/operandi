@@ -1,7 +1,8 @@
 //! Poly Haul drags per mode (spec poly-haul-modes-2026-11-06; by hand
 //! 2026-12-22, MOUSE-RESULTS PH to PH4, #1932). Every mode acts on the
 //! element under the pointer when the drag starts, whatever is selected. Up
-//! drives Offset, Extrude and Bevel of an edge or point; right drives Scale
+//! drives Offset, Extrude and Bevel of an edge or point, up being the way the
+//! surface faces on screen; right drives Scale
 //! and Bevel of a polygon. Drag gains are provisional.
 use crate::*;
 use operandi_core::{HaulTarget, PolyHaulMode};
@@ -17,9 +18,11 @@ pub(crate) struct HaulDrag {
     pub target: HaulTarget,
     /// The picked element's place (world), for Tear's and Slide's drag plane.
     pub through: DVec3,
-    /// Offset, Extrude and the handle: 1 when dragging up raises the polygon,
-    /// else -1.
-    pub up: f64,
+    /// Offset, Extrude, the handle, and Bevel on an edge or point: the way on
+    /// screen that raises the surface there (x right, y up), 1 long.
+    pub raise: glam::DVec2,
+    /// Offset and Extrude: how deep the sides end, where the haul stops.
+    pub end: Option<f64>,
     /// Bevel by the handle on the polygon: its Shift at the press.
     pub raises: Option<f64>,
     /// Add Loop: where the edge was clicked, 0..1 along it.
@@ -78,6 +81,26 @@ fn haul_plane(camera: &Camera) -> DVec3 {
         _ => camera.basis().3,
     }
 }
+
+/// A surface's direction shorter than this on screen (of 1) points at the view
+/// or away from it: no way on screen raises it.
+const FACES_VIEW: f64 = 1e-3;
+
+/// The way on screen that the world direction `normal` points (x right, y up),
+/// 1 long.
+pub(crate) fn raises_on_screen(camera: &Camera, normal: DVec3) -> Option<glam::DVec2> {
+    let (_, right, up, _) = camera.basis();
+    let shown = glam::dvec2(normal.dot(right), normal.dot(up));
+    (shown.length() > FACES_VIEW * normal.length()).then(|| shown.normalize())
+}
+
+/// Snap at Edge End holds a haul this near the end of the sides, in points of
+/// drag. Measured between 23 and 25 in one view (whole tool, Offset 5).
+const SNAP_AT_END: f64 = 24.;
+
+/// Add Loop: an edge whose ends are this much nearer side by side than one
+/// above the other stands upright on screen.
+const UPRIGHT: f32 = 0.1;
 
 /// Which side of a polygon shows on screen.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -144,13 +167,13 @@ pub(crate) fn hint(mode: PolyHaulMode) -> &'static str {
     use PolyHaulMode as M;
     match mode {
         M::Offset | M::Extrude => {
-            "Drag a polygon up or down. Off the mesh: hauls the selected polygons."
+            "Drag a polygon the way it faces, or back in. Off the mesh: hauls the selected polygons."
         }
         M::Scale => {
             "Drag a polygon or an edge left or right. Off the mesh: scales the selected polygons."
         }
         M::Bevel => {
-            "Drag a polygon right to inset it or left to outset it, then the arrow on it for its height. Drag an edge or point up."
+            "Drag a polygon right to inset it or left to outset it, then the arrow on it for its height. Drag an edge or point the way it faces."
         }
         M::Split => {
             "Click a polygon, or drag left or right on it. Or click two of its corners, or an edge and then the polygon."
@@ -177,7 +200,6 @@ impl Operandi {
         let mode = l.params.poly_haul_mode;
         if button == PointerButton::Middle && mode != M::Split {
             let cuts = match mode {
-                // Add Loop wasn't tried (PHW-18).
                 M::Remove | M::AddLoop => false,
                 M::Tear | M::Slide => self.pick_vertex(pos, r).is_some(),
                 _ => true,
@@ -201,7 +223,8 @@ impl Operandi {
                     start_offset: 0.,
                     target,
                     through,
-                    up: 1.,
+                    raise: glam::DVec2::Y,
+                    end: None,
                     raises: None,
                     clicked: 0.5,
                     along: 1.,
@@ -251,7 +274,8 @@ impl Operandi {
             start_offset: 0.,
             target,
             through,
-            up: 1.,
+            raise: glam::DVec2::Y,
+            end: None,
             raises: None,
             clicked: 0.5,
             along: 1.,
@@ -286,7 +310,14 @@ impl Operandi {
                 }
             }
             (PolyHaulMode::Offset | PolyHaulMode::Extrude, HaulTarget::Polygon(f)) => {
-                drag.up = self.haul_up(f, r);
+                drag.raise = self.haul_raise(f, r);
+                drag.end = (self.editor.scene.active())
+                    .and_then(|item| operandi_core::haul_side_end(&item.mesh, f));
+            }
+            (PolyHaulMode::Bevel, HaulTarget::Edge(..) | HaulTarget::Point { .. }) => {
+                let normal = self.haul_normal(target);
+                let way = normal.and_then(|n| raises_on_screen(&self.camera, n));
+                drag.raise = way.unwrap_or(glam::DVec2::Y);
             }
             _ => {}
         }
@@ -363,23 +394,53 @@ impl Operandi {
         }
     }
 
-    /// 1 when the edge from `a` to `b` goes right on screen, -1 when left.
+    /// Which way dragging right goes on the edge from `a` to `b`: 1 towards `b`,
+    /// -1 towards `a`. On an upright edge, towards its lower end.
     fn edge_runs(&self, a: u32, b: u32, r: Rect) -> f64 {
         let shown = || {
             let item = self.editor.scene.active()?;
             let world = self.editor.scene.world_matrix(item.id).ok()?;
             let at = |v: u32| {
                 let p = world.transform_point3(item.mesh.vertices[v as usize]);
-                Some(self.camera.project(p, r)?.0.x)
+                Some(self.camera.project(p, r)?.0)
             };
-            Some(at(b)? < at(a)?)
+            let way = at(b)? - at(a)?;
+            let upright = way.x.abs() < way.y.abs() * UPRIGHT;
+            Some(if upright { way.y < 0. } else { way.x < 0. })
         };
         if shown() == Some(true) { -1. } else { 1. }
     }
 
-    /// 1 when polygon `f`'s normal points up the screen, -1 when down, so
-    /// the polygon follows the drag (PH3 1).
-    fn haul_up(&self, f: u32, r: Rect) -> f64 {
+    /// The direction of the surface at `target`, in the world: the mean of the
+    /// polygons' that meet there.
+    fn haul_normal(&self, target: HaulTarget) -> Option<DVec3> {
+        let item = self.editor.scene.active()?;
+        let mesh = &item.mesh;
+        let meets = |f: usize| {
+            let ring = &mesh.faces[f].vertices;
+            match target {
+                HaulTarget::Polygon(g) => g as usize == f,
+                HaulTarget::Edge(a, b) => ring.contains(&a) && ring.contains(&b),
+                HaulTarget::Point { point, .. } => ring.contains(&point),
+                _ => false,
+            }
+        };
+        let normal = (0..mesh.faces.len())
+            .filter(|&f| !mesh.is_polyline(f) && meets(f))
+            .map(|f| mesh.normal(f).normalize_or_zero())
+            .sum::<DVec3>();
+        let world = self.editor.scene.world_matrix(item.id).ok()?;
+        let turn = glam::DMat3::from_mat4(world).inverse().transpose();
+        (turn * normal).try_normalize()
+    }
+
+    /// The way on screen that raises polygon `f`, so that it follows the drag.
+    /// Up or down where it faces the view (PH3 1).
+    fn haul_raise(&self, f: u32, r: Rect) -> glam::DVec2 {
+        let normal = self.haul_normal(HaulTarget::Polygon(f));
+        if let Some(way) = normal.and_then(|n| raises_on_screen(&self.camera, n)) {
+            return way;
+        }
         let shown = || {
             let item = self.editor.scene.active()?;
             let world = self.editor.scene.world_matrix(item.id).ok()?;
@@ -389,9 +450,9 @@ impl Operandi {
             Some(at(centre + step)?.0.y - at(centre)?.0.y)
         };
         if shown().is_some_and(|down| down > 0.) {
-            -1.
+            glam::DVec2::NEG_Y
         } else {
-            1.
+            glam::DVec2::Y
         }
     }
 
@@ -483,20 +544,30 @@ impl Operandi {
             .unwrap_or_default();
         let mut offset = drag.start_offset;
         let (right, up) = (travel(start.x, pos.x), travel(pos.y, start.y));
+        let raised = glam::dvec2(right, up).dot(drag.raise);
         match drag.mode {
-            // Up pulls out, down pushes in.
+            // The way its normal points on screen pulls out, the other pushes
+            // in, and sideways does nothing.
             PolyHaulMode::Offset | PolyHaulMode::Extrude => {
-                offset += up * gain * drag.up;
+                offset += raised * gain;
+                let snaps = |l: &Live| l.params.poly_haul_options.snap_at_end;
+                let snaps = self.editor.session.live.as_ref().is_some_and(snaps);
+                if let Some(end) = drag.end.filter(|_| snaps)
+                    && offset < 0.
+                    && -offset > end - SNAP_AT_END * gain
+                {
+                    offset = -end;
+                }
             }
             PolyHaulMode::Bevel => {
                 if let Some(shift) = drag.raises {
                     // The inset stays.
-                    amount.shift = shift + up * SMALL_BEVEL * gain * drag.up;
+                    amount.shift = shift + raised * SMALL_BEVEL * gain;
                 } else if matches!(drag.target, HaulTarget::Polygon(_)) {
                     // Right goes in, left goes out.
                     (amount.inset, amount.shift) = (right * gain, 0.);
                 } else {
-                    amount.inset = (up * SMALL_BEVEL * gain).max(0.);
+                    amount.inset = (raised * SMALL_BEVEL * gain).max(0.);
                 }
             }
             // Right grows, left shrinks.

@@ -1,10 +1,11 @@
-//! Poly Haul's Offset and Extrude pushed right through a solid: the walls
-//! join what they reach and the inside goes, which leaves a clean hole.
+//! Poly Haul's Offset and Extrude where the haul reaches something: pushed
+//! in, the space it sweeps is cut out of the solid, right through if it goes
+//! that far; pulled out, it joins the wall ahead, of the same solid or of
+//! another one in the mesh.
 //!
-//! Only a polygon of a closed solid pushed inward joins. Pulled into another
-//! part of the mesh, or pushed through an open one, the polygons stay as they
-//! are (docs/questions/poly-haul.md, PHW-21). Two corners raised from one point
-//! to one place join too.
+//! Under a falloff, and through an open mesh, the polygons stay as they are
+//! (docs/questions/poly-haul.md, PHW-21). Two corners raised from one point to
+//! one place join too.
 use super::poly_haul_pick::still_there;
 use crate::boolean::{BooleanOp, Gathered, Input, bbox, boolean_with};
 use crate::boolean_smoothing::Kinds;
@@ -77,46 +78,97 @@ pub(super) fn meeting_corners(mesh: Mesh, raised: &[u32]) -> Result<Mesh> {
     Ok(crate::edge_commands::weld_copies(&mesh, &groups, "Poly Haul")?.0)
 }
 
-/// One polygon's haul, as the joining looks at it.
+/// The haul of polygons that hang together, as the joining looks at it.
 pub(super) struct Haul<'a> {
-    pub f: u32,
+    pub piece: &'a [u32],
     pub push: DVec3,
-    /// Its sides that Offset stretches instead of giving them a wall.
+    /// The outline's sides that Offset stretches instead of giving them a wall.
     pub stretched: &'a [(u32, u32)],
 }
 
-/// `source` after `haul`, where it runs into the rest of its own solid: pushed
-/// in, the space it sweeps is cut out; pulled out, that space is filled. `None`
-/// under a falloff, and where it reaches nothing or there's no solid.
-pub(super) fn joined(source: &Mesh, haul: &Haul<'_>, weights: Option<&[f64]>) -> Option<Mesh> {
-    let &Haul { f, push, .. } = haul;
+/// How a haul joins what it reaches.
+struct Plan {
+    op: BooleanOp,
+    /// The share of the haul that fills or cuts.
+    share: f64,
+    /// The polygons it joins, its own solid's included.
+    solids: Vec<usize>,
+}
+
+/// Whether `haul` runs into something, so that [`joined`] has work.
+pub(super) fn meets(source: &Mesh, haul: &Haul<'_>, weights: Option<&[f64]>) -> bool {
+    plan(source, haul, weights).is_some()
+}
+
+/// `None` under a falloff, and where the haul reaches nothing.
+fn plan(source: &Mesh, haul: &Haul<'_>, weights: Option<&[f64]>) -> Option<Plan> {
+    let &Haul { piece, push, .. } = haul;
     if weights.is_some() || !push.is_finite() || push == DVec3::ZERO {
         return None;
     }
-    let inward = push.dot(source.normal(f as usize)) < 0.;
-    let solid = solid_of(source, f);
-    // Pulled out, it's filled up to the wall: past it everything is solid.
-    let (op, gap) = if inward {
-        if !meets_inside(source, &solid, haul) {
-            return None;
-        }
-        (BooleanOp::Subtract, 1.)
-    } else {
-        (BooleanOp::Union, gap_ahead(source, &solid, f, push)?)
-    };
-    let gathered = gather(source, solid, f, push * gap, inward).ok()?;
+    let up: DVec3 = piece.iter().map(|&f| source.normal(f as usize)).sum();
+    let inward = push.dot(up) < 0.;
+    let path = Path::of(source, haul);
+    let hauled: HashSet<u32> = piece.iter().copied().collect();
+    let ahead: Vec<usize> = (0..source.faces.len())
+        .filter(|&o| !hauled.contains(&(o as u32)) && !source.is_polyline(o))
+        .filter(|&o| path.reaches(source, o))
+        .collect();
+    let widens = inward && widens_a_gap(source, haul);
+    if ahead.is_empty() && !widens {
+        return None;
+    }
+    let own = solids_of(source, piece);
+    let is_own: HashSet<usize> = own.iter().copied().collect();
+    let (in_own, others): (Vec<usize>, Vec<usize>) =
+        (ahead.into_iter()).partition(|o| is_own.contains(o));
+    if inward {
+        return (widens || !in_own.is_empty()).then_some(Plan {
+            op: BooleanOp::Subtract,
+            share: 1.,
+            solids: own,
+        });
+    }
+    let op = BooleanOp::Union;
+    if in_own.is_empty() {
+        // Another solid: the two become one, however deep the haul goes.
+        let others: Vec<u32> = others.into_iter().map(|o| o as u32).collect();
+        let mut solids = own;
+        solids.extend(solids_of(source, &others));
+        solids.sort_unstable();
+        let share = 1.;
+        return Some(Plan { op, share, solids });
+    }
+    // Filled up to the solid's own wall: past it everything is solid. Both at
+    // once wasn't measured.
+    let alone = others.is_empty() && piece.len() == 1;
+    let share = alone.then(|| path.gap(source, &in_own)).flatten()?;
+    let solids = own;
+    Some(Plan { op, share, solids })
+}
+
+/// `source` after `haul`, where it runs into something: pushed in, the space it
+/// sweeps is cut out; pulled out, that space is filled. `None` where it meets
+/// nothing, and where there's no solid.
+pub(super) fn joined(source: &Mesh, haul: &Haul<'_>, weights: Option<&[f64]>) -> Option<Mesh> {
+    let Plan { op, share, solids } = plan(source, haul, weights)?;
+    let inward = op == BooleanOp::Subtract;
+    let gathered = gather(source, solids, haul, share, inward).ok()?;
     let (mut mesh, _) = boolean_with(&gathered, op, "Poly Haul", true, Kinds::Keep, false).ok()?;
     // That's for a Boolean's own edges. Extrude refuses a mesh that has one.
     if crate::slicing::boolean_seam::boolean_seam(source).is_none() {
         crate::slicing::boolean_seam::set_boolean_seam(&mut mesh, BTreeSet::new());
     }
     // A haul that reached nothing leaves every other polygon alone.
-    let others: Vec<u32> = (0..source.faces.len() as u32).filter(|&o| o != f).collect();
+    let hauled: HashSet<u32> = haul.piece.iter().copied().collect();
+    let others: Vec<u32> = (0..source.faces.len() as u32)
+        .filter(|o| !hauled.contains(o))
+        .collect();
     if still_there(source, &others, &mesh).len() == others.len() {
         return None;
     }
-    if gap < 1. {
-        mesh = with_overlap(source, haul, mesh, gap).ok()?;
+    if share < 1. {
+        mesh = with_overlap(source, haul, mesh, share).ok()?;
     }
     if haul.stretched.is_empty() {
         return Some(mesh);
@@ -124,8 +176,8 @@ pub(super) fn joined(source: &Mesh, haul: &Haul<'_>, weights: Option<&[f64]>) ->
     unwalled(source, haul, mesh, inward).ok()
 }
 
-/// The polygons joined to `f` through shared points.
-fn solid_of(source: &Mesh, f: u32) -> Vec<usize> {
+/// The polygons joined to `from` through shared points, `from` included.
+fn solids_of(source: &Mesh, from: &[u32]) -> Vec<usize> {
     let mut at_point = vec![Vec::new(); source.vertices.len()];
     for (i, face) in source.faces.iter().enumerate() {
         for &v in &face.vertices {
@@ -133,8 +185,10 @@ fn solid_of(source: &Mesh, f: u32) -> Vec<usize> {
         }
     }
     let mut seen = vec![false; source.faces.len()];
-    seen[f as usize] = true;
-    let mut next = vec![f as usize];
+    let mut next: Vec<usize> = from.iter().map(|&f| f as usize).collect();
+    for &f in &next {
+        seen[f] = true;
+    }
     while let Some(i) = next.pop() {
         for &v in &source.faces[i].vertices {
             for o in std::mem::take(&mut at_point[v as usize]) {
@@ -147,21 +201,16 @@ fn solid_of(source: &Mesh, f: u32) -> Vec<usize> {
     (0..seen.len()).filter(|&i| seen[i]).collect()
 }
 
-/// Pushed in, `haul` may meet another polygon of the solid: a quick look, so
-/// that a pocket doesn't cost a whole cut on every move.
-fn meets_inside(source: &Mesh, solid: &[usize], haul: &Haul<'_>) -> bool {
-    let walled = haul.stretched.is_empty();
-    let stretches = haul.stretched.len() == source.faces[haul.f as usize].vertices.len();
-    (walled && reaches_others(source, solid, haul.f, haul.push))
-        || ((walled || stretches) && widens_a_gap(source, solid, haul))
-}
-
-/// A polygon beside the hauled one leads the other way, square to it: a gap's
-/// floor, which the haul makes longer.
-fn widens_a_gap(source: &Mesh, solid: &[usize], haul: &Haul<'_>) -> bool {
+/// A polygon beside the hauled ones leads the other way, square to them: a
+/// gap's floor, which the haul makes longer. Only where all sides stretch, or
+/// none does.
+fn widens_a_gap(source: &Mesh, haul: &Haul<'_>) -> bool {
     let way = haul.push.normalize_or_zero();
-    let own: HashSet<(u32, u32)> = sides(source, haul.f as usize).collect();
-    solid.iter().any(|&g| {
+    let own: HashSet<(u32, u32)> = outline(source, haul.piece).collect();
+    if !haul.stretched.is_empty() && haul.stretched.len() != own.len() {
+        return false;
+    }
+    (0..source.faces.len()).any(|g| {
         let up = source.normal(g).normalize_or_zero();
         up.dot(way).abs() < SQUARE
             && sides(source, g).any(|(a, b)| {
@@ -169,6 +218,16 @@ fn widens_a_gap(source: &Mesh, solid: &[usize], haul: &Haul<'_>) -> bool {
                 own.contains(&(b, a)) && up.cross(side).dot(way) < 0.
             })
     })
+}
+
+/// The sides round `piece`, each the way its polygon runs.
+fn outline<'a>(source: &'a Mesh, piece: &'a [u32]) -> impl Iterator<Item = (u32, u32)> + 'a {
+    let own: HashSet<(u32, u32)> = (piece.iter())
+        .flat_map(|&f| sides(source, f as usize))
+        .collect();
+    (piece.iter())
+        .flat_map(|&f| sides(source, f as usize))
+        .filter(move |&(a, b)| !own.contains(&(b, a)))
 }
 
 fn sides(mesh: &Mesh, f: usize) -> impl Iterator<Item = (u32, u32)> {
@@ -181,57 +240,80 @@ fn corners(mesh: &Mesh, f: usize) -> impl Iterator<Item = DVec3> {
     ring.map(|&v| mesh.vertices[v as usize])
 }
 
-/// Some other polygon of the solid may lie in the way, by their boxes.
-fn reaches_others(source: &Mesh, solid: &[usize], f: u32, push: DVec3) -> bool {
-    let mut swept: Vec<DVec3> = corners(source, f as usize).collect();
-    swept.extend(swept.clone().into_iter().map(|p| p + push));
-    let (low, high) = bbox(&swept);
-    let touch = DVec3::splat((high - low).length() * TOUCH_SHARE);
-    solid.iter().filter(|&&o| o != f as usize).any(|&o| {
-        let (a, b) = bbox(&corners(source, o).collect::<Vec<_>>());
-        (a + touch).cmplt(high).all() && (b - touch).cmpgt(low).all()
-    })
+/// What a haul sweeps through, by its box seen along the way it goes.
+struct Path {
+    /// Turns places so that the haul goes along Z.
+    seen: DMat3,
+    low: DVec3,
+    high: DVec3,
+    length: f64,
+    /// Polygons this near only touch.
+    touch: f64,
 }
 
-/// How far ahead of `f`, as a share of `push`, the wall is that it runs into or
-/// just touches. `None` where there's no such wall, and where the way isn't
-/// clear to one flat wall: what happens then wasn't measured (PHW-21).
-fn gap_ahead(source: &Mesh, solid: &[usize], f: u32, push: DVec3) -> Option<f64> {
-    let way = push.normalize_or_zero();
-    // Seen along the haul, with the polygon's first side across.
-    let ring: Vec<DVec3> = corners(source, f as usize).collect();
-    let across = (ring[1] - ring[0]).reject_from(way).normalize_or_zero();
-    let seen = DMat3::from_cols(across, way.cross(across), way).transpose();
-    let (low, high) = bbox(&ring.iter().map(|&p| seen * p).collect::<Vec<_>>());
-    let length = push.length();
-    let touch = ((high - low).length() + length) * TOUCH_SHARE;
-    let mut wall: Option<f64> = None;
-    for &o in solid.iter().filter(|&&o| o != f as usize) {
-        let there: Vec<DVec3> = corners(source, o).map(|p| seen * p).collect();
-        let (a, b) = bbox(&there);
+impl Path {
+    fn of(source: &Mesh, haul: &Haul<'_>) -> Self {
+        let way = haul.push.normalize_or_zero();
+        // The first side goes across.
+        let ring = &source.faces[haul.piece[0] as usize].vertices;
+        let [a, b] = [ring[0], ring[1]].map(|v| source.vertices[v as usize]);
+        let across = (b - a).reject_from(way).normalize_or_zero();
+        let seen = DMat3::from_cols(across, way.cross(across), way).transpose();
+        let (low, high) = Self::bounds(seen, source, haul.piece.iter().map(|&f| f as usize));
+        let length = haul.push.length();
+        Self {
+            touch: ((high - low).length() + length) * TOUCH_SHARE,
+            seen,
+            low,
+            high,
+            length,
+        }
+    }
+
+    fn bounds(seen: DMat3, mesh: &Mesh, faces: impl Iterator<Item = usize>) -> (DVec3, DVec3) {
+        let there: Vec<DVec3> = (faces.flat_map(|f| corners(mesh, f)))
+            .map(|p| seen * p)
+            .collect();
+        bbox(&there)
+    }
+
+    /// Whether polygon `o` may lie ahead, no further than the haul goes. One
+    /// that is exactly there counts.
+    fn reaches(&self, mesh: &Mesh, o: usize) -> bool {
+        let (a, b) = Self::bounds(self.seen, mesh, std::iter::once(o));
+        let (low, high, touch) = (self.low, self.high, self.touch);
         let beside = a.x > high.x - touch
             || b.x < low.x + touch
             || a.y > high.y - touch
             || b.y < low.y + touch;
-        if beside || b.z < high.z + touch || a.z > high.z + length + touch {
-            continue;
-        }
-        let ahead = a.z - high.z;
-        let flat = b.z - a.z <= touch && source.normal(o).dot(way) < 0.;
-        if !flat || wall.is_some_and(|at| (at - ahead).abs() > touch) {
-            return None;
-        }
-        wall = Some(ahead);
+        !(beside || b.z < high.z + touch || a.z > high.z + self.length + touch)
     }
-    let share = wall? / length;
-    Some(if share > 1. - TOUCH_SHARE { 1. } else { share })
+
+    /// How far ahead the wall made of the polygons `ahead` is, as a share of the
+    /// haul. `None` where that isn't one flat wall that faces it: what happens
+    /// then wasn't measured (PHW-21).
+    fn gap(&self, mesh: &Mesh, ahead: &[usize]) -> Option<f64> {
+        let mut wall: Option<f64> = None;
+        for &o in ahead {
+            let (a, b) = Self::bounds(self.seen, mesh, std::iter::once(o));
+            let at = a.z - self.high.z;
+            let faces = (self.seen * mesh.normal(o)).z < 0.;
+            let flat = b.z - a.z <= self.touch && faces;
+            if !flat || wall.is_some_and(|wall| (wall - at).abs() > self.touch) {
+                return None;
+            }
+            wall = Some(at);
+        }
+        let share = wall? / self.length;
+        Some(if share > 1. - TOUCH_SHARE { 1. } else { share })
+    }
 }
 
 /// `mesh`, filled up to the wall, with the rest of the haul drawn on the
 /// solid's sides that it runs along: one polygon each, as measured.
 fn with_overlap(source: &Mesh, haul: &Haul<'_>, mut mesh: Mesh, gap: f64) -> Result<Mesh> {
     let at = |v: u32| source.vertices[v as usize];
-    for (a, b) in sides(source, haul.f as usize) {
+    for (a, b) in outline(source, haul.piece) {
         // Round the overlap the way its wall runs.
         let [a, b] = [at(a), at(b)];
         let round = [
@@ -407,18 +489,26 @@ fn lies_between(mesh: &Mesh, v: u32) -> bool {
     matches!(ways[..], [one, other] if one.distance(-other) < SQUARE)
 }
 
-/// The solid, and the space `f` sweeps through to cut out of it or to fill.
-fn gather(source: &Mesh, solid: Vec<usize>, f: u32, push: DVec3, inward: bool) -> Result<Gathered> {
+/// The solids, and the space `haul` sweeps through to cut out of them or to
+/// fill.
+fn gather(
+    source: &Mesh,
+    solids: Vec<usize>,
+    haul: &Haul<'_>,
+    share: f64,
+    inward: bool,
+) -> Result<Gathered> {
     let mut combined = source.clone();
     let point_offset = combined.vertices.len() as u32;
     let first = combined.faces.len();
-    crate::append_mesh(&mut combined, swept(source, f, push, inward))?;
-    let inside: HashSet<usize> = solid.iter().copied().collect();
+    let swept = swept(source, haul.piece, haul.push * share, inward);
+    crate::append_mesh(&mut combined, swept)?;
+    let inside: HashSet<usize> = solids.iter().copied().collect();
     Ok(Gathered {
         target: Input {
             item: 0,
             name: "mesh".into(),
-            faces: solid,
+            faces: solids,
             point_offset: 0,
         },
         drivers: vec![Input {
@@ -433,34 +523,51 @@ fn gather(source: &Mesh, solid: Vec<usize>, f: u32, push: DVec3, inward: bool) -
     })
 }
 
-/// The closed shape between `f` and `f` moved by `push`, in `f`'s material.
-fn swept(source: &Mesh, f: u32, push: DVec3, inward: bool) -> Mesh {
-    let face = &source.faces[f as usize];
-    let sides = face.vertices.len() as u32;
-    let near = corners(source, f as usize);
-    let far = corners(source, f as usize).map(|p| p + push);
+/// The closed shape between `piece` and `piece` moved by `push`, each wall in
+/// the material of the polygon it is on.
+fn swept(source: &Mesh, piece: &[u32], push: DVec3, inward: bool) -> Mesh {
+    let mut place: BTreeMap<u32, u32> = BTreeMap::new();
+    let mut near = Vec::new();
+    for &v in piece
+        .iter()
+        .flat_map(|&f| &source.faces[f as usize].vertices)
+    {
+        place.entry(v).or_insert_with(|| {
+            near.push(source.vertices[v as usize]);
+            near.len() as u32 - 1
+        });
+    }
+    let moved = near.len() as u32;
     // Facing out, whichever way the sweep goes.
-    let polygon = |mut vertices: Vec<u32>| {
+    let polygon = |f: u32, mut vertices: Vec<u32>| {
         if !inward {
             vertices.reverse();
         }
         Face {
             vertices,
             uv: None,
-            ..face.clone()
+            ..source.faces[f as usize].clone()
         }
     };
-    let walls = (0..sides).map(|i| {
-        let j = (i + 1) % sides;
-        polygon(vec![j, i, i + sides, j + sides])
-    });
-    let ends = [
-        polygon((0..sides).collect()),
-        polygon((sides..2 * sides).rev().collect()),
-    ];
+    let round: HashSet<(u32, u32)> = outline(source, piece).collect();
+    let mut faces = Vec::new();
+    for &f in piece {
+        let ring: Vec<u32> = (source.faces[f as usize].vertices.iter())
+            .map(|v| place[v])
+            .collect();
+        faces.push(polygon(f, ring.clone()));
+        faces.push(polygon(f, ring.iter().rev().map(|v| v + moved).collect()));
+        let walls = sides(source, f as usize).filter(|side| round.contains(side));
+        faces.extend(walls.map(|(a, b)| {
+            let [i, j] = [place[&a], place[&b]];
+            polygon(f, vec![j, i, i + moved, j + moved])
+        }));
+    }
+    let far: Vec<DVec3> = near.iter().map(|&p| p + push).collect();
+    near.extend(far);
     Mesh {
-        vertices: near.chain(far).collect(),
-        faces: ends.into_iter().chain(walls).collect::<Vec<_>>().into(),
+        vertices: near,
+        faces: faces.into(),
         ..Mesh::default()
     }
 }

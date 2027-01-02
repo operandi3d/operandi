@@ -75,13 +75,13 @@ changes, in any selection mode.
 
 | Mode | Works on | Drag |
 |---|---|---|
-| **Offset** | a polygon | Up or down moves it out or in. Sides that meet their neighbor squarely stretch; the others, and sides on an open border, get new walls. |
-| **Extrude** | a polygon | Up or down moves it, with new walls on every side each time. |
-| **Bevel** | a polygon, edge or point | On a polygon, right insets and left goes outward; then drag the arrow on it for its height. Up bevels an edge or point. |
+| **Offset** | a polygon | Drag the way it faces to move it out, the other way to move it in. Sides that meet their neighbor squarely stretch; the others, and sides on an open border, get new walls. |
+| **Extrude** | a polygon | The same, with new walls on every side each time. |
+| **Bevel** | a polygon, edge or point | On a polygon, right insets and left goes outward; then drag the arrow on it for its height. Drag an edge or point the way it faces to bevel it. |
 | **Scale** | a polygon or edge | Right grows it, left shrinks it. |
 | **Split** | a polygon, or an edge or corner first | Click a polygon to cut it in half; drag left or right on it to move the cut. To cut from a place on an edge, click there, then click the polygon. To join two corners, click one, then the other. |
-| **Add Loop** | an edge | Click it to add a loop all the way round, where you clicked; drag left or right to slide the loop along. Each click adds another. |
-| **Remove** | a polygon, edge or point | Click it. Removing an edge or point joins the polygons round it. An edge on an open border stays. |
+| **Add Loop** | an edge | Click it to add a loop all the way round, where you clicked; drag left or right to slide the loop along, also on an upright edge. Each click adds another. |
+| **Remove** | a polygon, edge or point | Click it. Removing an edge or point joins the polygons round it. An edge on an open border stays; the outer corner of a flat sheet goes and its polygon keeps the rest. |
 | **Tear** | an edge or point | Pulls it loose from its neighbors. On a point that several polygons share, drag toward the polygon you want to tear. |
 | **Slide** | an edge or point | Moves a point freely, and an edge along the edges beside it. |
 
@@ -93,6 +93,8 @@ Tool Properties shows the settings of the mode you are in:
 
 | Mode | Setting | What it does |
 |---|---|---|
+| **Offset**, **Extrude** | **Snap at Edge End** | A box, a wall or anything else whose sides all run along with it stops where those sides end when you push it that far in. Turn it off to stop just short of the end. |
+| **Offset**, **Extrude** | **Falloff Mode** | What a [falloff](../deform/index.md) moves by its own amount: each corner (**Vertex**), each polygon, which then stays flat (**Polygon**), or neighbors together, flat (**Group**). |
 | **Bevel** | **Segments** | Cuts the new sides into this many rows. |
 | **Bevel** | **Group** | Raises selected neighbors together, with one outline. Off, each goes on its own. |
 | **Bevel** | **Square Corner** | Leaves a small square at each corner of an inset polygon. |
@@ -102,10 +104,12 @@ Tool Properties shows the settings of the mode you are in:
 | **Slide** | **Duplicate** | Leaves the edge or point where it is and slides a copy. At a point, the polygon you drag towards becomes triangles that meet at the copy. |
 
 Push a polygon of a closed object right through to the other side with **Offset** or
-**Extrude** and it leaves a clean hole. Pull a wall across a gap into the wall
-that faces it and the two join into one solid, with nothing left inside. An
-object with open edges, or a [falloff](../deform/index.md), gets neither: the
-polygons pass through each other.
+**Extrude** and it leaves a clean hole, or a notch at the edge. Push a box in
+all the way and it's gone. Pull a wall across a gap into the wall that faces
+it, or into a separate object in the same mesh, and the two join into one
+solid with nothing left inside. An object with open edges, or a
+[falloff](../deform/index.md), gets none of this: the polygons pass through
+each other.
 
 You can also type the amount of the last drag there, such as **Offset** or
 **Position**.
