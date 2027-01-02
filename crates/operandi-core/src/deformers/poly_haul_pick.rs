@@ -163,7 +163,9 @@ fn extrude(source: &Mesh, f: u32, distance: f64, weights: Option<&[f64]>) -> Res
     if let Some(holed) = super::poly_haul_join::hole_through(source, &[f], offset, weights) {
         return Ok(holed);
     }
-    super::poly_haul_falloff::extruded(source, &[f], offset, weights).map(|r| r.mesh)
+    let raised = super::poly_haul_falloff::extruded(source, &[f], offset, weights)?;
+    let caps = raised.faces.unwrap_or_default();
+    super::poly_haul_join::meeting_corners(raised.mesh, &caps)
 }
 
 /// Bevel on polygons: inset or outset by Inset and raised by Shift.
@@ -365,7 +367,8 @@ fn offset_piece(
     // A side the falloff doesn't reach got no wall to join to its neighbour.
     stretch.retain(|&(a, b)| !(is_still(weights, a) && is_still(weights, b)));
     if stretch.is_empty() {
-        return Ok((raised.mesh, caps));
+        let mesh = super::poly_haul_join::meeting_corners(raised.mesh, &caps)?;
+        return Ok((mesh, caps));
     }
     // A wall in line with its neighbour is that neighbour, stretched.
     let mesh = crate::edge_delete_geometry(&raised.mesh, &stretch)?;
@@ -375,6 +378,7 @@ fn offset_piece(
         .collect();
     let mesh = without_spikes(mesh, &corners)?;
     let caps = still_there(&raised.mesh, &caps, &mesh);
+    let mesh = super::poly_haul_join::meeting_corners(mesh, &caps)?;
     Ok((mesh, caps))
 }
 

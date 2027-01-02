@@ -3,16 +3,73 @@
 //!
 //! Only a polygon of a closed solid pushed inward joins. Pulled into another
 //! part of the mesh, or pushed through an open one, the polygons stay as they
-//! are (docs/questions/poly-haul.md, PHW-21).
+//! are (docs/questions/poly-haul.md, PHW-21). Two corners raised from one point
+//! to one place join too.
 use super::poly_haul_pick::still_there;
 use crate::boolean::{BooleanOp, Gathered, Input, bbox, boolean_with};
 use crate::boolean_smoothing::Kinds;
 use crate::{Face, Mesh, Result};
 use glam::{DMat4, DVec3};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// Polygons this near the walls (share of the solid's size) only touch them.
 const TOUCH_SHARE: f64 = 1e-9;
+
+/// Corners this near each other (metres) are in one place.
+const SAME_PLACE: f64 = 1e-9;
+
+/// Two polygons raised the same way from one shared corner meet there again at
+/// the top: one point, not two in one place. `raised` are the polygons just
+/// hauled. Where a whole side meets another nothing joins (PHW-21).
+pub(super) fn meeting_corners(mesh: Mesh, raised: &[u32]) -> Result<Mesh> {
+    let corners: BTreeSet<u32> = (raised.iter())
+        .flat_map(|&f| mesh.faces[f as usize].vertices.iter().copied())
+        .collect();
+    let at = |v: u32| mesh.vertices[v as usize];
+    let mut by_x: Vec<u32> = corners.iter().copied().collect();
+    by_x.sort_by(|&a, &b| at(a).x.total_cmp(&at(b).x));
+    let mut pairs: BTreeMap<u32, u32> = BTreeMap::new();
+    for v in (0..mesh.vertices.len() as u32).filter(|v| !corners.contains(v)) {
+        let first = by_x.partition_point(|&c| at(c).x < at(v).x - SAME_PLACE);
+        let corner = (by_x[first..].iter())
+            .take_while(|&&c| at(c).x <= at(v).x + SAME_PLACE)
+            .find(|&&c| at(c).distance(at(v)) < SAME_PLACE);
+        if let Some(&corner) = corner {
+            pairs.insert(v, corner);
+        }
+    }
+    if pairs.is_empty() {
+        return Ok(mesh);
+    }
+    // The points each one of a pair has a side to, and the polygons it is on.
+    let paired: BTreeSet<u32> = pairs.iter().flat_map(|(&a, &b)| [a, b]).collect();
+    let mut beside: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
+    let mut on: BTreeMap<u32, BTreeSet<usize>> = BTreeMap::new();
+    for (f, face) in mesh.faces.iter().enumerate() {
+        let ring = &face.vertices;
+        for (i, &v) in ring.iter().enumerate().filter(|(_, v)| paired.contains(v)) {
+            let (next, last) = ((i + 1) % ring.len(), (i + ring.len() - 1) % ring.len());
+            beside
+                .entry(v)
+                .or_default()
+                .extend([ring[next], ring[last]]);
+            on.entry(v).or_default().insert(f);
+        }
+    }
+    let share =
+        |a, b| matches!((beside.get(a), beside.get(b)), (Some(a), Some(b)) if !a.is_disjoint(b));
+    let apart = |a, b| matches!((on.get(a), on.get(b)), (Some(a), Some(b)) if a.is_disjoint(b));
+    let alone = |a| beside.get(a).is_some_and(|s| s.is_disjoint(&paired));
+    let groups: Vec<_> = (pairs.iter())
+        .filter(|&(a, b)| share(a, b) && apart(a, b) && alone(a) && alone(b))
+        .map(|(&a, &b)| (vec![a, b], at(a)))
+        .collect();
+    if groups.is_empty() {
+        return Ok(mesh);
+    }
+    // Four walls then share the side below it.
+    Ok(crate::edge_commands::weld_copies(&mesh, &groups, "Poly Haul")?.0)
+}
 
 /// `source` with the one polygon in `faces` pushed by `push` out through
 /// another side. `None` for several polygons, under a falloff, and where it

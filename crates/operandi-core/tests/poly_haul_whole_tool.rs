@@ -663,3 +663,40 @@ fn pushing_through_an_open_mesh_joins_nothing() {
     let r = offset(&m, dvec3(0., 0.5, 0.), -1.23);
     assert_eq!(counts(&r), (60, 57));
 }
+
+/// Squares that touch at a corner, raised one after the other by the same
+/// amount, share one point there at the top. At another height they don't, and
+/// squares side by side are left as they were.
+#[test]
+fn raised_squares_share_the_corner_they_meet_at() {
+    let m = cube3();
+    let middle = dvec3(0., 0.5, 0.);
+    let corner = dvec3(-2. * S, 0.5, -2. * S);
+    let raise = |m: &Mesh, mode, at, offset| {
+        let amount = HaulAmount {
+            offset,
+            ..Default::default()
+        };
+        haul(m, mode, HaulTarget::Polygon(face_at(m, at)), amount)
+    };
+    let pairs = |m: &Mesh| {
+        let p = &m.vertices;
+        let same = |i: usize| (0..i).filter(|&j| p[i].distance(p[j]) < 1e-9).count();
+        (0..p.len()).map(same).sum::<usize>()
+    };
+    use PolyHaulMode::{Extrude, Offset};
+    for (mode, joined, apart) in [(Offset, (62, 60), (63, 60)), (Extrude, (63, 62), (64, 62))] {
+        for order in [[middle, corner], [corner, middle]] {
+            let first = raise(&m, mode, order[0], 0.13);
+            let r = raise(&first, mode, order[1], 0.13);
+            assert_eq!(counts(&r), joined, "{mode:?}");
+            assert_eq!(pairs(&r), 0);
+            assert!(r.edge_counts().values().all(|&n| n % 2 == 0));
+            let r = raise(&first, mode, order[1], 0.1);
+            assert_eq!(counts(&r), apart, "{mode:?}");
+        }
+    }
+    let first = raise(&m, Extrude, middle, 0.13);
+    let r = raise(&first, Extrude, middle + DVec3::X * 2. * S, 0.13);
+    assert_eq!(counts(&r), (64, 62));
+}
