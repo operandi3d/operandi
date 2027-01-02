@@ -308,6 +308,30 @@ impl Editor {
         }
     }
 
+    /// Poly Haul, when it is live: Undo and Redo take back one haul at a time
+    /// and the tool stays on (whole tool, section 3).
+    pub(super) fn live_poly_haul(&self) -> Option<Box<Live>> {
+        let live = self.session.live.as_ref();
+        live.filter(|l| l.tool == Tool::PolyHaul)
+            .map(|l| Box::new(l.clone()))
+    }
+
+    /// After Undo or Redo with Poly Haul live: on with the next haul, in the
+    /// same mode, on the restored scene.
+    pub(super) fn resume_poly_haul(&mut self, haul: Option<Box<Live>>) -> Result<()> {
+        let Some(mut live) = haul else {
+            return Ok(());
+        };
+        live.params.start_next_haul();
+        live.applied = false;
+        live.base = self.scene.clone();
+        live.action_frame = Some(self.pivot_frame(&live.base, live.tool)?);
+        live.identity_base = Some(self.identities.current.clone());
+        live.identity_preview = None;
+        self.session.live = Some(*live);
+        Ok(())
+    }
+
     /// Change the action center and axis.
     pub(super) fn handle_action_context(&mut self, context: crate::ActionContext) -> Result<()> {
         if self.session.cone.is_some() {

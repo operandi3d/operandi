@@ -3,6 +3,8 @@
 - **Poly Haul**: **Shift**-drag in **Offset** extrudes, middle-click cuts a polygon in
   half, and right-drag works like left-drag.
 - **Poly Haul** keeps what you just hauled when you change its **Mode**.
+- **Undo** in **Poly Haul** takes back one haul at a time. After the first it did nothing
+  until you left the tool.
 
 ## Build log
 

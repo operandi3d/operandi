@@ -119,6 +119,16 @@ impl HistoryEligibility<'_> {
     }
 }
 impl Editor {
+    /// Transform tools keep running through Undo/Redo; a pending
+    /// (unrecorded) change can be undone but not redone over. Poly Haul
+    /// keeps running between two hauls.
+    fn runs_through_history(&self, live: &crate::Live, action: HistoryAction) -> bool {
+        let settled = self.scene == live.base;
+        live.preview_error.is_none()
+            && (live.tool.is_transform() && (action == HistoryAction::Undo || settled)
+                || live.tool == Tool::PolyHaul && settled)
+    }
+
     /// Inspect only: no dispatch, synchronization, reservations or history copies.
     /// The returned decision is descriptive, never a permit for later execution.
     pub fn history_eligibility(&self, action: HistoryAction) -> HistoryEligibility<'_> {
@@ -179,7 +189,7 @@ impl Editor {
         if let Some(task) = self.tweak_session()
             && match action {
                 HistoryAction::Undo => self.session.tweaks.can_undo(),
-                HistoryAction::Redo => self.session.tweaks.can_redo(),
+                HistoryAction::Redo => self.can_redo_tweak(),
             }
         {
             return HistoryEligibility {
@@ -280,11 +290,7 @@ impl Editor {
                 && (matches!(live.tool, Tool::Bevel | Tool::TwistBevel | Tool::Extrude)
                     || live.tool.is_smooth_shift())
                 && !live.applied)
-            // Transform tools keep running through Undo/Redo; a pending
-            // (unrecorded) change can be undone but not redone over.
-            && !(live.tool.is_transform()
-                && live.preview_error.is_none()
-                && (action == HistoryAction::Undo || self.scene == live.base))
+            && !self.runs_through_history(live, action)
         {
             owner = HistoryOwner::LiveTool(live.tool);
             Some(HistoryRefusal::LiveTool(action))

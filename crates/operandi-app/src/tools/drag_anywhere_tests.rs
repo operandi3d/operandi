@@ -515,9 +515,18 @@ fn poly_haul_shift_extrudes_after_an_offset() {
     assert_eq!(faces(&rig), 17);
     rig.drag(at, up);
     assert_eq!(faces(&rig), 17, "back to Offset");
-    rig.a.run(Command::Undo);
-    rig.a.run(Command::Undo);
-    assert_eq!(faces(&rig), 13);
+    // One drag at a time, and the tool stays on.
+    for left in [17, 13, 13, 9] {
+        rig.a.run(Command::Undo);
+        assert_eq!(faces(&rig), left, "{}", rig.a.status);
+        assert_eq!(rig.params().poly_haul_mode, M::Offset);
+    }
+    for back in [13, 13, 17] {
+        rig.a.run(Command::Redo);
+        assert_eq!(faces(&rig), back, "{}", rig.a.status);
+    }
+    rig.drag(at, up);
+    assert_eq!(faces(&rig), 17);
 }
 
 /// Add Loop cuts where the edge is clicked; 30 points right is a tenth of the
