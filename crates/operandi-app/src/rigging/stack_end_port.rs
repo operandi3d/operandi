@@ -55,7 +55,12 @@ pub(super) fn off_nodes(g: &StackGraph) -> BTreeSet<&str> {
             .iter()
             .filter(|n| matches!(n.role, "selection" | "falloff"))
             .map(|n| n.key.as_str())
-            .filter(|k| !off.contains(k) && feeds_off(k))
+            .filter(|k| !off.contains(k))
+            // A split row's first node goes with its second (NG-14a).
+            .filter(|k| match g.second_of(k) {
+                Some(second) => off.contains(second.key.as_str()),
+                None => feeds_off(k),
+            })
             .collect();
         if more.is_empty() {
             return off;

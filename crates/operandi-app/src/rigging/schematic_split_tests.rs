@@ -170,3 +170,70 @@ fn ng75a_a_stack_node_shows_its_whole_name_beside_its_number() {
         assert!(super::stack_canvas::box_size(n)[0] >= name + mark, "{key}");
     }
 }
+
+#[test]
+fn ng14a_a_split_falloff_row_is_laid_out_and_clicked_as_one_row() {
+    use super::stack_canvas_tests::{event, stacked};
+    use crate::node_canvas::events::CanvasEvent;
+    use crate::node_canvas::geometry::Hits;
+    use crate::node_canvas::model::BoxId;
+    let (mut app, id, steps) = stacked(1);
+    app.editor
+        .dispatch(operandi_core::Command::MeshOpCreate(
+            "poly.bevel.item".into(),
+        ))
+        .unwrap();
+    let bevel = *super::stack_canvas_tests::ops(&app, id).last().unwrap();
+    assert!(!steps.contains(&bevel), "{}", app.status);
+    for _ in 0..2 {
+        app.execute(&format!("meshop.falloffAdd type:linear op:op:{id}:{bevel}"));
+    }
+    let rows = |app: &crate::Operandi| -> Vec<u64> {
+        let stack = app.editor.scene.item(id).unwrap().mesh_stack.as_ref();
+        let op = stack.unwrap().ops.iter().find(|o| o.id == bevel).unwrap();
+        op.falloffs.iter().map(|f| f.falloff).collect()
+    };
+    let [low, top] = rows(&app)[..] else {
+        panic!("{}", app.status)
+    };
+    let (low, top) = (format!("falloff:{low}"), format!("falloff:{top}"));
+    app.execute(&format!("operandi.graph.openLevel level:stack:{id}"));
+    app.execute(&format!(
+        "operandi.graph.splitNode level:stack:{id} node:{top}"
+    ));
+    let mut g = operandi_core::stack_level::build(&app.editor, id).unwrap();
+    let second = format!("{top}#2");
+    let places = super::stack_canvas::places(&g);
+    let at = |key: &str| places[g.nodes.iter().position(|n| n.key == key).unwrap()];
+    // Left to right: the row below, in, out, each in a place of its own.
+    assert!(at(&low).x < at(&top).x && at(&top).x < at(&second).x);
+    // Clicking the second node shows the falloff, as its first one does.
+    let hits = Hits {
+        node: Some(BoxId::new(&second)),
+        ..Hits::default()
+    };
+    event(&mut app, id, CanvasEvent::Clicked(hits));
+    assert_eq!(app.editor.meshop_row.and_then(|r| r.op), Some(bevel));
+    // Past the stack's end, both nodes of the row are off.
+    for n in g
+        .nodes
+        .iter_mut()
+        .filter(|n| n.key == format!("op:{bevel}"))
+    {
+        n.past_end = true;
+    }
+    let off = super::stack_end_port::off_nodes(&g);
+    for key in [&low, &top, &second] {
+        assert!(off.contains(key.as_str()), "{key}");
+    }
+}
+
+#[test]
+fn ng14a_an_item_comes_onto_a_page_with_all_its_nodes() {
+    let (mut rig, node) = both_sides();
+    run(&mut rig, &format!("operandi.graph.splitNode node:{node}"));
+    let scene = &rig.s.a.editor.scene;
+    let keys = super::schematic_split::all_nodes(scene, &rig.s.ids[1..3]);
+    let other = rig.item(1);
+    assert_eq!(keys, [other, node.clone(), format!("{node}#2")]);
+}

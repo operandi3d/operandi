@@ -315,7 +315,8 @@ It's still one step: the Mesh Stack list doesn't change, and neither does the re
 
 - **Join Nodes** in the same menu puts them back together.
 - **Delete** on the second node does the same: a step always gives its mesh. **Delete** on the first node deletes the step.
-- Only steps split, not the Base Mesh, selections or falloffs.
+- **Selections and falloffs** split the same way: the row below comes into the first node, the second gives the result. **Unlink** takes the row off its step with both nodes.
+- The Base Mesh and linked items only give something, so there is nothing to split.
 
 ## Driving a step's values
 

@@ -36,6 +36,9 @@ pub(crate) fn carry(scene: &mut Scene, source: &Scene, ids: &NewIds) -> Result<(
         if let Some(rows) = item.falloff.as_mut().and_then(|f| f.group.as_mut()) {
             relink_falloffs(rows, ids);
         }
+        if let Some(stack) = &mut item.mesh_stack {
+            crate::stack_split::relink(stack, ids, &selections);
+        }
         for op in item.mesh_stack.iter_mut().flat_map(|s| &mut s.ops) {
             relink_step(op, ids, &selections)?;
         }

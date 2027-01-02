@@ -1609,15 +1609,15 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `channel` (string, required): The channel: pos, pos.X, world, a user channel's name, or a step value's key (count, size.X).
   - `as` (string, required): input, output or none.
   - `side` (string): With as:none, the side to take off: input or output (default both).
-- **`operandi.graph.splitNode`** — Split an item's Schematic node, one undo step: a second node of the item (item:<id>#2) takes its outputs with their wires, so the graph runs one way instead of through one busy node. It comes beside the node on every page that shows it. The item, its values and the rig's result don't change. Refused when the node has ports on one side only. On a Mesh Stack graph a step splits the same way: op:<id> takes the mesh, op:<id>#2 gives it.
+- **`operandi.graph.splitNode`** — Split an item's Schematic node, one undo step: a second node of the item (item:<id>#2) takes its outputs with their wires, so the graph runs one way instead of through one busy node. It comes beside the node on every page that shows it. The item, its values and the rig's result don't change. Refused when the node has ports on one side only. On a Mesh Stack graph a step splits the same way: op:<id> takes the mesh, op:<id>#2 gives it. So does a selection (sel:<id>) or falloff (falloff:<id>) row.
   - `level` (string): The graph level: rig (the default) or stack:<mesh id>, a Mesh Stack graph.
-  - `node` (string, required): The node: item:<id>, a later node of it, item:<id>#<n>, or on a stack level a step, op:<id>.
+  - `node` (string, required): The node: item:<id>, a later node of it, item:<id>#<n>, or on a stack level op:<id>, sel:<id> or falloff:<id>.
 - **`operandi.graph.joinNode`** — Join nodes of one item, one undo step: a later node (item:<id>#<n>) gives its ports and wires back to the item's first node and goes; item:<id> takes back all of them.
   - `level` (string): The graph level: rig (the default) or stack:<mesh id>, a Mesh Stack graph.
-  - `node` (string, required): The node: item:<id>#<n>, or item:<id> for all of the item's nodes; on a stack level op:<id>.
-- **`operandi.graph.removeNode`** — Delete a second or later node of an item (item:<id>#<n>) from the rig level, one undo step: its ports and their wires go, the item and its other nodes stay. On a Mesh Stack graph the step's first node takes the ports back: a step always gives its mesh.
+  - `node` (string, required): The node: item:<id>#<n>, or item:<id> for all of the item's nodes; on a stack level op:<id>, sel:<id> or falloff:<id>.
+- **`operandi.graph.removeNode`** — Delete a second or later node of an item (item:<id>#<n>) from the rig level, one undo step: its ports and their wires go, the item and its other nodes stay. On a Mesh Stack graph the first node takes the ports back: a step always gives its mesh, a row its result.
   - `level` (string): The graph level: rig (the default) or stack:<mesh id>, a Mesh Stack graph.
-  - `node` (string, required): The node: item:<id>#<n>, or on a stack level op:<id>#<n>.
+  - `node` (string, required): The node: item:<id>#<n>, or on a stack level op:<id>#<n>, sel:<id>#<n> or falloff:<id>#<n>.
 - **`operandi.graph.group`** — Group the nodes, one undo step: nodes (and groups) that sit in the same group, or at the top, go into a new group there. The group's ports follow from the wires that cross its edge (NG-59), so the result never changes. Refused with fewer than two nodes or nodes from different groups. On a Node Material's graph the group is a MaterialX node graph, which can't hold another group or a surface.
   - `level` (string): On a Node Material's graph: mtlx:<graph id>. Left out: the rig.
   - `nodes` (string, required): Node or group keys, comma-separated: item:3,piece:7,group:12; free:Noise,free:Mix on a Node Material's graph.

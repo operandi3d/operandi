@@ -1060,7 +1060,11 @@ pub fn delete(g: &StackGraph, keys: &[String]) -> Edit {
         return Ok(("Delete Node".into(), joins));
     }
     let mut edit = delete_joined(g, &keys)?;
-    edit.1.splice(0..0, joins);
+    // An unlinked row starts with one node when it's linked again (NG-12).
+    let rows = keys.iter().filter(|k| op_id(k).is_none());
+    let rows = rows.filter_map(|k| split.second_of(k));
+    let rows = rows.map(|n| stack_split::join_line(g.item, &n.key));
+    edit.1.splice(0..0, joins.into_iter().chain(rows));
     // A deleted step's second node loses its place too.
     keys.retain(|k| op_id(k).is_some());
     let gone = split.nodes.iter().filter(|n| {

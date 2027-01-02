@@ -648,8 +648,8 @@ pub(super) const COMMANDS: &[Entry] = &[
         .example("operandi.graph.map node:item:3 channel:pos as:input"),
     script("operandi.graph.splitNode", Items, "Splits an item's node in two: one keeps the inputs, the other takes the outputs (node graph, NG-14a).")
         .on_editor(
-            "Split an item's Schematic node, one undo step: a second node of the item (item:<id>#2) takes its outputs with their wires, so the graph runs one way instead of through one busy node. It comes beside the node on every page that shows it. The item, its values and the rig's result don't change. Refused when the node has ports on one side only. On a Mesh Stack graph a step splits the same way: op:<id> takes the mesh, op:<id>#2 gives it.",
-            &[jopt("level", "string", "The graph level: rig (the default) or stack:<mesh id>, a Mesh Stack graph."), jreq("node", "string", "The node: item:<id>, a later node of it, item:<id>#<n>, or on a stack level a step, op:<id>.")],
+            "Split an item's Schematic node, one undo step: a second node of the item (item:<id>#2) takes its outputs with their wires, so the graph runs one way instead of through one busy node. It comes beside the node on every page that shows it. The item, its values and the rig's result don't change. Refused when the node has ports on one side only. On a Mesh Stack graph a step splits the same way: op:<id> takes the mesh, op:<id>#2 gives it. So does a selection (sel:<id>) or falloff (falloff:<id>) row.",
+            &[jopt("level", "string", "The graph level: rig (the default) or stack:<mesh id>, a Mesh Stack graph."), jreq("node", "string", "The node: item:<id>, a later node of it, item:<id>#<n>, or on a stack level op:<id>, sel:<id> or falloff:<id>.")],
             crate::rigging::item_nodes::run,
         )
         .undo()
@@ -658,7 +658,7 @@ pub(super) const COMMANDS: &[Entry] = &[
     script("operandi.graph.joinNode", Items, "Puts an item's split nodes back together (node graph, NG-14a).")
         .on_editor(
             "Join nodes of one item, one undo step: a later node (item:<id>#<n>) gives its ports and wires back to the item's first node and goes; item:<id> takes back all of them.",
-            &[jopt("level", "string", "The graph level: rig (the default) or stack:<mesh id>, a Mesh Stack graph."), jreq("node", "string", "The node: item:<id>#<n>, or item:<id> for all of the item's nodes; on a stack level op:<id>.")],
+            &[jopt("level", "string", "The graph level: rig (the default) or stack:<mesh id>, a Mesh Stack graph."), jreq("node", "string", "The node: item:<id>#<n>, or item:<id> for all of the item's nodes; on a stack level op:<id>, sel:<id> or falloff:<id>.")],
             crate::rigging::item_nodes::run,
         )
         .undo()
@@ -666,8 +666,8 @@ pub(super) const COMMANDS: &[Entry] = &[
         .example("operandi.graph.joinNode node:item:3#2"),
     script("operandi.graph.removeNode", Items, "Deletes a later node of an item with its wires; the item and its other nodes stay (node graph, NG-14a).")
         .on_editor(
-            "Delete a second or later node of an item (item:<id>#<n>) from the rig level, one undo step: its ports and their wires go, the item and its other nodes stay. On a Mesh Stack graph the step's first node takes the ports back: a step always gives its mesh.",
-            &[jopt("level", "string", "The graph level: rig (the default) or stack:<mesh id>, a Mesh Stack graph."), jreq("node", "string", "The node: item:<id>#<n>, or on a stack level op:<id>#<n>.")],
+            "Delete a second or later node of an item (item:<id>#<n>) from the rig level, one undo step: its ports and their wires go, the item and its other nodes stay. On a Mesh Stack graph the first node takes the ports back: a step always gives its mesh, a row its result.",
+            &[jopt("level", "string", "The graph level: rig (the default) or stack:<mesh id>, a Mesh Stack graph."), jreq("node", "string", "The node: item:<id>#<n>, or on a stack level op:<id>#<n>, sel:<id>#<n> or falloff:<id>#<n>.")],
             crate::rigging::item_nodes::run,
         )
         .undo()

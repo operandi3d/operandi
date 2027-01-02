@@ -114,6 +114,7 @@ Both nodes stand for the same item, so nothing in the scene changes: same values
 - Each node has its own ports. An output can be on several of an item's nodes; an input can be on one only, as a channel takes one wire.
 - **Join Nodes** in the same menu puts a node's ports and wires back into the first one. On the first node it takes back all of them.
 - **Delete** on a second or later node removes that node and its wires from every page. The item and its other nodes stay.
+- **Add Selected** and **Add Rig** put all of an item's nodes on the page. They also come along when you import the scene into another one.
 - A Mesh Stack unfolds from the item's first node. Its steps split the same way: see [Split a step's node](../panels/mesh-stack-graph.md#split-a-steps-node).
 
 ## Show and hide items with an option

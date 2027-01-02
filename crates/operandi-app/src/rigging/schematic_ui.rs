@@ -651,13 +651,8 @@ impl Operandi {
                 }
             }
         });
-        let selected: Vec<String> = self
-            .editor
-            .scene
-            .selected_items()
-            .into_iter()
-            .map(|id| format!("item:{id}"))
-            .collect();
+        let scene = &self.editor.scene;
+        let selected = super::schematic_split::all_nodes(scene, &scene.selected_items());
         let none_selected = unless(
             !selected.is_empty(),
             "Select items in a 3D view or the Items list first",
