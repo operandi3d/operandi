@@ -700,3 +700,146 @@ fn raised_squares_share_the_corner_they_meet_at() {
     let r = raise(&first, Extrude, middle + DVec3::X * 2. * S, 0.13);
     assert_eq!(counts(&r), (64, 62));
 }
+
+/// A 3 m block with a 1 m wide, 1 m deep channel cut along its top: two walls
+/// that face each other.
+fn channel() -> Mesh {
+    let outline = [
+        (-1.5, -1.),
+        (1.5, -1.),
+        (1.5, 1.),
+        (0.5, 1.),
+        (0.5, 0.),
+        (-0.5, 0.),
+        (-0.5, 1.),
+        (-1.5, 1.),
+    ];
+    let n = outline.len() as u32;
+    let mut m = Mesh::default();
+    for z in [-0.5, 0.5] {
+        (m.vertices).extend(outline.map(|(x, y)| dvec3(x, y, z)));
+    }
+    let walls = (0..n).map(|i| vec![i, (i + 1) % n, (i + 1) % n + n, i + n]);
+    let rings = [(0..n).rev().collect(), (n..2 * n).collect()];
+    m.faces = (rings.into_iter().chain(walls))
+        .map(|vertices| Face {
+            vertices,
+            uv: None,
+            material: Default::default(),
+            part: None,
+            material_label: None,
+            smooth: false,
+        })
+        .collect::<Vec<_>>()
+        .into();
+    m
+}
+
+fn volume(m: &Mesh) -> f64 {
+    let at = |v: u32| m.vertices[v as usize];
+    let cone = |f: usize| {
+        let ring = &m.faces[f].vertices;
+        let area: DVec3 = (0..ring.len())
+            .map(|i| at(ring[i]).cross(at(ring[(i + 1) % ring.len()])))
+            .sum();
+        area.dot(at(ring[0])) / 6.
+    };
+    (0..m.faces.len()).map(cone).sum()
+}
+
+/// The outlines of the polygons in the plane z = 0.5, as (x, y) in millimetres,
+/// each from its smallest corner on.
+fn front(m: &Mesh) -> Vec<Vec<(i32, i32)>> {
+    let mm = |v: f64| (v * 1000.).round() as i32;
+    let mut out: Vec<Vec<(i32, i32)>> = (0..m.faces.len())
+        .filter(|&f| m.normal(f).normalize().z > 0.999)
+        .map(|f| {
+            let ring = m.faces[f].vertices.iter().map(|&v| m.vertices[v as usize]);
+            let mut ring: Vec<_> = ring.map(|p| (mm(p.x), mm(p.y))).collect();
+            let first = (0..ring.len()).min_by_key(|&i| ring[i]).unwrap();
+            ring.rotate_left(first);
+            ring
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// One wall of a gap hauled into the other, or back into its own block, joins
+/// what it meets (whole tool, Joining).
+#[test]
+fn a_wall_hauled_into_the_other_joins_it() {
+    use PolyHaulMode::{Extrude, Offset};
+    let outer = [(-1500, -1000), (1500, -1000), (1500, 1000)];
+    let ring = |rest: &[(i32, i32)]| [&outer[..], rest].concat();
+    let cut = vec![(500, 0), (805, 0), (805, 1000), (500, 1000)];
+    let pulled = [(805, 1000), (805, 0), (500, 0)];
+    let pushed = ring(&[
+        (500, 1000),
+        (500, 0),
+        (-500, 0),
+        (-1200, 0),
+        (-1200, 1000),
+        (-1500, 1000),
+    ]);
+    let cases = [
+        // The reference leaves two loose points here (12/7).
+        (Offset, 1., (10, 7), 6., vec![ring(&[(500, 1000), (-1500, 1000)])]),
+        (
+            Offset,
+            1.305,
+            (16, 10),
+            6.,
+            vec![
+                ring(&[&pulled[..], &[(500, 1000), (-1500, 1000)]].concat()),
+                cut.clone(),
+            ],
+        ),
+        (
+            Extrude,
+            1.305,
+            (20, 13),
+            6.,
+            vec![
+                ring(&[&pulled[..], &[(-500, 0), (-500, 1000), (-1500, 1000)]].concat()),
+                vec![(-500, 0), (500, 0), (500, 1000), (-500, 1000)],
+                cut,
+            ],
+        ),
+        (Offset, -0.7, (18, 10), 4.3, vec![pushed.clone()]),
+        (Extrude, -0.7, (18, 11), 4.3, vec![pushed]),
+    ];
+    let mut m = channel();
+    let wall = face_at(&m, dvec3(-0.5, 0.5, 0.));
+    m.faces[wall as usize].material = "painted".into();
+    for (mode, by, expected, solid, outlines) in cases {
+        for target in [HaulTarget::Polygon(wall), HaulTarget::Selection] {
+            let amount = HaulAmount {
+                offset: by,
+                ..Default::default()
+            };
+            let r = poly_haul_mode_geometry(&m, &[wall], mode, target, amount).unwrap();
+            let what = format!("{mode:?} {by} {target:?}");
+            r.mesh.validate().unwrap();
+            assert_eq!(front(&r.mesh), outlines, "{what}");
+            assert_eq!(counts(&r.mesh), expected, "{what}");
+            assert!(closed(&r.mesh), "{what}");
+            assert!((volume(&r.mesh) - solid).abs() < 1e-9, "{what}");
+            let painted = |f: &&Face| f.material == m.faces[wall as usize].material;
+            let painted = r.mesh.faces.iter().filter(painted).count();
+            println!("{what} painted {painted} faces {:?}", r.faces);
+        }
+    }
+    // Short of the other wall nothing joins.
+    let r = haul(
+        &m,
+        Offset,
+        HaulTarget::Polygon(wall),
+        HaulAmount {
+            offset: 0.9,
+            ..Default::default()
+        },
+    );
+    assert_eq!(counts(&r), (16, 10));
+    assert!((volume(&r) - 5.9).abs() < 1e-9);
+}
