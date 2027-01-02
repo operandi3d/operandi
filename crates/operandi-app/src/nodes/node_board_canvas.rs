@@ -1,28 +1,26 @@
 //! The Material Node View's editable board on the shared node canvas
 //! (One Schematic step 3). Each frame it builds a `CanvasModel` from the
 //! group's `Board` (UIC-244: drawn from the scene, never a copy), shows
-//! it with the board's own style preset, draws the value cells and
-//! padlocks the canvas doesn't know about, and turns the canvas's events
+//! it on the level every graph shares (`schematic_level.rs`, #2548) in the
+//! rig's look and navigation, draws the value cells and padlocks the canvas doesn't know about, and turns the canvas's events
 //! into the same `BoardAction`s the board made before (NE-01..NE-17).
 //! The gestures, menus and commands are unchanged; the step 3 plan's
 //! decisions D1-D8 name the canvas options that keep them so.
-use crate::node_canvas::canvas::{
-    BoxFrame, CanvasInput, CanvasOutput, SAME_SIDE, show_with_box_extras,
-};
+use crate::node_canvas::canvas::{BoxFrame, CanvasInput, CanvasOutput, SAME_SIDE};
 use crate::node_canvas::events::{CanvasEvent, WireDrop};
 use crate::node_canvas::marking::CanvasTool;
 use crate::node_canvas::model::{
     BoxId, CanvasBox, CanvasModel, DotShape, Interaction, Port, PortDrag, PortRef, Side, Stub, Wire,
 };
-use crate::node_canvas::nav::SimpleNav;
+use crate::node_canvas::nav::CanvasNav;
 use crate::node_canvas::style::{
-    CanvasStyle, DragHit, FitMargin, FitStyle, HeaderCorners, HitRadius, KeyFocus, PanAnchor,
-    PortPick, SmallText, StubColour, StubRing, StubStyle, TextSize, WireWidth, ZoomLimits,
+    CanvasStyle, DragHit, KeyFocus, PaintStyle, PanAnchor, PortPick, StubColour, StubRing,
+    StubStyle,
 };
-use crate::node_canvas::view::{CanvasView, Transform};
 use crate::nodes::material_look;
 use crate::nodes::node_edit_ui::{BoardAction, BoardState, board_menu, box_value};
 use crate::nodes::node_material_ui::GraphWindow;
+use crate::nodes::schematic_level::FitWords;
 use crate::theme;
 use eframe::egui::{
     Align2, Color32, FontId, Key, Modifiers, Painter, Pos2, Rect, Stroke, Ui, pos2, vec2,
@@ -46,52 +44,21 @@ const HEADER_H: f32 = 22.;
 /// in page units.
 const ROW_GAP: f32 = 30.;
 const COLUMN_GAP: f32 = 70.;
-/// Port dots' radius, in page units.
-const INPUT_RADIUS: f32 = 3.;
-const OUTPUT_RADIUS: f32 = 3.5;
-/// Space between a box's edge and a port label or value, in page units.
-const TEXT_PAD: f32 = 7.;
-/// Hit radii in points: `base * max(zoom, 0.6)`.
-const HIT_MIN_ZOOM: f32 = 0.6;
-const INPUT_HIT: f32 = 9.;
-const OUTPUT_HIT: f32 = 8.;
-const STUB_HIT: f32 = 8.;
 /// A stub's tail, ring and dot, in page units (NE-07).
 const STUB_TAIL: f32 = 24.;
 const STUB_RADIUS: f32 = 4.;
 const STUB_DOT: f32 = 1.5;
-/// Box corner rounding, in page units.
-const CORNER: f32 = 4.;
-/// Links' width, and the wire being drawn's, in points.
-const WIRE_WIDTH: f32 = 1.5;
-const DRAG_WIDTH: f32 = 2.;
-/// Wheel and pinch stay inside these; a first-show fit inside its own.
-const ZOOM: ZoomLimits = ZoomLimits { min: 0.1, max: 3. };
-const FIT: FitStyle = FitStyle {
-    margin: FitMargin::PadBounds(80.),
-    zoom: ZoomLimits { min: 0.2, max: 1.3 },
-};
-/// Titles: 11 page units, held to 6-16 points.
-const TITLE: TextSize = TextSize {
-    size: 11.,
-    min: 6.,
-    max: 16.,
-    small: SmallText::Clamp,
-};
-/// Port labels and values: 10 page units, held to 5-14 points.
-const LABEL: TextSize = TextSize {
-    size: 10.,
-    min: 5.,
-    max: 14.,
-    small: SmallText::Clamp,
-};
 /// Value cells are edited on the box only from this zoom (NE-01).
 const VALUE_MIN_ZOOM: f32 = 0.6;
-/// A value cell: from this share of the box's width, this share of a
-/// row tall above and below the port, and `VALUE_PAD` short of the edge.
+/// A value cell: from this share of the box's width, or after the box's
+/// longest label up to the most, this share of a row tall above and below
+/// the port, and `VALUE_PAD` short of the edge.
 const VALUE_LEFT: f32 = 0.48;
+const VALUE_LEFT_MOST: f32 = 0.6;
 const VALUE_HALF_HEIGHT: f32 = 0.45;
 const VALUE_PAD: f32 = 6.;
+/// What a wired row's value says after its numbers (UIC-92).
+const DRIVEN: &str = "(driven)";
 /// A dimmed box's fade (NE-14), and the least its fill fades.
 const DIM: f32 = 0.45;
 const FILL_MIN: f32 = 0.8;
@@ -130,12 +97,25 @@ const TYPES_DONT_FIT: &str = "Those types don't fit: nothing was wired";
 /// The one output a free node's wires leave from.
 const OUT: &str = "out";
 
+/// The toolbar's Fit group on a board.
+const FIT_WORDS: FitWords = FitWords {
+    select_first: "Select a box first",
+    fit_selected: "Fit Selected: frame the selected box",
+};
+
+/// How the board looks and navigates: the rig's style through
+/// [`board_style`], and the user's navigation preset.
+pub(crate) struct BoardLook<'a> {
+    pub(crate) style: CanvasStyle,
+    pub(crate) nav: &'a dyn CanvasNav,
+}
+
 /// The canvas: boxes, rows, wires and stubs; drag to move, wire, pan.
 pub(crate) fn board_canvas(
     ui: &mut Ui,
     board: &Board,
-    tree: &ShaderTree,
-    group: NodeId,
+    (tree, group): (&ShaderTree, NodeId),
+    look: &BoardLook,
     w: &mut GraphWindow,
     out: &mut Vec<BoardAction>,
 ) {
@@ -156,24 +136,19 @@ pub(crate) fn board_canvas(
         }
     }
     let before = model.clone();
-    let style = board_style();
-    // `zoom` 0 means "not framed yet" (opening another group resets it).
-    let mut view = CanvasView {
-        pan: w.pan,
-        zoom: w.zoom,
-        fitted: w.zoom > 0.,
-    };
-    let fit = (!view.fitted).then(|| fit_bounds(&model));
+    let style = &look.style;
     let accepts = |from: &PortRef, to: &PortRef| accepts(board, tree, group, from, to);
     let refuses =
         |from: &PortRef, to: &PortRef| (!accepts(from, to)).then(|| why_not(board, from, to));
+    w.board_shell_in();
     let input = CanvasInput {
         model: &model,
-        style: &style,
-        nav: &SimpleNav,
+        style,
+        nav: look.nav,
         accepts: &accepts,
         refuses: Some(&refuses),
-        tool: w.board.cut_armed.then_some(CanvasTool::Cut),
+        // Box and Lasso come with selecting several boxes (#2548 step 2).
+        tool: w.board.shell.cut_armed.then_some(CanvasTool::Cut),
         outside_wire: None,
         pinned: None,
     };
@@ -181,12 +156,19 @@ pub(crate) fn board_canvas(
     // covers them as it covers the box (as the board did before the move).
     // Their actions still follow the gesture's, as before.
     let mut cell_actions = Vec::new();
-    let mut extras =
-        |ui: &mut Ui, f: BoxFrame| box_extras(ui, board, tree, group, &f, &mut cell_actions);
-    let shown = show_with_box_extras(ui, &mut w.canvas, &mut view, &input, fit, &mut extras);
-    w.pan = view.pan;
-    w.zoom = view.zoom;
-    let moving = moving_box(&w.canvas, &shown);
+    let mut extras = |ui: &mut Ui, f: BoxFrame| {
+        box_extras(
+            ui,
+            board,
+            (tree, group),
+            &style.paint,
+            &f,
+            &mut cell_actions,
+        );
+    };
+    let shown = w.board.shell.show(ui, &input, &mut extras);
+    (w.pan, w.zoom) = w.board.shell.view_out();
+    let moving = moving_box(&w.board.shell.canvas, &shown);
     act_on_events(board, tree, group, &mut w.board, &shown.events, out);
     if let Some((name, at)) = moving {
         out.push(BoardAction::Edit(NodeEdit::Move {
@@ -196,11 +178,7 @@ pub(crate) fn board_canvas(
         w.board.moved = true;
     }
     out.append(&mut cell_actions);
-    // Esc over the board puts the cut line away (NG-184a).
-    if shown.response.hovered() && ui.input(|i| i.key_pressed(Key::Escape)) {
-        w.board.cut_armed = false;
-    }
-    keys(ui, &style, &shown, (board, tree, group), &w.board, out);
+    keys(ui, style, &shown, (board, tree, group), &w.board, out);
     let hover = shown.response.hover_pos();
     w.board.pointer = hover.map(|at| (at, shown.transform.to_page(at)));
     board_menu(&shown.response, board, tree, group, &w.board, out);
@@ -211,6 +189,29 @@ pub(crate) fn board_canvas(
         .any(|a| matches!(a, BoardAction::Edit(NodeEdit::SetSplit { .. })))
     {
         w.board.slide = Some(Slide::start(&before, now));
+    }
+}
+
+impl GraphWindow {
+    /// Whether this is a Material Group's editable board, not its "As
+    /// rendered" form.
+    pub(crate) fn on_board(&self) -> bool {
+        self.group.is_some() && !self.board.as_rendered
+    }
+
+    /// The board's shell with the window's view and the selected box, which
+    /// Fit Selected frames.
+    fn board_shell_in(&mut self) {
+        let shell = &mut self.board.shell;
+        shell.view_in(self.pan, self.zoom);
+        shell.select_only(self.board.selected.clone(), None);
+    }
+
+    /// The toolbar's Fit group on a board.
+    pub(crate) fn board_bar_frame(&mut self, ui: &mut Ui) {
+        self.board_shell_in();
+        self.board.shell.bar_frame(ui, &FIT_WORDS);
+        (self.pan, self.zoom) = self.board.shell.view_out();
     }
 }
 
@@ -304,70 +305,31 @@ fn moving_box(
     }
 }
 
-/// The page area a first show frames: every box, hidden ones too. An
-/// empty board frames the page origin.
-fn fit_bounds(model: &CanvasModel) -> Rect {
-    let bounds = model.page_bounds(|_| true);
-    if bounds.is_negative() {
-        Rect::from_min_max(Pos2::ZERO, Pos2::ZERO)
-    } else {
-        bounds
-    }
-}
-
-/// The board's look and feel on the canvas. Built each frame, since the
-/// theme's colours are live.
-pub(crate) fn board_style() -> CanvasStyle {
-    let scaled = |base| HitRadius::Scaled {
-        base,
-        min_zoom: HIT_MIN_ZOOM,
-    };
+/// The board's look and feel on the canvas: `base`, the rig's, which every
+/// level shares (#2548), with the board's own gestures (D1, D2, D7, D8)
+/// and stubs (NE-07).
+pub(crate) fn board_style(base: CanvasStyle) -> CanvasStyle {
     let mut style = CanvasStyle {
-        zoom: ZOOM,
-        fit: FIT,
-        // `screen = page * zoom + pan`: the pan includes the panel's place.
-        anchor: PanAnchor::Screen,
-        input_hit: scaled(INPUT_HIT),
-        output_hit: scaled(OUTPUT_HIT),
+        // `screen = panel + page * zoom + pan`, as in "As rendered", which
+        // shares the view.
+        anchor: PanAnchor::Panel { inset: [0., 0.] },
         port_pick: PortPick::OutputsFirst,
         drag_hit: DragHit::Started,
         edit_any_button: true,
-        // The cut line, as on the rig (NG-184a); right-drag still moves.
-        middle_cuts: true,
         drops_other_side: true,
         stub: StubStyle::Tail { length: STUB_TAIL },
-        stub_hit: scaled(STUB_HIT),
         keys: KeyFocus::HoveredOrFocusedOffAreas,
-        ..CanvasStyle::default()
+        escape_cancels: CanvasStyle::default().escape_cancels,
+        // `moving_box` moves the box itself every frame.
+        preview_move: false,
+        group_moves: false,
+        ..base
     };
-    let p = &mut style.paint;
-    // The card look (plan 3.5, NG-90b): the rig's page, dot grid and node
-    // cards; wires show their direction and unwired ports fade (NG-130a,
-    // NG-111).
-    p.background = Some(crate::node_canvas::schematic_look::CANVAS);
-    p.card = Some(crate::node_canvas::schematic_look::card());
-    p.wire_arrows = true;
-    p.hollow_unwired = true;
-    p.wire_width = WireWidth::Fixed(WIRE_WIDTH);
-    p.drag_width = Some(WireWidth::Fixed(DRAG_WIDTH));
-    p.drag_under = true;
-    p.accent = theme::orange();
-    p.refused = theme::error();
-    p.stub_ring = StubRing::Scaled {
+    style.paint.stub_ring = StubRing::Scaled {
         radius: STUB_RADIUS,
         dot: STUB_DOT,
     };
-    p.stub_colour = StubColour::Wire;
-    p.port_radius = INPUT_RADIUS;
-    p.output_radius = Some(OUTPUT_RADIUS);
-    p.port_min = 0.;
-    p.label_pad = TEXT_PAD;
-    p.label_min_zoom = 0.;
-    p.title = TITLE;
-    p.label = LABEL;
-    p.corner = CORNER;
-    p.header_corners = HeaderCorners::Top;
-    p.label_colour = Some(crate::node_canvas::schematic_look::PORT_TEXT);
+    style.paint.stub_colour = StubColour::Wire;
     style
 }
 
@@ -822,7 +784,7 @@ fn act_on_events(
             | CanvasEvent::MoveEnded { .. }
             | CanvasEvent::DeleteKey { .. } => {}
             CanvasEvent::Cut { wires } => {
-                state.cut_armed = false;
+                state.shell.cut_armed = false;
                 state.selected_wire = None;
                 let links: Vec<&Link> = wires.iter().filter_map(|w| link_of(board, w)).collect();
                 out.extend(cut_action(board, tree, group, &links));
@@ -969,43 +931,98 @@ fn keys(
     }
 }
 
+/// One row of a box on screen, and the text it is drawn with.
+struct RowFrame<'a> {
+    /// The box.
+    r: Rect,
+    /// The row's middle.
+    y: f32,
+    /// Where the box's value cells start.
+    value_left: f32,
+    zoom: f32,
+    paint: &'a PaintStyle,
+}
+
+impl RowFrame<'_> {
+    /// The space beside a port's label or a value, on screen.
+    fn pad(&self) -> f32 {
+        self.paint.label_pad * self.zoom
+    }
+
+    fn font(&self) -> Option<FontId> {
+        label_font(self.paint, self.zoom)
+    }
+}
+
+/// What the canvas draws port labels with at `zoom`; `None` where it
+/// leaves them out.
+fn label_font(paint: &PaintStyle, zoom: f32) -> Option<FontId> {
+    let size = paint
+        .label
+        .at(zoom)
+        .filter(|_| zoom >= paint.label_min_zoom);
+    size.map(FontId::proportional)
+}
+
+/// How far into a box its value cells start, on screen: after its longest
+/// label, so none runs under a value.
+pub(crate) fn value_left(painter: &Painter, b: &NodeBox, paint: &PaintStyle, zoom: f32) -> f32 {
+    let width = NODE_W * zoom;
+    let Some(font) = label_font(paint, zoom) else {
+        return width * VALUE_LEFT;
+    };
+    let label = |s: &Socket| {
+        let text = painter.layout_no_wrap(row_label(b, s), font.clone(), theme::text());
+        (paint.label_pad + BADGE_GAP) * zoom + text.size().x
+    };
+    let longest = b.inputs.iter().map(label).fold(0., f32::max);
+    longest.clamp(width * VALUE_LEFT, width * VALUE_LEFT_MOST)
+}
+
 /// What the canvas doesn't draw: padlocks on mixing nodes (NE-05) and
 /// each row's value, as an editable cell or as text (NE-01).
 fn box_extras(
     ui: &mut Ui,
     board: &Board,
-    tree: &ShaderTree,
-    group: NodeId,
+    (tree, group): (&ShaderTree, NodeId),
+    paint: &PaintStyle,
     f: &BoxFrame,
     out: &mut Vec<BoardAction>,
 ) {
     let Some(b) = board.get(&f.canvas_box.id.0) else {
         return;
     };
-    let (r, t) = (f.rect, *f.transform);
+    let (r, zoom) = (f.rect, f.transform.zoom);
     if b.locked {
-        paint_padlock(f.painter, r, t.zoom);
+        paint_padlock(f.painter, r, zoom);
     }
     if let Some((id, false)) = node_view::layer_of(&b.name)
         && let Some(kit) = tree.kit_name_of(id)
     {
-        paint_kit_name(f.painter, r, t.zoom, &kit);
+        paint_kit_name(f.painter, r, zoom, paint, &kit);
     }
+    let value_left = r.left() + value_left(f.painter, b, paint, zoom);
     for (k, s) in b.inputs.iter().enumerate() {
-        let y = r.top() + row_y(k) * t.zoom;
+        let row = RowFrame {
+            r,
+            y: r.top() + row_y(k) * zoom,
+            value_left,
+            zoom,
+            paint,
+        };
         if s.name.contains('.') {
             // A part row (plan 3.3) only shows its number, faded under a
             // whole wire (NG-123): its port's row edits it.
-            part_value(f.painter, (r, y, t), b, s);
+            part_value(f.painter, &row, b, s);
             continue;
         }
         if operandi_core::node_view_board::splits(b, &s.name) {
-            if let Some(a) = split_arrow(ui, f, (r, y, t), b, &s.name) {
+            if let Some(a) = split_arrow(ui, f, &row, b, &s.name) {
                 out.push(a);
             }
-            part_badge(ui, f, (r, y, t), b, s, tree, group);
+            part_badge(ui, f, &row, b, s, (tree, group));
         }
-        if let Some(a) = value(ui, f.painter, f.panel, (r, y, t), b, s, tree) {
+        if let Some(a) = value(ui, f, &row, b, s, tree) {
             out.push(a);
         }
     }
@@ -1013,8 +1030,8 @@ fn box_extras(
 
 /// A part row's number (NG-121, NG-123): faded, fainter still while a
 /// whole wire drives its port.
-fn part_value(painter: &Painter, (r, y, t): (Rect, f32, Transform), b: &NodeBox, s: &Socket) {
-    let Value::Numbers(v) = &s.value else {
+fn part_value(painter: &Painter, row: &RowFrame, b: &NodeBox, s: &Socket) {
+    let (Value::Numbers(v), Some(font)) = (&s.value, row.font()) else {
         return;
     };
     let tint = if s.driven && !board_part_wired(b, s) {
@@ -1022,12 +1039,11 @@ fn part_value(painter: &Painter, (r, y, t): (Rect, f32, Transform), b: &NodeBox,
     } else {
         VALUE_TEXT
     };
-    let size = LABEL.at(t.zoom).unwrap_or(LABEL.min);
     painter.text(
-        pos2(r.right() - TEXT_PAD * t.zoom, y),
+        pos2(row.r.right() - row.pad(), row.y),
         Align2::RIGHT_CENTER,
         value_text(&Value::Numbers(v.clone())),
-        FontId::proportional(size),
+        font,
         theme::text().gamma_multiply(tint * fade(b)),
     );
 }
@@ -1044,16 +1060,15 @@ fn board_part_wired(b: &NodeBox, s: &Socket) -> bool {
 fn part_badge(
     ui: &mut Ui,
     f: &BoxFrame,
-    (r, y, t): (Rect, f32, Transform),
+    row: &RowFrame,
     b: &NodeBox,
     s: &Socket,
-    tree: &ShaderTree,
-    group: NodeId,
+    (tree, group): (&ShaderTree, NodeId),
 ) {
     if operandi_core::node_view_board::shown_split(b, &s.name) {
         return;
     }
-    let Some(whole) = &s.target else {
+    let (Some(whole), Some(font)) = (&s.target, row.font()) else {
         return;
     };
     let drivers = tree
@@ -1063,9 +1078,6 @@ fn part_badge(
     if drivers.is_empty() {
         return;
     }
-    let zoom = t.zoom;
-    let size = LABEL.at(zoom).unwrap_or(LABEL.min);
-    let font = FontId::proportional(size);
     let label = row_label(b, s);
     let after = f
         .painter
@@ -1073,7 +1085,10 @@ fn part_badge(
         .size()
         .x;
     let text: Vec<&str> = drivers.iter().map(|(p, _)| p.as_str()).collect();
-    let at = pos2(r.left() + (TEXT_PAD + BADGE_GAP) * zoom + after, y);
+    let at = pos2(
+        row.r.left() + row.pad() + BADGE_GAP * row.zoom + after,
+        row.y,
+    );
     let painted = f.painter.text(
         at,
         Align2::LEFT_CENTER,
@@ -1081,7 +1096,7 @@ fn part_badge(
         font,
         theme::orange(),
     );
-    if zoom < VALUE_MIN_ZOOM || !f.panel.contains_rect(painted) {
+    if row.zoom < VALUE_MIN_ZOOM || !f.panel.contains_rect(painted) {
         return;
     }
     let tip = std::iter::once("Driven part by part:".to_string())
@@ -1098,13 +1113,13 @@ fn part_badge(
 fn split_arrow(
     ui: &mut Ui,
     f: &BoxFrame,
-    (r, y, t): (Rect, f32, Transform),
+    row: &RowFrame,
     b: &NodeBox,
     port: &str,
 ) -> Option<BoardAction> {
-    let zoom = t.zoom;
+    let zoom = row.zoom;
     let hit = Rect::from_center_size(
-        pos2(r.left() + (TEXT_PAD + ARROW_HALF) * zoom, y),
+        pos2(row.r.left() + row.pad() + ARROW_HALF * zoom, row.y),
         vec2(ARROW_HALF * 2., ROW) * zoom,
     );
     if zoom < VALUE_MIN_ZOOM || !f.panel.contains_rect(hit) {
@@ -1129,13 +1144,13 @@ fn split_arrow(
 
 /// The kit a box's layer comes from, above the box, where it takes
 /// nothing from the title.
-fn paint_kit_name(painter: &Painter, r: Rect, zoom: f32, kit: &str) {
-    if let Some(size) = LABEL.at(zoom) {
+fn paint_kit_name(painter: &Painter, r: Rect, zoom: f32, paint: &PaintStyle, kit: &str) {
+    if let Some(font) = label_font(paint, zoom) {
         painter.text(
             r.left_top() - vec2(0., KIT_NAME_GAP * zoom),
             Align2::LEFT_BOTTOM,
             kit,
-            FontId::proportional(size),
+            font,
             theme::text().gamma_multiply(OUTPUT_LABEL),
         );
     }
@@ -1174,19 +1189,15 @@ fn value_text(v: &Value) -> String {
 /// values only show; a driven one stays in place, greyed (UIC-92).
 fn value(
     ui: &mut Ui,
-    painter: &Painter,
-    panel: Rect,
-    (r, y, t): (Rect, f32, Transform),
+    f: &BoxFrame,
+    row: &RowFrame,
     b: &NodeBox,
     s: &Socket,
     tree: &ShaderTree,
 ) -> Option<BoardAction> {
-    let zoom = t.zoom;
+    let (r, y, zoom) = (row.r, row.y, row.zoom);
     let cell = Rect::from_min_max(
-        pos2(
-            r.left() + r.width() * VALUE_LEFT,
-            y - ROW * zoom * VALUE_HALF_HEIGHT,
-        ),
+        pos2(row.value_left, y - ROW * zoom * VALUE_HALF_HEIGHT),
         pos2(
             r.right() - VALUE_PAD * zoom,
             y + ROW * zoom * VALUE_HALF_HEIGHT,
@@ -1195,24 +1206,25 @@ fn value(
     let editable = !s.driven
         && (s.target.is_some() || matches!(b.role, Role::Mix(_)))
         && !matches!(s.value, Value::None);
-    if editable && zoom >= VALUE_MIN_ZOOM && panel.contains_rect(cell) {
+    if editable && zoom >= VALUE_MIN_ZOOM && f.panel.contains_rect(cell) {
         return box_value(ui, cell, b, s, tree);
     }
-    let shown = if s.driven {
-        format!("{} (driven)", value_text(&s.value))
+    let font = row.font()?;
+    let tint = if s.driven { DRIVEN_TEXT } else { VALUE_TEXT };
+    let colour = theme::text().gamma_multiply(tint * fade(b));
+    let text = |text: String| f.painter.layout_no_wrap(text, font.clone(), colour);
+    let right = r.right() - row.pad();
+    let mut shown = text(if s.driven {
+        format!("{} {DRIVEN}", value_text(&s.value))
     } else {
         value_text(&s.value)
-    };
-    if !shown.is_empty() {
-        let tint = if s.driven { DRIVEN_TEXT } else { VALUE_TEXT };
-        let size = LABEL.at(zoom).unwrap_or(LABEL.min);
-        painter.text(
-            pos2(r.right() - TEXT_PAD * zoom, y),
-            Align2::RIGHT_CENTER,
-            shown,
-            FontId::proportional(size),
-            theme::text().gamma_multiply(tint * fade(b)),
-        );
+    });
+    // Numbers too long to clear the labels: that it's driven matters more,
+    // and the side panel has them.
+    if s.driven && shown.size().x > right - row.value_left {
+        shown = text(DRIVEN.into());
     }
+    let at = Align2::RIGHT_CENTER.anchor_size(pos2(right, y), shown.size());
+    f.painter.galley(at.min, shown, colour);
     None
 }

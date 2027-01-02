@@ -16,6 +16,7 @@ pub(crate) mod graph_edit_history_tests;
 pub(crate) mod influence_dialog_ui;
 mod material_add;
 mod material_arrange;
+mod material_board;
 pub(crate) mod material_canvas;
 #[cfg(test)]
 mod material_columns_tests;

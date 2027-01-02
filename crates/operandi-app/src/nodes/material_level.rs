@@ -531,19 +531,12 @@ impl GraphWindow {
     /// The shell with the window's view, which another level may have set.
     /// Zoom 0 asks for a fit.
     pub(crate) fn level_view_in(&mut self) {
-        let view = &mut self.level.shell.view;
-        view.pan = self.pan;
-        view.fitted = self.zoom > 0.;
-        if view.fitted {
-            view.zoom = self.zoom;
-        }
+        self.level.shell.view_in(self.pan, self.zoom);
     }
 
     /// The window's view from the shell's; a fit still due stays asked for.
     pub(crate) fn level_view_out(&mut self) {
-        let view = &self.level.shell.view;
-        self.pan = view.pan;
-        self.zoom = if view.fitted { view.zoom } else { 0. };
+        (self.pan, self.zoom) = self.level.shell.view_out();
     }
 }
 

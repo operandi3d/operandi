@@ -184,6 +184,9 @@ impl Operandi {
             (Group::Frame, Domain::Material) if self.graph_window.on_graph() => {
                 self.material_bar_frame(ui);
             }
+            (Group::Frame, Domain::Material) if self.graph_window.on_board() => {
+                self.graph_window.board_bar_frame(ui);
+            }
             (g, _) => toolbar_greyed(ui, g, domain),
         }
     }

@@ -12,9 +12,6 @@ use operandi_core::node_view_commands::target_text;
 use operandi_core::shader_tree::{BlendMode, NodeId, NodeKind, ShaderTreeEdit};
 
 /// The node view's own state (not part of the document).
-pub(crate) use crate::nodes::node_board_canvas::board_canvas;
-
-/// The node view's own state (not part of the document).
 #[derive(Default)]
 pub(crate) struct BoardState {
     /// The selected box, by view name.
@@ -22,9 +19,9 @@ pub(crate) struct BoardState {
     /// The selected wire, by its two ends (NG-160): a click on a wire
     /// alone selects it, and Delete cuts it.
     pub(crate) selected_wire: Option<operandi_core::node_view_board::Link>,
-    /// The next left-drag draws the cut line (X, NG-184a): the Schematic's
-    /// own flag, lent to the board for the frame.
-    pub(crate) cut_armed: bool,
+    /// What every level of the Schematic shares: the gesture, the view, the
+    /// cut line and the Fit buttons (#2548).
+    pub(crate) shell: crate::nodes::schematic_level::LevelShell,
     /// "As rendered": the read-only expanded form instead (slice 1).
     pub as_rendered: bool,
     /// The box being moved has had a step made already (later frames

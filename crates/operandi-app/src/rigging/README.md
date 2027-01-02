@@ -26,6 +26,7 @@ tab and the Schematic window. Core is
 - `stack_chain_add.rs`: what a selection's or falloff's wire let go on empty space of a Mesh Stack's graph can take (NG-173)
 - `material_add.rs`: new nodes on a Node Material's graph (NG-311e, #2726): the Add browser on empty space, from a wire and into a wire
 - `material_arrange.rs`: Arrange on that graph (NG-212)
+- `material_board.rs`: a Material Group's board on the shared level (#2548): the rig's look and navigation for `nodes/node_board_canvas.rs`
 - `material_canvas.rs`: a Node Material's graph as a graph level (plan 3.6 step 2): its body, side panel, gestures and going into groups; `nodes/material_level.rs` reads and lays it out
 - `material_inputs.rs`: the list a node's + IN opens on that graph (NG-115, NG-178)
 - `material_state.rs`: the lines over that graph (NG-311f, #2727): why it can't be edited or rendered, which layers share it, Make Unique

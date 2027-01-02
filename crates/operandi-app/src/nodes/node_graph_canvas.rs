@@ -250,8 +250,9 @@ fn graph_wires(g: &StoredGraph) -> Vec<Wire> {
 /// theme's colours are live (Preferences > Display > Colors).
 pub(crate) fn graph_style() -> CanvasStyle {
     let mut style = CanvasStyle {
-        // `screen = page * zoom + pan`: the pan includes the panel's place.
-        anchor: PanAnchor::Screen,
+        // `screen = panel + page * zoom + pan`, as on the board, which
+        // shares the view.
+        anchor: PanAnchor::Panel { inset: [0., 0.] },
         // Preserve NM-15 navigation when the drag and zoom share a frame.
         wheel_zoom_after_drag: true,
         ..CanvasStyle::default()
