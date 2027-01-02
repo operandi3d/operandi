@@ -472,11 +472,19 @@ pub(super) fn render_settings_differ(a: &operandi_core::Scene, b: &operandi_core
         || !a.paint.same_pictures(&b.paint)
 }
 
+/// Places a scene keeps apart from its items' own transforms: simulated
+/// bodies, and moves carried beside an Instancer's kept copies. Both count
+/// as equal when scenes are compared, so they are read by value here: made
+/// again with the same numbers, they are the same picture.
+fn kept_places_differ(a: &operandi_core::Scene, b: &operandi_core::Scene) -> bool {
+    !a.carried.same_snapshot(&b.carried) || a.physics_poses.iter().ne(b.physics_poses.iter())
+}
+
 /// True when two scenes would render differently: everything but the
 /// selection, the work plane and the import record.
 pub fn renders_differently(a: &operandi_core::Scene, b: &operandi_core::Scene) -> bool {
     use operandi_core::kits::kit_channel_rows::user_values;
-    if a.items.len() != b.items.len() || render_settings_differ(a, b) {
+    if a.items.len() != b.items.len() || render_settings_differ(a, b) || kept_places_differ(a, b) {
         return true;
     }
     a.items.iter().zip(&b.items).any(|(x, y)| {
@@ -788,6 +796,104 @@ mod tests {
             "operandi.rig.userChannelSet item:{lamp} name:toy.x value:2"
         )));
         assert!(!differs(&add(mesh)), "only lights hand theirs on");
+    }
+
+    /// Storm compares what the view shows. When an item is only moved, the
+    /// view keeps its copies, and every item beside them, and carries the
+    /// move apart (`Scene::carried`): the picture is another one all the
+    /// same. Nothing here starts a renderer.
+    #[test]
+    fn a_move_carried_beside_an_instancer_s_kept_copies_refreshes_the_picture() {
+        use glam::DVec3;
+        use operandi_core::evaluate::Purpose;
+        use operandi_core::replicator::Replicator;
+        use operandi_core::{Command, Editor, Mesh, item_list::AddItemKind};
+        const TRIES: usize = 50;
+        let mut e = Editor::default();
+        let mut mesh = |m: Mesh| {
+            e.dispatch(Command::NewMesh).unwrap();
+            let item = e.scene.active_mut().unwrap();
+            item.mesh = m.into();
+            item.id
+        };
+        let cube = || Mesh::box_mesh(DVec3::ZERO, DVec3::splat(0.2), 0).unwrap();
+        let cloud = mesh(Mesh {
+            vertices: (0..3).map(|k| DVec3::new(f64::from(k), 0., 0.)).collect(),
+            ..Default::default()
+        });
+        let (original, beside) = (mesh(cube()), mesh(cube()));
+        e.dispatch(Command::AddItem(AddItemKind::Replicator))
+            .unwrap();
+        let instancer = e.scene.selection.item.unwrap();
+        e.dispatch(Command::SetReplicator {
+            item: instancer,
+            settings: Box::new(Replicator {
+                point_source: cloud,
+                prototype: original,
+                ..Default::default()
+            }),
+        })
+        .unwrap();
+        let shown = |e: &Editor| {
+            e.evaluated(Purpose::Display { base_edit: None })
+                .into_owned()
+        };
+        // A move that makes the copies anew is seen.
+        let before = shown(&e);
+        e.scene.item_mut(original).unwrap().transform.translation.x += 1.;
+        assert!(renders_differently(&before, &shown(&e)), "the original");
+
+        let mut missed = Vec::new();
+        for (what, id) in [
+            ("the Instancer", instancer),
+            ("its point cloud", cloud),
+            ("a mesh beside it", beside),
+        ] {
+            // The kept copies are one list for the whole program, which a
+            // test running beside this one may replace: then try again.
+            let (before, after, again) = (0..TRIES)
+                .find_map(|_| {
+                    let before = shown(&e);
+                    e.scene.item_mut(id).unwrap().transform.translation.x += 1.;
+                    let after = shown(&e);
+                    let again = shown(&e);
+                    let kept = [&after, &again]
+                        .iter()
+                        .all(|s| s.items.stamp() == before.items.stamp());
+                    kept.then_some((before, after, again))
+                })
+                .expect("a plain move keeps the copies");
+            let moved = after
+                .items
+                .iter()
+                .any(|i| before.world_matrix(i.id).unwrap() != after.world_matrix(i.id).unwrap());
+            assert!(moved, "{what} moved nothing shown");
+            if !renders_differently(&before, &after) {
+                missed.push(what);
+            }
+            assert!(!renders_differently(&after, &again), "{what} at rest");
+        }
+        assert!(missed.is_empty(), "moves the picture misses: {missed:?}");
+    }
+
+    /// A simulation moves its bodies without touching the items.
+    #[test]
+    fn simulated_places_refresh_the_picture_only_when_they_change() {
+        use operandi_core::physics_items::PhysicsPoses;
+        let mut a = operandi_core::Scene::default();
+        a.new_mesh().unwrap();
+        let body = a.items[0].id;
+        let at = |x: f64| {
+            let place = glam::DMat4::from_translation(glam::DVec3::X * x);
+            PhysicsPoses::new([(body, place)].into())
+        };
+        let mut b = a.clone();
+        b.physics_poses = at(1.);
+        assert!(renders_differently(&a, &b), "the simulation starts");
+        a.physics_poses = at(1.);
+        assert!(!renders_differently(&a, &b), "the same places made again");
+        a.physics_poses = at(2.);
+        assert!(renders_differently(&a, &b), "a body moves");
     }
 
     #[test]
