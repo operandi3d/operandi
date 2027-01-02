@@ -134,6 +134,7 @@ pub static TABLES: &[&[Channel]] = &[
     crate::environment_channels::LAYER,
     crate::scene_time::CHANNELS,
     crate::anim_camera_channels::CAMERA,
+    crate::render::curve_render_channels::CHANNELS,
     crate::render::render_camera_channel::CHANNELS,
     crate::render::render_channels::CHANNELS,
     crate::render::render_channels::GLARE,
@@ -391,6 +392,24 @@ fn kit(scene: &Scene, target: Target) -> Option<&crate::kit_item::KitItem> {
     }
 }
 
+/// A kit material's own field, before the settings of the Material that
+/// stands in for it: both can have a `roughness` (#3185). Read-only while
+/// the kit is missing (KIT-1).
+fn kit_layer_command(
+    scene: &Scene,
+    target: Target,
+    name: &str,
+    value: &str,
+) -> Option<Result<Command>> {
+    if !matches!(target, Target::Layer(_)) {
+        return None;
+    }
+    scene.kit_value_command(target, name, value).or_else(|| {
+        let saved = kit(scene, target)?;
+        saved.value_text(name).map(|_| Err(saved.needs_text()))
+    })
+}
+
 /// The value of channel `name` (or a colour component) of `target`.
 pub fn get(scene: &Scene, target: Target, name: &str) -> Result<String> {
     if let Target::Item(id) = target
@@ -412,6 +431,9 @@ pub fn get(scene: &Scene, target: Target, name: &str) -> Result<String> {
     }
     if let Some(answer) = user_channel_get(scene, target, name) {
         return answer;
+    }
+    if let Some(text) = scene.kit_layer_value_text(target, name) {
+        return Ok(text);
     }
     if let Some(answer) = layer_field_get(scene, target, name) {
         return answer;
@@ -483,6 +505,9 @@ pub fn command_for(scene: &Scene, target: Target, name: &str, value: &str) -> Re
     if let Some(command) =
         crate::render::render_channels::channel_command(target, scene, name, value)
     {
+        return command;
+    }
+    if let Some(command) = kit_layer_command(scene, target, name, value) {
         return command;
     }
     if let Some(command) = layer_field_command(scene, target, name, value) {

@@ -25,6 +25,8 @@ The entries of the **Select** menu, in order. A **▸** opens a submenu. Keys in
   - **Colinear by Angle...** · `Colinear by Angle...`
   - **Random Selection...** · `Random Selection...`
   - **Non-Adjacent Polygons...** · `Select Non-Adjacent Polygons...`
+  - **Non-Adjacent Vertices...** · `Select Non-Adjacent Vertices...`
+  - **Grow with Pattern...** · `Grow with Pattern...`
 - **Lasso Style ▸**
   - **Freeform** · `operandi.lasso.style style:freeform`
   - **Rectangle** · `operandi.lasso.style style:rectangle`

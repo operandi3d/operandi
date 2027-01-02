@@ -1,4 +1,4 @@
-# `create_tools/`: Create tab tools UI (app)
+# `create_tools/`: Main tab tools UI (app)
 
 The app side of making things: primitives (drawing in the view and their
 Tool Properties), numeric Cone, Ellipsoid and shape panels, the Draw curve
@@ -15,6 +15,8 @@ geometry is in core ([`primitives/`](../../../operandi-core/src/primitives/READM
 - `primitive_panel.rs`, `shape_panel.rs`, `cone_panel.rs`,
   `ellipsoid_panel.rs`: Tool Properties for primitives.
 - `draw_tools.rs`: Curve, B-Spline and Bezier drawing.
+- `spiral_tool.rs`, `spiral_drag.rs`, `spiral_step_panel.rs`: the Spiral tool and its Mesh
+  Stack step's rows (handles: `viewport/spiral_view.rs`).
 - `patch_curves.rs`: Draw Patch (Patch Curves).
 - `pen_interactive_ui.rs`, `contour_ui.rs`, `guides_ui.rs`,
   `solid_sketch_ui.rs`, `curve_tab.rs`, `curve_hands_on.rs`.

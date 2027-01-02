@@ -99,6 +99,7 @@ macro_rules! ui_v16 {
             // light green doesn't); selected rows keep the light one.
             (ItemsRenderCamera, 0x0E5208),
             (ItemsTreeLines, 0x545C64),
+            (ItemsArrows, 0x404850),
             (ItemsGlyphs, 0x404850),
             // View header buttons (section 4).
             (ViewportHeaderButton, 0x515151),
@@ -138,9 +139,8 @@ macro_rules! shared_rows {
             // Geometry: "Background Item" is the inactive meshes' wire.
             (InactiveWireframe, [0.0, 0.0, 0.0]),
             (Solid, [0.8, 0.8, 0.8]),
-            // Selection.
-            (Selection, [1.0, 0.83, 0.44]),
-            (SelectionFill, [1.0, 0.83, 0.44]),
+            // Selection: the screenshots' own colour is left out, since
+            // selected geometry is one orange in every scheme (UIC-337).
             (Lasso, [0.67, 1.0, 1.0]),
             // Handles.
             (Handle, [0.67, 1.0, 1.0]),

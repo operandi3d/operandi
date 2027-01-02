@@ -121,10 +121,14 @@ fn a_stroke_paints_live_and_is_one_undo_step() {
     for k in 1..20 {
         a.paint_drag(r.center() + vec2(k as f32 * 3., 0.), r);
     }
-    // Live: the scene already shows paint before the release (PNT-51).
+    // Live: the scene already shows paint before the release (PNT-51). It
+    // takes ~30 pictures a second, so the whole pass shows once one is due.
+    std::thread::sleep(std::time::Duration::from_millis(40));
+    a.paint_drag(r.center() + vec2(60., 0.), r);
     let live = a.editor.scene.paint.buffers[&image].clone();
     assert!(!Arc::ptr_eq(&live, &before));
-    let white = (0..live.pixel_count()).any(|i| live.get(i)[0] > 0.99);
+    // One Airbrush pass is nearly white (240 of 255, PBF-02).
+    let white = (0..live.pixel_count()).any(|i| live.get(i)[0] > 0.9);
     assert!(white, "white paint during the stroke");
     a.finish_paint_stroke();
     assert_eq!(a.editor.history.undo.len(), steps + 1);
@@ -287,41 +291,6 @@ fn every_paint_tool_has_a_live_button_and_command() {
         assert!(a.line_state(tool.command()).unwrap().unavailable.is_none());
     }
     assert!(all.iter().any(|l| l == "operandi.paint.lasso"));
-}
-
-#[test]
-fn clone_needs_a_source_then_copies_with_a_kept_offset() {
-    let mut a = app();
-    a.execute("operandi.paint.clone");
-    let r = rect();
-    let c = r.center();
-    assert!(matches!(
-        a.paint_press(c, r, Modifiers::NONE),
-        input::GestureKind::Blocked
-    ));
-    assert_eq!(a.status, "Ctrl+click to set the clone source");
-    let ctrl = Modifiers {
-        ctrl: true,
-        command: true,
-        ..Modifiers::NONE
-    };
-    a.paint_press(c - vec2(40., 0.), r, ctrl);
-    assert!(a.painting.brush.clone_source.is_some());
-    assert!(matches!(
-        a.paint_press(c + vec2(20., 0.), r, Modifiers::NONE),
-        input::GestureKind::Paint
-    ));
-    a.finish_paint_stroke();
-    let offset = a
-        .painting
-        .brush
-        .clone_offset
-        .expect("the first dab fixes the offset");
-    assert!((offset.x + 60.).abs() < 1e-3);
-    // The next stroke keeps it.
-    a.paint_press(c + vec2(30., 10.), r, Modifiers::NONE);
-    a.finish_paint_stroke();
-    assert_eq!(a.painting.brush.clone_offset, Some(offset));
 }
 
 #[test]

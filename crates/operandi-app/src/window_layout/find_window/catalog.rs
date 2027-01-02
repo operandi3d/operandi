@@ -5,6 +5,7 @@ use crate::form::command_form::{Control, Form, FormRef};
 use crate::icons::Icon;
 use crate::input_devices::input;
 use crate::tool_info;
+use crate::window_layout::show_where::identity;
 use crate::*;
 use operandi_core::tool_card::Takes;
 
@@ -80,6 +81,7 @@ const TABS: [&str; 15] = [
     "toolbox.vertex",
     "toolbox.edge",
     "toolbox.polygon",
+    "toolbox.items",
     "toolbox.create",
     "toolbox.edit",
     "toolbox.select",
@@ -87,7 +89,6 @@ const TABS: [&str; 15] = [
     "toolbox.duplicate",
     "toolbox.curve",
     "toolbox.topology",
-    "toolbox.items",
     "toolbox.center",
     "toolbox.pivot",
     "toolbox.uv",
@@ -138,12 +139,18 @@ fn full_name(label: &str, line: &str) -> String {
     format!("{short}{dots}")
 }
 
-/// What makes two buttons the same command.
-fn identity(line: &str) -> String {
-    match operandi_core::command_registry::find_line(line) {
-        Some((entry, rest)) => format!("{} {}", entry.name, rest.trim()).to_lowercase(),
-        None => line.trim().to_lowercase(),
+/// The single-purpose tools DForm stands in for on the tool bar (Jason,
+/// 2026-12-31): looking for one finds DForm.
+const DFORM_DOES: &str = "bend taper twist bulge";
+
+/// What else finds a command: its other names, and what it stands in for.
+fn other_words(entry: &operandi_core::command_registry::Entry) -> String {
+    let mut words = entry.aliases.join(" ");
+    if entry.name == operandi_core::Tool::BendBox.label() {
+        words.push(' ');
+        words.push_str(DFORM_DOES);
     }
+    words
 }
 
 /// The list as it is being gathered.
@@ -192,6 +199,13 @@ impl Operandi {
         self.gather_kits(&mut out);
         self.gather_lists(&mut out);
         out.rows
+    }
+
+    /// The name and line of every command listed.
+    #[cfg(test)]
+    pub(crate) fn find_lines(&self) -> Vec<(String, String)> {
+        let rows = self.find_commands().into_iter().filter(|r| !r.window);
+        rows.map(|r| (r.name, r.line)).collect()
     }
 
     /// The commands of `form` and the forms written inside it. Forms it
@@ -243,7 +257,7 @@ impl Operandi {
             } else {
                 self.fill_title(&form.label, "", None)
             },
-            also: entry.map_or_else(String::new, |e| e.aliases.join(" ")),
+            also: entry.map_or_else(String::new, other_words),
             line: line.to_owned(),
             keys: control.shortcut.clone().unwrap_or_else(|| line.to_owned()),
             icon: crate::toolbox_form::control_icon(control, line).or_else(|| {
