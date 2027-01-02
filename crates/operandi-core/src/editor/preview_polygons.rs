@@ -179,7 +179,7 @@ impl Editor {
                         .collect()
                 });
                 let weights = weights
-                    .map(|w| crate::poly_haul_falloff::weights_after(&item.mesh, &w, &output.mesh));
+                    .map(|w| crate::deformers::poly_haul_falloff::weights_after(&item.mesh, &w, &output.mesh));
                 output = crate::poly_haul_mode_with(
                     &output.mesh,
                     &faces,
