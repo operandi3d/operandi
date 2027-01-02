@@ -141,6 +141,8 @@ const LIVE: &[(Tool, &[&str])] = &[
         &[
             "poly-haul-mode",
             "poly_haul_offset",
+            "poly_haul_snap_at_end",
+            "poly_haul_falloff",
             "poly_haul_position",
             "poly_haul_spin",
             "poly_haul_both_sides",

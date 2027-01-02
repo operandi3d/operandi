@@ -1819,6 +1819,19 @@ fn poly_haul_mode_fields(p: &Parameters, f: &mut Form) {
                 "Offset",
                 |p| p.poly_haul_offset,
                 |p, v| p.poly_haul_offset = v,
+            ))
+            .field(check(
+                "poly_haul_snap_at_end",
+                "Snap at Edge End",
+                |p| p.poly_haul_options.snap_at_end,
+                |p, v| p.poly_haul_options.snap_at_end = v,
+            ))
+            .field(pick(
+                "poly_haul_falloff",
+                "Falloff Mode",
+                &operandi_core::HaulFalloff::ALL.map(|m| (m, m.label())),
+                |p| p.poly_haul_options.falloff,
+                |p, m| p.poly_haul_options.falloff = m,
             ));
         }
         M::Bevel => {

@@ -21,6 +21,7 @@
 //!
 //! * Add Loop: a loop goes round through the edges opposite the picked one
 //!   (`edge_insert.rs`), at the place clicked on it (whole tool).
+pub use super::poly_haul_steps::HaulFalloff;
 use crate::{Mesh, Result, Symmetry};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
@@ -133,6 +134,10 @@ impl Default for HaulAmount {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct HaulOptions {
+    /// Offset and Extrude: pushed in to where the sides end, it stays there.
+    pub snap_at_end: bool,
+    /// Offset and Extrude: what moves by its own share under a falloff.
+    pub falloff: HaulFalloff,
     /// Bevel: rows of new polygons on each side of a polygon, and across an
     /// edge.
     pub segments: u32,
@@ -153,6 +158,8 @@ pub struct HaulOptions {
 impl Default for HaulOptions {
     fn default() -> Self {
         Self {
+            snap_at_end: true,
+            falloff: HaulFalloff::Vertex,
             segments: 1,
             group: true,
             square_corner: false,
@@ -249,44 +256,16 @@ pub fn poly_haul_mode_with(
         return result;
     }
     let need_target = || "Poly Haul: start the drag on an element for this mode".to_string();
+    let shares = super::poly_haul_steps::Shares {
+        weights,
+        mode: options.falloff,
+    };
     match mode {
         PolyHaulMode::Offset => {
-            super::poly_haul_pick::offset_selection(source, selected, amount.offset, weights)
+            super::poly_haul_pick::offset_selection(source, selected, amount.offset, shares)
         }
         PolyHaulMode::Extrude => {
-            if selected.is_empty() {
-                return Err("Poly Haul requires selected polygons".into());
-            }
-            if amount.offset == 0. {
-                return Ok(keep(source.clone()));
-            }
-            // Along the selection's summed normal, like Offset.
-            let normal: DVec3 = selected
-                .iter()
-                .map(|&f| source.normal(f as usize))
-                .sum::<DVec3>()
-                .try_normalize()
-                .ok_or("Poly Haul: the selection has no normal")?;
-            let offset = normal * amount.offset;
-            if let &[f] = selected {
-                let haul = super::poly_haul_join::Haul {
-                    f,
-                    push: offset,
-                    stretched: &[],
-                };
-                if let Some(mesh) = super::poly_haul_join::joined(source, &haul, weights) {
-                    return Ok(HaulOutcome {
-                        faces: Some(super::poly_haul_pick::moved(
-                            source,
-                            f,
-                            amount.offset,
-                            &mesh,
-                        )),
-                        ..keep(mesh)
-                    });
-                }
-            }
-            super::poly_haul_falloff::extruded(source, selected, offset, weights)
+            super::poly_haul_pick::extrude_selection(source, selected, amount.offset, shares)
         }
         PolyHaulMode::Scale => {
             if selected.is_empty() {
@@ -428,16 +407,14 @@ fn cut_outcome(mesh: Mesh) -> HaulOutcome {
     }
 }
 
-/// The place in polygon `f` of its side between `a` and `b`, when a cut can
-/// start there: the side opposite is known for an even number of sides only
-/// (PHW-16).
+/// The place in polygon `f` of its side between `a` and `b`, where a cut can
+/// start.
 pub fn side_to_split(source: &Mesh, f: u32, (a, b): (u32, u32)) -> Option<usize> {
     let ring = &source.faces.get(f as usize)?.vertices;
     let n = ring.len();
-    let even = n >= 4 && n.is_multiple_of(2);
     (0..n).find(|&i| {
         let ends = (ring[i], ring[(i + 1) % n]);
-        even && (ends == (a, b) || ends == (b, a))
+        ends == (a, b) || ends == (b, a)
     })
 }
 
