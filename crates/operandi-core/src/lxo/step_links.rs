@@ -39,8 +39,8 @@ const LEVEL_TO_SEGMENTS: &str = "max(1, 2 * trunc(A))";
 /// within 5 parts in 10^16 of a ten-thousandth of a degree reads as
 /// exactly that. The same rule as the channel-link import's, where a
 /// wider limit took an angle really just short of a whole degree for it.
-const CLEAN_DEGREES: &str = "(abs(A * 180 / pi - round(A * 180 / pi * 1e4) / 1e4) \
-     <= 5e-16 * abs(A * 180 / pi) ? round(A * 180 / pi * 1e4) / 1e4 : A * 180 / pi)";
+const CLEAN_DEGREES: &str = "(abs(A * (180 / pi) - round(A * (180 / pi) * 1e4) / 1e4) \
+     <= 5e-16 * abs(A * (180 / pi)) ? round(A * (180 / pi) * 1e4) / 1e4 : A * (180 / pi))";
 
 /// [`LEVEL_TO_SEGMENTS`] for a link from `from`: an angle counts in
 /// degrees (PL-C4), converted before the level is cut.
