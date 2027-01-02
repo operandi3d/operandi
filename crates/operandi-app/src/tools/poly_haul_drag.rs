@@ -31,7 +31,8 @@ pub(crate) fn mode_with_keys(mode: PolyHaulMode, keys: Modifiers) -> Option<Poly
     if keys.alt || keys.mac_cmd {
         return None;
     }
-    let extrudes = mode == PolyHaulMode::Offset && keys.shift_only();
+    // Not `shift_only()`: on the Mac that lets the Ctrl key through.
+    let extrudes = mode == PolyHaulMode::Offset && keys.shift && !keys.ctrl && !keys.command;
     Some(if extrudes {
         PolyHaulMode::Extrude
     } else {

@@ -525,6 +525,22 @@ fn poly_haul_shift_extrudes_after_an_offset() {
     assert_eq!(faces(&rig), 17);
 }
 
+/// Only Shift alone extrudes in Offset. The Mac reports its Ctrl key as `ctrl`
+/// alone, Windows and Linux as `command` too.
+#[test]
+fn poly_haul_ctrl_shift_stays_offset() {
+    use crate::poly_haul_drag::mode_with_keys;
+    use operandi_core::PolyHaulMode as M;
+    let mac = Modifiers::CTRL | Modifiers::SHIFT;
+    for keys in [mac, mac | Modifiers::COMMAND, Modifiers::CTRL] {
+        assert_eq!(mode_with_keys(M::Offset, keys), Some(M::Offset), "{keys:?}");
+    }
+    assert_eq!(
+        mode_with_keys(M::Offset, Modifiers::SHIFT),
+        Some(M::Extrude)
+    );
+}
+
 /// Another mode keeps the last haul and the next drag works on it.
 #[test]
 fn poly_haul_keeps_the_haul_when_the_mode_changes() {
