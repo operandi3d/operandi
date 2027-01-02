@@ -2808,6 +2808,7 @@ none). Every choice below is ours, to be checked against a future spec:
   out. Shadows follow the same sets (shadow linking): an item a light
   doesn't light also doesn't cast that light's shadow. Cycles allows 64
   sets; scenes with more distinct combinations share set 0 for the rest.
+  A Replicator's copies use the set of the mesh they are made from (#3246).
 - **GRP-Q07 Empty cases.** Include with no group or an empty group lights
   nothing; Exclude with no group lights everything (as the brief asked).
 - **GRP-Q08 Native version 18** for groups and Light Linking (17 at first; renumbered at merge because the Material Shading Model took 17).

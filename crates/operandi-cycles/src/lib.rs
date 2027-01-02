@@ -1617,6 +1617,12 @@ impl LinkSets {
     }
 }
 
+/// Whether `item` is a Replicator's copy. Copies need no light sets of their
+/// own: each is lit as its prototype (`scene_meshes_of`).
+fn is_copy(item: u64) -> bool {
+    operandi_core::replicator::copy_replicator(item).is_some()
+}
+
 /// The distinct non-plain shader rules on each mesh item's polygons.
 fn shader_rules(scene: &Scene) -> Vec<(u64, ShaderLightRule)> {
     let tree = scene.shading_tree();
@@ -1628,7 +1634,7 @@ fn shader_rules(scene: &Scene) -> Vec<(u64, ShaderLightRule)> {
         return Vec::new();
     }
     let mut out = Vec::new();
-    for item in scene.items.iter().filter(|i| i.is_mesh()) {
+    for item in scene.items.iter().filter(|i| i.is_mesh() && !is_copy(i.id)) {
         let ancestors = scene.item_ancestors(item.id);
         let locators = scene.locator_frames(item.id);
         let mut sets: Vec<Vec<&str>> = vec![Vec::new(); item.mesh.faces.len()];
@@ -1701,6 +1707,7 @@ pub fn link_sets(scene: &Scene) -> LinkSets {
     let receivers: Vec<(u64, &ShaderLightRule)> = scene
         .items
         .iter()
+        .filter(|i| !is_copy(i.id))
         .map(|i| (i.id, &plain))
         .chain(surface_rules.iter().map(|(i, r)| (*i, r)))
         .collect();
@@ -3767,7 +3774,8 @@ fn scene_meshes_of(
     }
     let lights_done = out.len();
     // LP-30..32: the receiver light set of the item, or of its surfaces
-    // whose shader links lights of its own (shader item v1).
+    // whose shader links lights of its own (shader item v1). A Replicator's
+    // copy is lit as its prototype: no item group holds the copy itself.
     let lit_mesh = |item: u64, (p, mut r): surface_export::SurfaceGroup| {
         let rule = p
             .as_ref()
@@ -3839,7 +3847,7 @@ fn scene_meshes_of(
                 .into_iter()
                 .enumerate()
                 .map(|(surface, group)| {
-                    let mut r = lit_mesh(item.id, group);
+                    let mut r = lit_mesh(shade_id, group);
                     // The stamp says nothing of how thick its curves are.
                     r.shared_geometry = curves
                         .is_none()
