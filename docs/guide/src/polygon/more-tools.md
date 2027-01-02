@@ -79,7 +79,7 @@ changes, in any selection mode.
 | **Extrude** | a polygon | Up or down moves it, with new walls on every side each time. |
 | **Bevel** | a polygon, edge or point | Right insets a polygon; up bevels an edge or point. |
 | **Scale** | a polygon or edge | Left or right. |
-| **Split** | a four-sided polygon or an edge | Click a polygon to cut it in half; drag left or right on it to move the cut. On an edge, the polygon is cut across from where you drag. |
+| **Split** | a polygon, or two of its corners | Click a polygon to cut it in half; drag left or right on it to move the cut. It needs an even number of sides. Or click two corners of a polygon, one after the other, to join them with an edge. |
 | **Remove** | a polygon, edge or point | Click it. Removing an edge or point joins the polygons round it. |
 | **Tear** | an edge or point | Pulls it loose from its neighbours. |
 | **Slide** | an edge or point | Moves it along the edges beside it. |

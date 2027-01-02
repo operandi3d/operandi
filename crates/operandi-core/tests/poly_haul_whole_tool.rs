@@ -149,3 +149,113 @@ fn offset_stretches_sides_within_one_degree() {
     }
     assert_eq!(counts(&offset(&nearly, top, 0.13)), (8, 6));
 }
+
+/// A six-sided prism, 1 m across its corners and 1 m high.
+fn hex() -> Mesh {
+    let mut m = Mesh::default();
+    for y in [-0.5, 0.5] {
+        for i in 0..6 {
+            let (z, x) = f64::from(i * 60 + 30).to_radians().sin_cos();
+            m.vertices.push(dvec3(x / 2., y, z / 2.));
+        }
+    }
+    let mut rings: Vec<Vec<u32>> = vec![(0..6).collect(), (6..12).rev().collect()];
+    rings.extend((0..6).map(|i| vec![i, i + 6, (i + 1) % 6 + 6, (i + 1) % 6]));
+    let template = sheet().faces[0].clone();
+    m.faces = (rings.into_iter())
+        .map(|vertices| Face {
+            vertices,
+            ..template.clone()
+        })
+        .collect::<Vec<_>>()
+        .into();
+    m.validate().unwrap();
+    m
+}
+
+/// A six-sided polygon is cut between the middles of its first side and the
+/// one opposite.
+#[test]
+fn split_cuts_six_sides() {
+    let m = hex();
+    let top = face_at(&m, dvec3(0., 0.5, 0.));
+    let ring = m.faces[top as usize].vertices.clone();
+    let middle = |i: usize| (m.vertices[ring[i] as usize] + m.vertices[ring[i + 1] as usize]) / 2.;
+    let split = PolyHaulMode::Split;
+    let r = haul(&m, split, HaulTarget::Polygon(top), Default::default());
+    assert_eq!(counts(&r), (14, 9));
+    assert!(has(&r, middle(0)) && has(&r, middle(3)));
+    assert!(closed(&r));
+}
+
+/// Two corners of one polygon get an edge between them and no new points;
+/// neighbors on an edge, or corners of different polygons, change nothing.
+#[test]
+fn split_joins_two_corners() {
+    let m = cube3();
+    let at = |x: f64, z: f64| {
+        let p = dvec3(x, 0.5, z);
+        m.vertices
+            .iter()
+            .position(|q| q.distance(p) < 1e-9)
+            .unwrap() as u32
+    };
+    let split = |a, b| {
+        let target = HaulTarget::Points(a, b);
+        haul(&m, PolyHaulMode::Split, target, Default::default())
+    };
+    let r = split(at(-S, -S), at(S, S));
+    assert_eq!(counts(&r), (56, 55));
+    assert!(closed(&r));
+    assert_eq!(split(at(-S, -S), at(S, -S)), m);
+    assert_eq!(split(at(-S, -S), at(0.5, 0.5)), m);
+}
+
+/// With Symmetry on, both cuts have their mirror; dropping the tool with only
+/// one corner picked leaves no undo step.
+#[test]
+fn split_is_mirrored_and_one_corner_is_no_edit() {
+    let m = cube3();
+    let at = |x: f64, z: f64| {
+        let p = dvec3(x, 0.5, z);
+        m.vertices
+            .iter()
+            .position(|q| q.distance(p) < 1e-9)
+            .unwrap() as u32
+    };
+    let square = face_at(&m, dvec3(2. * S, 0.5, 0.));
+    let (a, b) = (at(S, -S), at(0.5, S));
+    let targets = [
+        (HaulTarget::Polygon(square), (60, 56)),
+        (HaulTarget::Points(a, b), (56, 56)),
+        (
+            HaulTarget::Point {
+                point: a,
+                polygon: square,
+            },
+            (56, 54),
+        ),
+    ];
+    for (target, expected) in targets {
+        let mut e = Editor::default();
+        e.scene.new_mesh().unwrap();
+        e.scene.active_mut().unwrap().mesh = m.clone().into();
+        e.scene.selection.mode = Mode::Polygon;
+        e.synchronize_identities().unwrap();
+        let symmetry = Symmetry {
+            axis: Some(0),
+            ..Default::default()
+        };
+        e.dispatch(Command::Symmetry(symmetry)).unwrap();
+        e.dispatch(Command::Activate(Tool::PolyHaul)).unwrap();
+        let steps = e.history.undo.len();
+        let mut p = e.session.live.as_ref().unwrap().params.clone();
+        p.poly_haul_mode = PolyHaulMode::Split;
+        p.poly_haul_target = target;
+        e.dispatch(Command::Preview(p)).unwrap();
+        assert_eq!(counts(&e.scene.active().unwrap().mesh), expected);
+        e.dispatch(Command::Drop).unwrap();
+        let edits = usize::from(expected != (56, 54));
+        assert_eq!(e.history.undo.len(), steps + edits, "{target:?}");
+    }
+}

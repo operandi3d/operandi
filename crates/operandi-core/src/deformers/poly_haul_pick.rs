@@ -78,7 +78,7 @@ fn check(source: &Mesh, target: HaulTarget) -> Result<()> {
     let point = |v: u32| (v as usize) < source.vertices.len();
     let ok = match target {
         HaulTarget::None => true,
-        HaulTarget::Edge(a, b) => point(a) && point(b),
+        HaulTarget::Edge(a, b) | HaulTarget::Points(a, b) => point(a) && point(b),
         HaulTarget::Point { point: v, polygon } => {
             point(v) && (polygon as usize) < source.faces.len()
         }
@@ -340,7 +340,9 @@ fn remove(source: &Mesh, selected: &[u32], target: HaulTarget) -> Result<HaulOut
                 .collect();
             crate::edge_delete_geometry(source, &round)?
         }
-        HaulTarget::None => return Err("Poly Haul: click what to remove".into()),
+        HaulTarget::None | HaulTarget::Points(..) => {
+            return Err("Poly Haul: click what to remove".into());
+        }
     };
     let faces = still_there(source, selected, &mesh);
     Ok(HaulOutcome {

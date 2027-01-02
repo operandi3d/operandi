@@ -341,6 +341,9 @@ fn poly_haul_acts_on_what_is_under_the_pointer() {
         (M::Split, polygon, Vec2::ZERO, Some((18, 10))),
         (M::Split, polygon, up, Some((18, 10))),
         (M::Split, polygon, right, Some((18, 10))),
+        (M::Split, edge, Vec2::ZERO, None),
+        (M::Split, edge, right, None),
+        (M::Split, point, Vec2::ZERO, None),
     ];
     let mut wrong = Vec::new();
     for kind in [Mode::Vertex, Mode::Edge, Mode::Polygon] {
@@ -373,6 +376,35 @@ fn poly_haul_acts_on_what_is_under_the_pointer() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Split: two clicks on corners of one polygon join them, with no new points.
+/// Corners without a polygon in common start a new pair.
+#[test]
+fn poly_haul_split_joins_two_clicked_corners() {
+    let corner = |x: f64, y: f64| DVec3::new(x, y, 0.);
+    let cases = [
+        (vec![corner(1., 1.), corner(2., 2.)], (16, 10)),
+        (vec![corner(1., 1.), corner(2., 1.)], (16, 9)),
+        (
+            vec![corner(0., 0.), corner(2., 1.), corner(1., 2.)],
+            (16, 10),
+        ),
+    ];
+    for (places, expected) in cases {
+        let mut rig = Rig::new(Mode::Polygon);
+        rig.a.camera.target = DVec3::new(1.5, 1.5, 0.);
+        rig.activate(Tool::PolyHaul);
+        let mut params = rig.params();
+        params.poly_haul_mode = operandi_core::PolyHaulMode::Split;
+        rig.a.run(Command::Preview(params));
+        for &place in &places {
+            let at = rig.a.camera.project(place, rig.a.viewport_rect);
+            rig.drag(at.unwrap().0, Vec2::ZERO);
+        }
+        let mesh = &rig.a.editor.scene.active().unwrap().mesh;
+        assert_eq!((mesh.vertices.len(), mesh.faces.len()), expected);
+    }
 }
 
 #[test]

@@ -381,7 +381,7 @@ fn split_on_a_polygon_follows_its_corner_order() {
 }
 
 #[test]
-fn split_refuses_a_polygon_without_four_sides() {
+fn split_refuses_an_odd_number_of_sides() {
     let m = cube();
     let target = HaulTarget::Polygon(square(&m, 0., 0.));
     let m = haul(&m, &[], PolyHaulMode::Split, target, Default::default()).mesh;
