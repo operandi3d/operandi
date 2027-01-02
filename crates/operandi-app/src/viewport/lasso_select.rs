@@ -129,9 +129,9 @@ impl Operandi {
         let partial = self.lasso_takes_partial();
         let prefs = self.selection_preferences;
         let wireframe = self.wireframe_view() && !prefs.lasso_ignore_shading;
-        // Both buttons reach through wireframe components with the default
-        // Polygon Selection setting (#2318).
-        let middle = middle && (!wireframe || self.editor.scene.selection.mode.is_item_selection());
+        // With the default Polygon Selection the right button follows the
+        // style and the middle one does the opposite: in Wireframe right
+        // reaches through and middle takes what is visible (LSH-50, LSH-51).
         let cull = !through && prefs.polygon_selection.lasso_culls(wireframe, middle);
         // Where the points show (on a smooth surface, not its cage).
         let world: Vec<_> = self
