@@ -75,6 +75,30 @@ pub(super) fn extruded(
     })
 }
 
+/// Edge Bevel's Depth for a full round (percent).
+const ROUND: f64 = 100.;
+
+/// Cosine from which two polygons count as one plane.
+const ONE_PLANE: f64 = 1. - 1e-9;
+
+/// Whether the polygons at edge `a`-`b` lie in one plane.
+fn lies_flat(source: &Mesh, a: u32, b: u32) -> bool {
+    let has = |f: &usize| {
+        let ring = &source.faces[*f].vertices;
+        (0..ring.len()).any(|i| {
+            let side = (ring[i], ring[(i + 1) % ring.len()]);
+            side == (a, b) || side == (b, a)
+        })
+    };
+    let mut normals = (0..source.faces.len())
+        .filter(has)
+        .map(|f| source.normal(f).normalize_or_zero());
+    let Some(first) = normals.next() else {
+        return false;
+    };
+    normals.all(|n| n.dot(first) >= ONE_PLANE)
+}
+
 /// Bevel on polygon `f`: an inset.
 pub(super) fn inset(source: &Mesh, f: u32, inset: f64, weights: Option<&[f64]>) -> Result<Mesh> {
     if all_still(source, &[f], weights) {
@@ -92,14 +116,17 @@ pub(super) fn bevel_edge(
     a: u32,
     b: u32,
     inset: f64,
+    segments: u32,
     weights: Option<&[f64]>,
 ) -> Result<Mesh> {
     if is_still(weights, a) && is_still(weights, b) {
         return Ok(source.clone());
     }
     let edge = [(a, b)];
+    // Nothing to round where the surface is flat: the rows are even there.
+    let depth = if lies_flat(source, a, b) { 0. } else { ROUND };
     let (mesh, strip) = crate::edge_bevel::edge_bevel_geometry_weighted(
-        source, &edge, inset, 1, 100., true, weights,
+        source, &edge, inset, segments, depth, true, weights,
     )?;
     let Some(still) = [a, b].into_iter().find(|&v| is_still(weights, v)) else {
         return Ok(mesh);
@@ -114,4 +141,18 @@ pub(super) fn bevel_edge(
         return Ok(mesh);
     }
     Ok(crate::edge_commands::weld(&mesh, &[(there, place)], "Poly Haul")?.0)
+}
+
+/// The falloff `weights` of `before`'s points, for the points of `after`, the
+/// same mesh with one side hauled. A point still in its place keeps its weight;
+/// one that moved goes by its number; a new one counts whole.
+pub(crate) fn weights_after(before: &Mesh, weights: &[f64], after: &Mesh) -> Vec<f64> {
+    let place = |p: &DVec3| p.to_array().map(f64::to_bits);
+    let known: std::collections::HashMap<_, _> =
+        before.vertices.iter().map(place).zip(weights).collect();
+    let weight = |(v, p): (usize, &DVec3)| {
+        let found = known.get(&place(p)).copied().or(weights.get(v));
+        found.copied().unwrap_or(1.)
+    };
+    after.vertices.iter().enumerate().map(weight).collect()
 }

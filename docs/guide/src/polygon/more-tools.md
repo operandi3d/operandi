@@ -77,7 +77,7 @@ changes, in any selection mode.
 |---|---|---|
 | **Offset** | a polygon | Up or down moves it out or in. Sides that meet their neighbor squarely stretch; the others, and sides on an open border, get new walls. |
 | **Extrude** | a polygon | Up or down moves it, with new walls on every side each time. |
-| **Bevel** | a polygon, edge or point | Right insets a polygon; up bevels an edge or point. |
+| **Bevel** | a polygon, edge or point | On a polygon, right insets and left goes outward; then drag the arrow on it for its height. Up bevels an edge or point. |
 | **Scale** | a polygon or edge | Right grows it, left shrinks it. |
 | **Split** | a polygon, or an edge or corner first | Click a polygon to cut it in half; drag left or right on it to move the cut. To cut from a place on an edge, click there, then click the polygon. To join two corners, click one, then the other. |
 | **Add Loop** | an edge | Click it to add a loop all the way round, where you clicked; drag left or right to slide the loop along. Each click adds another. |
@@ -93,6 +93,9 @@ Tool Properties shows the settings of the mode you are in:
 
 | Mode | Setting | What it does |
 |---|---|---|
+| **Bevel** | **Segments** | Cuts the new sides into this many rows. |
+| **Bevel** | **Group** | Raises selected neighbors together, with one outline. Off, each goes on its own. |
+| **Bevel** | **Square Corner** | Leaves a small square at each corner of an inset polygon. |
 | **Split** | **Spin** | Starts the cut on the next side round, for each step. On a square, **1** cuts it the other way. |
 | **Add Loop** | **Both Sides** | Adds a second loop, mirrored about the middle of the edge. |
 | **Add Loop** | **Split at the Middle** | Keeps the loop halfway along, wherever you click or drag. |
@@ -100,6 +103,15 @@ Tool Properties shows the settings of the mode you are in:
 
 You can also type the amount of the last drag there, such as **Offset** or
 **Position**.
+
+### Hauling several polygons
+
+Turn on **Select Through** (**;**). Now a click or a drag on the mesh only
+selects, and **Shift** adds, without leaving the tool. An arrow stands on the
+selected polygons in **Offset**, **Extrude** and **Bevel**: drag it to haul them
+all together, with no walls between neighbors.
+
+### Keys and buttons
 
 You don't have to change the mode for the two most common switches:
 

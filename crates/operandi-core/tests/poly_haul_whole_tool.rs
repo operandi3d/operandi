@@ -505,3 +505,115 @@ fn slide_duplicates_an_edge() {
         assert!(closed(&r) && has(&r, dvec3(S, 0.5, S)) && has(&r, dvec3(S + x, 0.5, S)));
     }
 }
+
+/// Bevel on a polygon: left goes out, past the middle it turns inside out,
+/// and the height keeps the inset.
+#[test]
+fn bevel_insets_outsets_and_raises() {
+    let m = cube3();
+    let top = face_at(&m, dvec3(0., 0.5, 0.));
+    let plain = HaulOptions::default();
+    let three = HaulOptions {
+        segments: 3,
+        ..plain
+    };
+    let square = HaulOptions {
+        square_corner: true,
+        ..plain
+    };
+    let cases = [
+        (0.15, 0., plain, (60, 58)),
+        (-0.2, 0., plain, (60, 58)),
+        (0.4, 0., plain, (60, 58)),
+        (0.09, 0.0367, plain, (60, 58)),
+        (0., 0.0367, plain, (60, 58)),
+        (0.15, 0., three, (68, 66)),
+        (0., 0.0367, three, (68, 66)),
+        (0.15, 0., square, (68, 62)),
+        (0., 0.0367, square, (60, 58)),
+        (0., 0., three, (56, 54)),
+    ];
+    for (inset, shift, options, expected) in cases {
+        let amount = HaulAmount {
+            inset,
+            shift,
+            ..Default::default()
+        };
+        let what = format!("{inset} {shift} {options:?}");
+        let polygon = HaulTarget::Polygon(top);
+        let r = with_options(&m, PolyHaulMode::Bevel, polygon, amount, options);
+        assert_eq!(counts(&r), expected, "{what}");
+        let (x, y) = (S - inset, 0.5 + shift);
+        assert!(
+            has(&r, dvec3(x, y, x)) && has(&r, dvec3(-x, y, x)),
+            "{what}"
+        );
+        if options.segments == 3 {
+            let (x, y) = (S - inset / 3., 0.5 + shift / 3.);
+            assert!(has(&r, dvec3(x, y, x)), "{what}");
+        }
+    }
+    let edge = edge_at(&m, dvec3(-S, 0.5, S), dvec3(S, 0.5, S));
+    let amount = HaulAmount {
+        inset: 0.0433,
+        ..Default::default()
+    };
+    let r = with_options(&m, PolyHaulMode::Bevel, edge, amount, three);
+    // The reference's 65 count eight polygons without area at the two ends.
+    assert_eq!(counts(&r), (64, 57));
+    // Evenly spaced on a flat surface.
+    for row in [-1., -1. / 3., 1. / 3., 1.] {
+        for x in [-S, S] {
+            assert!(has(&r, dvec3(x, 0.5, S + row * amount.inset)), "{row} {x}");
+        }
+    }
+}
+
+/// The handle on two neighbors: one outline, and no wall between them.
+#[test]
+fn a_selection_hauls_together() {
+    let m = cube3();
+    let two = [
+        face_at(&m, dvec3(0., 0.5, 0.)),
+        face_at(&m, dvec3(2. * S, 0.5, 0.)),
+    ];
+    let apart = HaulOptions {
+        group: false,
+        ..Default::default()
+    };
+    let plain = HaulOptions::default();
+    for (mode, options, expected) in [
+        (PolyHaulMode::Offset, plain, (62, 59)),
+        (PolyHaulMode::Extrude, plain, (62, 60)),
+        (PolyHaulMode::Bevel, plain, (62, 60)),
+        (PolyHaulMode::Bevel, apart, (64, 62)),
+    ] {
+        let amount = HaulAmount {
+            offset: 0.1,
+            shift: 0.1,
+            ..Default::default()
+        };
+        let target = HaulTarget::Selection;
+        let r = poly_haul_mode_with(&m, &two, mode, target, amount, options, None).unwrap();
+        r.mesh.validate().unwrap();
+        assert_eq!(counts(&r.mesh), expected, "{mode:?}");
+        assert!(
+            closed(&r.mesh) && has(&r.mesh, dvec3(0.5, 0.6, S)),
+            "{mode:?}"
+        );
+        let caps = r.faces.expect("the raised polygons stay selected");
+        let raised = |&f: &u32| (r.mesh.center(f as usize).y - 0.6).abs() < 1e-9;
+        assert!(caps.len() == 2 && caps.iter().all(raised), "{mode:?}");
+    }
+    // Two squares apart on different sides each go their own way.
+    let sides = [two[0], face_at(&m, dvec3(0., 0., 0.5))];
+    let amount = HaulAmount {
+        offset: 0.1,
+        ..Default::default()
+    };
+    let target = HaulTarget::Selection;
+    let r = poly_haul_mode_geometry(&m, &sides, PolyHaulMode::Offset, target, amount).unwrap();
+    assert_eq!(counts(&r.mesh), (64, 62));
+    assert!(has(&r.mesh, dvec3(S, 0.6, S)) && has(&r.mesh, dvec3(S, S, 0.6)));
+    assert_eq!(r.faces.map(|f| f.len()), Some(2));
+}

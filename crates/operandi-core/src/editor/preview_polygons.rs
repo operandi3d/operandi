@@ -108,8 +108,11 @@ impl Editor {
             vector: local.transform_vector3(p.poly_haul_amount.vector),
             ..p.poly_haul_amount
         };
-        let untouched = p.poly_haul_target == crate::HaulTarget::None
-            && !(mode.uses_selection() && !selected.is_empty());
+        let untouched = match p.poly_haul_target {
+            crate::HaulTarget::None => !mode.uses_selection() || selected.is_empty(),
+            crate::HaulTarget::Selection => selected.is_empty(),
+            _ => false,
+        };
         // Nothing to act on yet (no selection, or no drag started on
         // an element): the base scene stays.
         if !untouched {
@@ -175,7 +178,9 @@ impl Editor {
                         .map(|&v| output.mesh.vertices[v as usize])
                         .collect()
                 });
-                let weights = weights.map(|w| weights_after(&item.mesh, &w, &output.mesh));
+                let weights = weights.map(|w| {
+                    crate::deformers::poly_haul_falloff::weights_after(&item.mesh, &w, &output.mesh)
+                });
                 output = crate::poly_haul_mode_with(
                     &output.mesh,
                     &faces,
@@ -384,18 +389,4 @@ impl Editor {
         }
         Ok(())
     }
-}
-
-/// The falloff `weights` of `before`'s points, for the points of `after`, the
-/// same mesh with one side hauled. A point still in its place keeps its weight;
-/// one that moved goes by its number; a new one counts whole.
-fn weights_after(before: &crate::Mesh, weights: &[f64], after: &crate::Mesh) -> Vec<f64> {
-    let place = |p: &DVec3| p.to_array().map(f64::to_bits);
-    let known: std::collections::HashMap<_, _> =
-        before.vertices.iter().map(place).zip(weights).collect();
-    let weight = |(v, p): (usize, &DVec3)| {
-        let found = known.get(&place(p)).copied().or(weights.get(v));
-        found.copied().unwrap_or(1.)
-    };
-    after.vertices.iter().enumerate().map(weight).collect()
 }
