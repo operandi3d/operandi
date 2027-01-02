@@ -63,6 +63,16 @@ impl Test {
         self.frame(vec![]);
     }
 
+    fn drag(&mut self, from: Pos2, by: Vec2, held: Modifiers) {
+        self.frame(vec![Event::PointerMoved(from)]);
+        self.frame(vec![pointer(from, true, held)]);
+        for i in 1..=8 {
+            self.frame(vec![Event::PointerMoved(from + by * (i as f32 / 8.))]);
+        }
+        self.frame(vec![pointer(from + by, false, held)]);
+        self.frame(vec![]);
+    }
+
     fn rect(&self, name: &str) -> Option<Rect> {
         RECTS.with(|r| {
             let rects = r.borrow();
@@ -254,16 +264,31 @@ fn a_person_does_the_bevel_lesson_with_keys_and_the_mouse() {
     t.press(Key::B);
     assert_eq!(t.done(), 3, "{}", t.a.status);
     let from = middle + vec2(60., 60.);
-    t.frame(vec![Event::PointerMoved(from)]);
-    t.frame(vec![pointer(from, true, Modifiers::NONE)]);
-    for i in 1..=8 {
-        t.frame(vec![Event::PointerMoved(from + vec2(10., -10.) * i as f32)]);
-    }
-    let to = from + vec2(80., -80.);
-    t.frame(vec![pointer(to, false, Modifiers::NONE)]);
+    t.drag(from, vec2(80., 0.), Modifiers::NONE);
+    assert_eq!((t.done(), t.polygons()), (4, 10), "{}", t.a.status);
+    // Without Shift it is the same bevel, which the hint says.
+    t.drag(from, vec2(0., 120.), Modifiers::NONE);
+    assert_eq!((t.done(), t.polygons()), (4, 10), "{}", t.a.status);
+    let hint = t.a.tips.lessons.on.as_ref().unwrap().hint.clone();
+    assert!(
+        hint.as_ref().is_some_and(|h| h.contains("same bevel")),
+        "{hint:?}"
+    );
+    t.drag(from, vec2(0., -120.), Modifiers::NONE);
+    // Shift also makes the drag ten times faster, so this one goes too far.
+    t.drag(from, vec2(0., 120.), Modifiers::SHIFT);
+    assert_eq!((t.done(), t.polygons()), (4, 14), "{}", t.a.status);
+    let hint = t.a.tips.lessons.on.as_ref().unwrap().hint.clone();
+    assert!(
+        hint.as_ref().is_some_and(|h| h.contains("bottom")),
+        "{hint:?}"
+    );
+    t.a.execute("Undo");
+    t.frame(vec![]);
     t.frame(vec![]);
     assert_eq!((t.done(), t.polygons()), (4, 10), "{}", t.a.status);
-    t.press(Key::Q);
+    t.drag(from, vec2(0., 10.), Modifiers::SHIFT);
+    assert_eq!((t.done(), t.polygons()), (5, 14), "{}", t.a.status);
     assert!(t.a.tips.lessons.on.as_ref().unwrap().finished());
     t.click("Do It Again");
     assert_eq!((t.done(), t.polygons()), (0, 6));
@@ -302,7 +327,7 @@ fn show_me_undoes_itself_and_skip_step_goes_on() {
         t.click("Skip Step");
         assert_eq!(t.done(), step + 1, "{}", t.a.status);
     }
-    assert_eq!(t.polygons(), 10);
+    assert_eq!(t.polygons(), 14);
 }
 
 #[test]
@@ -321,7 +346,7 @@ fn show_me_goes_on_to_the_end_when_asked() {
         t.wait(2.);
         most = most.max(t.polygons());
     }
-    assert_eq!(most, 10, "the whole bevel was shown");
+    assert_eq!(most, 14, "both bevels were shown");
     assert!(t.on().showing(), "the result stays");
     t.click("My Turn");
     let on = t.a.tips.lessons.on.as_ref().unwrap();
@@ -777,15 +802,6 @@ fn a_falloff_and_a_mesh_stack_step_count() {
     assert!(off.missing(&seen).is_some());
 }
 
-/// Leonard's own lesson, in this format: two bevels in one go. It shows
-/// that a second drag with Shift can be written, checked and hinted at.
-#[test]
-fn a_rim_and_a_recess_can_be_written() {
-    let text = include_str!("rim_and_recess.json");
-    let lesson: Lesson = serde_json::from_str(text).unwrap();
-    assert_eq!(box_app().try_this_lesson(&lesson), Ok(()));
-}
-
 /// Going back gives the person's own scene as it was, not the rehearsal's.
 #[test]
 fn previous_step_brings_back_the_persons_own_scene() {
@@ -803,7 +819,6 @@ fn previous_step_brings_back_the_persons_own_scene() {
     assert_eq!(t.done(), 2, "{}", t.a.status);
     let two = t.a.editor.scene.clone();
     t.press(Key::B);
-    t.a.execute("tool.attr poly.bevel shift 0.3");
     t.a.execute("tool.attr poly.bevel inset 0.1");
     t.frame(vec![]);
     t.frame(vec![]);
@@ -926,14 +941,14 @@ fn a_drag_past_the_goal_does_not_finish_the_lesson() {
         t.click("Skip Step");
     }
     hold(&mut t, true);
-    bevel_to(&mut t, 0.3, 0.1);
+    bevel_to(&mut t, 0., 0.1);
     assert!(!t.on().finished(), "the button is still down");
-    bevel_to(&mut t, -0.3, 0.1);
+    bevel_to(&mut t, 0.3, 0.1);
     hold(&mut t, false);
     assert_eq!(t.done(), 3, "it went past");
-    assert!(t.on().hint.as_ref().is_some_and(|h| h.contains("sinks")));
+    assert!(t.on().hint.as_ref().is_some_and(|h| h.contains("rises")));
     hold(&mut t, true);
-    bevel_to(&mut t, 0.3, 0.1);
+    bevel_to(&mut t, 0., 0.1);
     assert!(!t.on().finished());
     hold(&mut t, false);
     assert!(t.on().finished(), "let go on the goal");
@@ -954,9 +969,9 @@ fn a_drag_past_a_step_keeps_where_it_began() {
     };
     assert_eq!((kept(&t), t.polygons()), (6, 6));
     hold(&mut t, true);
-    bevel_to(&mut t, 0.3, 0.1);
+    bevel_to(&mut t, 0., 0.1);
     assert_eq!(t.done(), 4, "a tick says it is far enough");
-    bevel_to(&mut t, -0.3, 0.1);
+    bevel_to(&mut t, 0.3, 0.1);
     assert_eq!(t.done(), 3);
     hold(&mut t, false);
     t.frame(vec![]);
@@ -966,4 +981,23 @@ fn a_drag_past_a_step_keeps_where_it_began() {
         "the page has: {}",
         t.done()
     );
+}
+
+/// Show Me's Shift-drag starts the next bevel on the one the person dragged.
+#[test]
+fn show_me_plays_a_shift_drag_after_the_persons_own() {
+    let mut t = Test::new(false);
+    t.start("Bevel");
+    for _ in 0..3 {
+        t.click("Skip Step");
+    }
+    let from = t.a.viewport_rect.center() + vec2(60., 160.);
+    t.drag(from, vec2(60., 0.), Modifiers::NONE);
+    assert_eq!((t.done(), t.polygons()), (4, 10), "{}", t.a.status);
+    t.click("Show Me");
+    for _ in 0..200 {
+        t.frame(vec![]);
+    }
+    assert!(t.on().showing());
+    assert_eq!(t.polygons(), 14, "{}", t.a.status);
 }
