@@ -242,6 +242,13 @@ pub enum SelKind {
         number: u32,
         percent: f64,
     },
+    /// Seeded vertex picks with no shared edge.
+    #[serde(rename = "operandi.nonAdjacentVertices.selop")]
+    NonAdjacentVertices {
+        number: u32,
+        percent: f64,
+        seed: u32,
+    },
     /// Seeded polygon picks that share no vertices or edges unless allowed.
     #[serde(rename = "operandi.nonAdjacent.selop")]
     NonAdjacent {
@@ -323,6 +330,13 @@ pub enum SelKind {
     /// many rings (MSS-113..116).
     #[serde(rename = "operandi.growShrink.selop")]
     GrowShrink { steps: i32 },
+    /// Repeat the pattern from the nearest seed, including ring zero.
+    #[serde(rename = "operandi.growPattern.selop")]
+    GrowPattern {
+        steps: u32,
+        offset: i32,
+        pattern: String,
+    },
     /// The outline of the polygon selection below (MSS-112).
     #[serde(rename = "operandi.boundaryEdges.selop")]
     BoundaryEdges {},
@@ -375,6 +389,7 @@ impl SelKind {
             Self::Symmetric { .. }
             | Self::ConditionalLoop(_)
             | Self::GrowShrink { .. }
+            | Self::GrowPattern { .. }
             | Self::BoundaryEdges {}
             | Self::Loop {}
             | Self::Ring {} => Blend::Override,
@@ -469,6 +484,14 @@ impl SelKind {
                     seed: 314159265,
                     number: 10,
                     percent: 50.,
+                },
+            ),
+            (
+                "Select Non-Adjacent Vertices",
+                SelKind::NonAdjacentVertices {
+                    number: 0,
+                    percent: 10.,
+                    seed: 0,
                 },
             ),
             (
@@ -600,6 +623,14 @@ impl SelKind {
                 SelKind::ConditionalLoop(Default::default()),
             ),
             ("Grow / Shrink", SelKind::GrowShrink { steps: 0 }),
+            (
+                "Grow with Pattern",
+                SelKind::GrowPattern {
+                    steps: 2,
+                    offset: 0,
+                    pattern: "10".into(),
+                },
+            ),
             ("Boundary Edges", SelKind::BoundaryEdges {}),
             ("Select Loop", SelKind::Loop {}),
             ("Select Ring", SelKind::Ring {}),
@@ -624,6 +655,7 @@ impl SelKind {
             Self::Normal { .. } => "Select by Normal",
             Self::Plane { .. } => "Select by Plane",
             Self::Distance { .. } => "Select by Distance",
+            Self::NonAdjacentVertices { .. } => "Select Non-Adjacent Vertices",
             Self::NonAdjacent { .. } => "Select Non-Adjacent Polygons",
             Self::RandomCount { .. } => "Select N Randomly",
             Self::RandomParts { .. } => "Select Random Parts",
@@ -639,6 +671,7 @@ impl SelKind {
             Self::Falloff { .. } => "Select by Falloff",
             Self::ConditionalLoop(_) => "Select Conditional Loop",
             Self::GrowShrink { .. } => "Grow / Shrink",
+            Self::GrowPattern { .. } => "Grow with Pattern",
             Self::BoundaryEdges {} => "Boundary Edges",
             Self::Loop {} => "Select Loop",
             Self::Ring {} => "Select Ring",
@@ -1048,6 +1081,7 @@ impl SelOp {
             | SelKind::Previous { .. }
             | SelKind::SelectionSet { .. }
             | SelKind::Random { .. }
+            | SelKind::NonAdjacentVertices { .. }
             | SelKind::NonAdjacent { .. }
             | SelKind::RandomCount { .. }
             | SelKind::RandomParts { .. } => self.set_picks(el),
@@ -1073,6 +1107,17 @@ impl SelOp {
             // MSS-112..116: they reshape the selection below.
             SelKind::GrowShrink { steps } => Ok(crate::meshops::meshop_grow_shrink::grow_shrink(
                 el.mesh, el.element, &el.edges, below, *steps,
+            )),
+            SelKind::GrowPattern {
+                steps,
+                offset,
+                pattern,
+            } => Ok(crate::meshops::meshop_grow_shrink::grow_by_pattern(
+                el.mesh,
+                el.element,
+                &el.edges,
+                below,
+                (*steps, *offset, pattern),
             )),
             SelKind::BoundaryEdges {} => Ok(crate::meshops::meshop_grow_shrink::boundary_edges(
                 el.mesh,
@@ -1114,6 +1159,27 @@ impl SelOp {
             }
         }
         Ok(el.of_polygons(&faces))
+    }
+
+    /// Select Non-Adjacent Vertices' picks.
+    fn non_adjacent_vertex_picks(&self, el: &Elements) -> Result<Vec<bool>> {
+        let mut points = vec![false; el.mesh.vertices.len()];
+        if let SelKind::NonAdjacentVertices {
+            number,
+            percent,
+            seed,
+        } = &self.kind
+        {
+            let options = crate::non_adjacent_vertices::NonAdjacentVertexOptions {
+                number: *number,
+                percentage: *percent,
+                seed: *seed,
+            };
+            for vertex in crate::non_adjacent_vertices::select(el.mesh, options)? {
+                points[vertex as usize] = true;
+            }
+        }
+        Ok(el.of_points(&points))
     }
 
     /// The kinds that pick by number, set or chance.
@@ -1219,6 +1285,7 @@ impl SelOp {
                     *o = crate::vertex_map_texture::random01(key) < p;
                 }
             }
+            SelKind::NonAdjacentVertices { .. } => out = self.non_adjacent_vertex_picks(el)?,
             SelKind::NonAdjacent { .. } => out = self.non_adjacent_picks(el)?,
             SelKind::RandomCount {
                 seed,
@@ -1890,6 +1957,12 @@ pub(crate) fn has_non_adjacent_selection(scene: &crate::Scene) -> bool {
     rows.any(|row| matches!(row.kind, SelKind::NonAdjacent { .. }))
 }
 
+/// Whether a scene has a Select Non-Adjacent Vertices row.
+pub(crate) fn has_non_adjacent_vertices(scene: &crate::Scene) -> bool {
+    let mut rows = scene.selection_items.items.iter();
+    rows.any(|row| matches!(row.kind, SelKind::NonAdjacentVertices { .. }))
+}
+
 /// Select Coplanar Polygons with Connect: Edges: grows from each polygon
 /// the selection below touches, across edges, to neighbors facing within
 /// `limit` of the seed.
@@ -1931,4 +2004,12 @@ fn coplanar_edge_walk(el: &Elements, below: &[bool], limit: f64) -> Vec<bool> {
         }
     }
     faces
+}
+
+pub(crate) fn has_grow_pattern(scene: &crate::Scene) -> bool {
+    scene
+        .selection_items
+        .items
+        .iter()
+        .any(|row| matches!(row.kind, SelKind::GrowPattern { .. }))
 }

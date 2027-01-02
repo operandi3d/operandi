@@ -130,6 +130,8 @@ mod active_task;
 mod actors;
 #[path = "add_deformer.rs"]
 mod add_deformer;
+#[path = "add_loop_selection.rs"]
+mod add_loop_selection;
 #[path = "add_loop_slide_options.rs"]
 mod add_loop_slide_options;
 #[path = "add_loop_split_options.rs"]
@@ -312,6 +314,8 @@ mod curve_generator;
 mod curve_in_mesh_tools_1868;
 #[path = "curve_point_delete.rs"]
 mod curve_point_delete;
+#[path = "curve_render.rs"]
+mod curve_render;
 #[path = "cycles_outputs.rs"]
 mod cycles_outputs;
 #[path = "cylinder_quad_grid.rs"]
@@ -360,6 +364,8 @@ mod duplicate_tools;
 mod duplicate_transform;
 #[path = "edge_bevel.rs"]
 mod edge_bevel;
+#[path = "edge_bevel_auto_weld.rs"]
+mod edge_bevel_auto_weld;
 #[path = "edge_bevel_bend.rs"]
 mod edge_bevel_bend;
 #[path = "edge_bevel_cap_edges.rs"]
@@ -406,6 +412,8 @@ mod edge_bevel_pushed_corner_uv;
 mod edge_bevel_roundness;
 #[path = "edge_bevel_smooth_corner.rs"]
 mod edge_bevel_smooth_corner;
+#[path = "edge_bevel_split_corner.rs"]
+mod edge_bevel_split_corner;
 #[path = "edge_bevel_square_kept_corner.rs"]
 mod edge_bevel_square_kept_corner;
 #[path = "edge_bevel_strip_material.rs"]
@@ -1112,6 +1120,7 @@ mod nits_batch_5;
 mod no_keyholes;
 #[path = "non_adjacent_selection.rs"]
 mod non_adjacent_selection;
+mod non_adjacent_vertices;
 #[path = "normal_bake_probe.rs"]
 mod normal_bake_probe;
 #[path = "numeric_session_guard.rs"]
@@ -1131,6 +1140,8 @@ mod one_point_polygon;
 mod onion_skins;
 #[path = "packed_mesh.rs"]
 mod packed_mesh;
+#[path = "paint_build_up.rs"]
+mod paint_build_up;
 #[path = "paint_identity.rs"]
 mod paint_identity;
 #[path = "paint_images.rs"]
@@ -1258,6 +1269,8 @@ mod physics_job;
 mod physics_liquid_asleep;
 #[path = "physics_liquid_field.rs"]
 mod physics_liquid_field;
+#[path = "physics_liquid_interface.rs"]
+mod physics_liquid_interface;
 #[path = "physics_liquid_source.rs"]
 mod physics_liquid_source;
 #[path = "physics_liquid_take.rs"]
@@ -1324,6 +1337,8 @@ mod physics_smoke_emit_from;
 mod physics_smoke_tiles;
 #[path = "physics_soft_sand.rs"]
 mod physics_soft_sand;
+#[path = "physics_solid.rs"]
+mod physics_solid;
 #[path = "physics_solver_uses.rs"]
 mod physics_solver_uses;
 #[path = "physics_start_size.rs"]
@@ -1336,6 +1351,8 @@ mod physics_surface;
 mod physics_surface_blobs;
 #[path = "physics_surface_cache.rs"]
 mod physics_surface_cache;
+#[path = "physics_surface_stack.rs"]
+mod physics_surface_stack;
 #[path = "physics_surface_values.rs"]
 mod physics_surface_values;
 #[path = "physics_test_scenes.rs"]
@@ -1455,6 +1472,8 @@ mod push_apart;
 #[cfg(operandi_specs)]
 #[path = "quadruple_clean_spec.rs"]
 mod quadruple_clean_spec;
+#[path = "radial_align_surface.rs"]
+mod radial_align_surface;
 #[path = "ready_to_edit.rs"]
 mod ready_to_edit;
 #[path = "reference_item.rs"]
@@ -1545,11 +1564,23 @@ mod script_visibility_and_text_channels;
 mod scripts_gate;
 #[path = "sculpt_brush_engine.rs"]
 mod sculpt_brush_engine;
+#[path = "sculpt_center_pinch.rs"]
+mod sculpt_center_pinch;
+#[path = "sculpt_clay_build.rs"]
+mod sculpt_clay_build;
 #[cfg(operandi_specs)]
 #[path = "sculpt_feel_cases.rs"]
 mod sculpt_feel_cases;
+#[path = "sculpt_pen_pressure.rs"]
+mod sculpt_pen_pressure;
 #[path = "sculpt_selection.rs"]
 mod sculpt_selection;
+#[path = "sculpt_smooth_limit.rs"]
+mod sculpt_smooth_limit;
+#[path = "sculpt_spin_time.rs"]
+mod sculpt_spin_time;
+#[path = "sculpt_support.rs"]
+mod sculpt_support;
 #[path = "section_cut_geometry.rs"]
 mod section_cut_geometry;
 #[path = "section_cut_items.rs"]
@@ -1652,6 +1683,8 @@ mod spike_numeric;
 #[cfg(operandi_specs)]
 #[path = "spikey_clean_spec.rs"]
 mod spikey_clean_spec;
+#[path = "spiral_step.rs"]
+mod spiral_step;
 #[path = "splat_deformers.rs"]
 mod splat_deformers;
 #[path = "splat_items.rs"]

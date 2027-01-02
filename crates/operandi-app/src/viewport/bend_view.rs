@@ -9,6 +9,7 @@
 //! layer, in any selection mode (BN-30/31), and the same drag then bends
 //! as the ring does (BRD-20/21). There is no haul row (§3, G2).
 use super::*;
+use crate::handle_tips::{CTRL_TURNS, HandleTip};
 
 /// The ring's radius on screen at Handle Scale 1: the Rotate ring's
 /// (BN-12, `rotation_ring`).
@@ -130,16 +131,26 @@ impl Operandi {
 
     /// UIC-05: what dragging the handle under the pointer does (the
     /// reference's handle tooltips, BRD-01 and BN-22).
-    pub(crate) fn bend_tooltip(&self, pos: Pos2, r: Rect) -> Option<&'static str> {
+    pub(crate) fn bend_tooltip(&self, pos: Pos2, r: Rect) -> Option<HandleTip> {
         Some(match self.bend_hit(pos, r)? {
-            BendPart::Ring => {
-                "Angle handle. Drag here to bend positions. Ctrl-drag: turn in steps of Rotation Snap Angle."
-            }
-            BendPart::SpineEnd => {
-                "Spine handle. Drag here to move spine vector. Ctrl-drag: keep to one work-plane axis."
-            }
+            BendPart::Ring => HandleTip::new("Angle", "Drag: bend the selection").and(CTRL_TURNS),
+            BendPart::SpineEnd => HandleTip::new("Spine", "Drag: move the end of the spine")
+                .and("Ctrl-drag: keep to one work-plane axis"),
             BendPart::Centre => return None,
         })
+    }
+
+    /// Where Bend's handles can be grabbed.
+    pub(super) fn bend_places(&self, r: Rect) -> Vec<Pos2> {
+        let Some(params) = self.bend_params() else {
+            return Vec::new();
+        };
+        let on_ring = |at: &Pos2| self.bend_hit(*at, r) == Some(BendPart::Ring);
+        let ring = self.bend_ring(&params, r).into_iter().find(on_ring);
+        self.bend_spine_end(&params, r)
+            .into_iter()
+            .chain(ring)
+            .collect()
     }
 
     /// Where a press at `pos` puts the centre (BN-30/30a/31): the shared

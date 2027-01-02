@@ -154,6 +154,10 @@ pub(crate) struct Tips {
     /// Every tip already shown; `None` until the first shows, and in a
     /// file an earlier build wrote.
     pub seen: Option<Vec<String>>,
+    /// How much a lesson says (tips_window/lesson.rs).
+    pub lesson_detail: crate::window_layout::tips_window::Detail,
+    /// The lessons done to the end, by file name.
+    pub lessons_done: Vec<String>,
 }
 impl crate::prefs_file::PrefsFile for Tips {
     const INVALID: &'static str = "Invalid tips file";
@@ -162,7 +166,7 @@ impl crate::prefs_file::PrefsFile for Tips {
     }
 }
 
-fn mode_name(mode: Mode) -> &'static str {
+pub(crate) fn mode_name(mode: Mode) -> &'static str {
     match mode {
         Mode::Vertex => "Vertices",
         Mode::Edge => "Edges",

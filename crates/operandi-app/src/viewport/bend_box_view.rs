@@ -24,6 +24,7 @@
 use super::deform_box_view::outline;
 use super::*;
 use crate::controls::percent_snap;
+use crate::handle_tips::{CTRL_TURNS, HandleTip};
 use crate::viewport::bend_box_home::{BendHome, ShownBend};
 use operandi_core::{BendBoxOptions, BendRings};
 
@@ -128,7 +129,7 @@ fn current_first(rings: &BendRings) -> impl Iterator<Item = usize> + '_ {
 }
 
 impl Operandi {
-    fn on_screen(&self, at: DVec3, r: Rect) -> Option<Pos2> {
+    pub(super) fn on_screen(&self, at: DVec3, r: Rect) -> Option<Pos2> {
         self.camera.project(at, r).map(|(p, _)| p)
     }
 
@@ -263,37 +264,66 @@ impl Operandi {
         self.bend_curve_hit(&b, pos, r).map(BoxPart::Curve)
     }
 
+    /// Where DForm's handles can be grabbed.
+    pub(super) fn bend_box_places(&self, r: Rect) -> Vec<Pos2> {
+        let Some(b) = self.shown_bend() else {
+            return Vec::new();
+        };
+        let mut places: Vec<Pos2> = self
+            .bend_box_ball(&b, r)
+            .and_then(|at| self.on_screen(at, r))
+            .into_iter()
+            .collect();
+        for i in 0..b.options.rings.list.len() {
+            let size = self.bend_size_square(&b, i, r);
+            let points = size.into_iter().chain([b.ring_middle(i)]);
+            places.extend(points.filter_map(|at| self.on_screen(at, r)));
+            let on_line = |at: &Pos2| self.bend_box_hit(*at, r) == Some(BoxPart::Turn(i));
+            places.extend(self.bend_box_ring(&b, i, r).into_iter().find(on_line));
+        }
+        let curve = self.bend_curve(&b, r).into_iter().map(|(_, at)| at);
+        let mut free =
+            curve.filter(|at| matches!(self.bend_box_hit(*at, r), Some(BoxPart::Curve(_))));
+        places.extend(free.next());
+        places
+    }
+
     /// UIC-05: what dragging the handle under the pointer does.
-    pub(crate) fn bend_box_tooltip(&self, pos: Pos2, r: Rect) -> Option<&'static str> {
+    pub(crate) fn bend_box_tooltip(&self, pos: Pos2, r: Rect) -> Option<HandleTip> {
         let part = self.bend_box_hit(pos, r)?;
         let o = self.shown_bend()?.options;
+        const STEPS: &str = "Ctrl-drag: steps of 5 %";
         Some(match part {
-            BoxPart::Strength => {
-                "Strength: drag to bend. Ctrl-drag: turn in steps of Rotation Snap Angle."
-            }
+            BoxPart::Strength => HandleTip::new("Strength", "Drag: bend").and(CTRL_TURNS),
             BoxPart::Size(_) => {
-                "Size: drag out or in to make the mesh wider or narrower at this ring. Ctrl-drag: steps of 5 %."
+                HandleTip::new("Size", "Drag: make the mesh wider or narrower at this ring")
+                    .and(STEPS)
             }
-            BoxPart::Middle(i) if o.rings.is_end(i) => {
-                "Box end: drag along the box to set where the bend starts or stops. Ctrl-drag: steps of 5 % of the box."
-            }
+            BoxPart::Middle(i) if o.rings.is_end(i) => HandleTip::new(
+                if i == 0 { "Bend Start" } else { "Bend End" },
+                "Drag: slide it along the box",
+            )
+            .and(STEPS),
             BoxPart::Middle(_) => {
-                "Ring: drag to slide it along the curve. Ctrl-drag: steps of 5 %."
+                HandleTip::new("Ring", "Drag: slide it along the curve").and(STEPS)
             }
             BoxPart::Turn(i) => match turning(&o, i) {
                 Turning::Direction => {
-                    "Direction: drag round to turn the way it bends. Ctrl-drag: turn in steps of Rotation Snap Angle."
+                    HandleTip::new("Direction", "Drag around: turn the way it bends")
                 }
-                Turning::FromHere => {
-                    "Turn: drag round to bend another way from this ring on; half round makes an S. Ctrl-drag: turn in steps of Rotation Snap Angle."
-                }
+                Turning::FromHere => HandleTip::new(
+                    "Turn",
+                    "Drag around: bend another way from this ring on; half round makes an S",
+                ),
                 Turning::Twist => {
-                    "Twist: drag round to twist the mesh at this ring. Ctrl-drag: turn in steps of Rotation Snap Angle."
+                    HandleTip::new("Twist", "Drag around: twist the mesh at this ring")
                 }
-            },
-            BoxPart::Curve(_) => {
-                "Curve: drag to move the whole box. Double-click to add a ring here."
             }
+            .and(CTRL_TURNS),
+            BoxPart::Curve(_) => HandleTip::new(
+                "Curve",
+                "Drag: move the whole box · Double-click: add a ring here",
+            ),
             BoxPart::Off => return None,
         })
     }
@@ -699,7 +729,7 @@ impl Operandi {
 }
 
 /// Whether `pos` is inside the closed screen line `ring` or near it.
-fn near_ring(ring: &[Pos2], pos: Pos2) -> bool {
+pub(super) fn near_ring(ring: &[Pos2], pos: Pos2) -> bool {
     let mut inside = false;
     for s in ring.windows(2) {
         let (a, b) = (s[0], s[1]);
