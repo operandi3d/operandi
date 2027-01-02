@@ -1680,6 +1680,7 @@ mod smoothing_groups;
 mod solid_sketch_symmetry;
 #[path = "solid_sketch_tool.rs"]
 mod solid_sketch_tool;
+mod spacing_selection;
 #[path = "spike_numeric.rs"]
 mod spike_numeric;
 #[cfg(operandi_specs)]

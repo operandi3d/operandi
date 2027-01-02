@@ -30,6 +30,8 @@ use crate::{Mesh, Result};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
+pub mod spacing;
+
 /// Reserved polygon set names start with this (not typeable).
 const GROUP_PREFIX: &str = "\u{1}meshop:";
 
@@ -257,6 +259,12 @@ pub enum SelKind {
         allow_shared_vertex: bool,
         seed: u32,
     },
+    #[serde(rename = "operandi.polygonsBySpacing.selop")]
+    PolygonsBySpacing(spacing::Options),
+    #[serde(rename = "operandi.verticesBySpacing.selop")]
+    VerticesBySpacing(spacing::Options),
+    #[serde(rename = "operandi.polygonIslandsBySpacing.selop")]
+    PolygonIslandsBySpacing(spacing::Options),
     /// Every element of randomly chosen parts (connected polygon islands),
     /// each part with `chance` percent.
     #[serde(rename = "operandi.randomParts.selop")]
@@ -504,7 +512,19 @@ impl SelKind {
                 },
             ),
             (
-                "Select Random Parts",
+                spacing::Target::Polygons.label(),
+                Self::PolygonsBySpacing(Default::default()),
+            ),
+            (
+                spacing::Target::Vertices.label(),
+                Self::VerticesBySpacing(Default::default()),
+            ),
+            (
+                spacing::Target::PolygonIslands.label(),
+                Self::PolygonIslandsBySpacing(Default::default()),
+            ),
+            (
+                "Select Random Polygon Island",
                 SelKind::RandomParts {
                     seed: 314159265,
                     chance: 50.,
@@ -658,7 +678,10 @@ impl SelKind {
             Self::NonAdjacentVertices { .. } => "Select Non-Adjacent Vertices",
             Self::NonAdjacent { .. } => "Select Non-Adjacent Polygons",
             Self::RandomCount { .. } => "Select N Randomly",
-            Self::RandomParts { .. } => "Select Random Parts",
+            Self::PolygonsBySpacing(_) => spacing::Target::Polygons.label(),
+            Self::VerticesBySpacing(_) => spacing::Target::Vertices.label(),
+            Self::PolygonIslandsBySpacing(_) => spacing::Target::PolygonIslands.label(),
+            Self::RandomParts { .. } => "Select Random Polygon Island",
             Self::VertexEdges { .. } => "Select Vertices by Edge Count",
             Self::Symmetric { .. } => "Select Symmetric",
             Self::UvSeam { .. } => "Select Edges by UV Seam",
@@ -701,6 +724,9 @@ impl SelKind {
                 | Self::EdgeLength { .. }
                 | Self::Normal { .. }
                 | Self::Plane { .. }
+                | Self::PolygonsBySpacing(_)
+                | Self::VerticesBySpacing(_)
+                | Self::PolygonIslandsBySpacing(_)
                 | Self::Distance { .. }
                 | Self::Symmetric { .. }
                 | Self::Coplanar { .. }
@@ -1075,6 +1101,11 @@ impl SelOp {
     /// `below` is the selection so far (Symmetric mirrors it).
     fn picks(&self, el: &Elements, below: &[bool], space: &MeasureSpace) -> Result<Vec<bool>> {
         match &self.kind {
+            SelKind::PolygonsBySpacing(options) => el.spaced(spacing::Target::Polygons, *options),
+            SelKind::VerticesBySpacing(options) => el.spaced(spacing::Target::Vertices, *options),
+            SelKind::PolygonIslandsBySpacing(options) => {
+                el.spaced(spacing::Target::PolygonIslands, *options)
+            }
             SelKind::Index { .. }
             | SelKind::Range { .. }
             | SelKind::Pattern { .. }
@@ -1312,7 +1343,7 @@ impl SelOp {
                 }
             }
             SelKind::RandomParts { seed, chance } => {
-                finite(&[*chance], "Select Random Parts")?;
+                finite(&[*chance], "Select Random Polygon Island")?;
                 let (part, count) = el.parts();
                 let p = chance.clamp(0., 100.) / 100.;
                 let chosen: Vec<bool> = (0..count)
