@@ -636,7 +636,7 @@ pub(super) const COMMANDS: &[Entry] = &[
             "Map a channel on an item node, one undo step: as:input lets the graph drive it, as:output lets the graph read it, as:none removes the port and its wires. A channel can be both: its output then gives the value its input sets; side: takes off just one of the two. The mapping is the node's, the same on every Schematic page. Refused with the reason when it is already mapped on that side or would remove a locked wire.",
             &[
             jopt("level", "string", "The graph level: rig (the default) or stack:<mesh id>, a Mesh Stack graph."),
-            jreq("node", "string", "The node: item:<id>, or on a stack level op:<step id> (a step's value)."),
+            jreq("node", "string", "The node: item:<id> (a later node of it: item:<id>#<n>), or on a stack level op:<step id> (a step's value)."),
             jreq("channel", "string", "The channel: pos, pos.X, world, a user channel's name, or a step value's key (count, size.X)."),
             jreq("as", "string", "input, output or none."),
             jopt("side", "string", "With as:none, the side to take off: input or output (default both)."),
@@ -646,6 +646,33 @@ pub(super) const COMMANDS: &[Entry] = &[
         .undo()
         .operandi()
         .example("operandi.graph.map node:item:3 channel:pos as:input"),
+    script("operandi.graph.splitNode", Items, "Splits an item's node in two: one keeps the inputs, the other takes the outputs (node graph, NG-14a).")
+        .on_editor(
+            "Split an item's Schematic node, one undo step: a second node of the item (item:<id>#2) takes its outputs with their wires, so the graph runs one way instead of through one busy node. It comes beside the node on every page that shows it. The item, its values and the rig's result don't change. Refused when the node has ports on one side only. On a Mesh Stack graph a step splits the same way: op:<id> takes the mesh, op:<id>#2 gives it.",
+            &[jopt("level", "string", "The graph level: rig (the default) or stack:<mesh id>, a Mesh Stack graph."), jreq("node", "string", "The node: item:<id>, a later node of it, item:<id>#<n>, or on a stack level a step, op:<id>.")],
+            crate::rigging::item_nodes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.graph.splitNode node:item:3"),
+    script("operandi.graph.joinNode", Items, "Puts an item's split nodes back together (node graph, NG-14a).")
+        .on_editor(
+            "Join nodes of one item, one undo step: a later node (item:<id>#<n>) gives its ports and wires back to the item's first node and goes; item:<id> takes back all of them.",
+            &[jopt("level", "string", "The graph level: rig (the default) or stack:<mesh id>, a Mesh Stack graph."), jreq("node", "string", "The node: item:<id>#<n>, or item:<id> for all of the item's nodes; on a stack level op:<id>.")],
+            crate::rigging::item_nodes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.graph.joinNode node:item:3#2"),
+    script("operandi.graph.removeNode", Items, "Deletes a later node of an item with its wires; the item and its other nodes stay (node graph, NG-14a).")
+        .on_editor(
+            "Delete a second or later node of an item (item:<id>#<n>) from the rig level, one undo step: its ports and their wires go, the item and its other nodes stay. On a Mesh Stack graph the step's first node takes the ports back: a step always gives its mesh.",
+            &[jopt("level", "string", "The graph level: rig (the default) or stack:<mesh id>, a Mesh Stack graph."), jreq("node", "string", "The node: item:<id>#<n>, or on a stack level op:<id>#<n>.")],
+            crate::rigging::item_nodes::run,
+        )
+        .undo()
+        .operandi()
+        .example("operandi.graph.removeNode node:item:3#2"),
     script("operandi.graph.group", Items, "Puts two or more nodes of the rig level into a new group, where they were (node graph, NG-53, NG-215).")
         .on_editor(
             "Group the nodes, one undo step: nodes (and groups) that sit in the same group, or at the top, go into a new group there. The group's ports follow from the wires that cross its edge (NG-59), so the result never changes. Refused with fewer than two nodes or nodes from different groups. On a Node Material's graph the group is a MaterialX node graph, which can't hold another group or a surface.",

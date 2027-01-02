@@ -1,4 +1,4 @@
-<!-- help-ids: Schematic, operandi.rig.schematicView, operandi.rig.workspaceAdd, operandi.rig.workspaceRename, operandi.rig.workspaceClear, operandi.rig.workspaceRemove, operandi.rig.workspaces, operandi.rig.schematicPlace, operandi.rig.schematicRemove, operandi.rig.schematicArrange, operandi.rig.schematicFit, operandi.rig.schematic, operandi.graph.openLevel, operandi.graph.levelUp, operandi.graph.followSelection, operandi.graph.newWindow, operandi.graph.panels, operandi.graph.tool, operandi.graph.pin, operandi.graph.pinSelection, operandi.graph.arrangeSafeZone, operandi.nodes.removeFromPage, operandi.nodes.addToPage, operandi.rig.schematicFlow, operandi.rig.schematicDisplay, operandi.graph.orientation, operandi.graph.display ; template: panel ; since: 0.1.0 -->
+<!-- help-ids: Schematic, operandi.rig.schematicView, operandi.rig.workspaceAdd, operandi.rig.workspaceRename, operandi.rig.workspaceClear, operandi.rig.workspaceRemove, operandi.rig.workspaces, operandi.rig.schematicPlace, operandi.rig.schematicRemove, operandi.rig.schematicArrange, operandi.rig.schematicFit, operandi.rig.schematic, operandi.graph.openLevel, operandi.graph.levelUp, operandi.graph.followSelection, operandi.graph.newWindow, operandi.graph.panels, operandi.graph.tool, operandi.graph.pin, operandi.graph.pinSelection, operandi.graph.arrangeSafeZone, operandi.graph.splitNode, operandi.graph.joinNode, operandi.graph.removeNode, operandi.nodes.removeFromPage, operandi.nodes.addToPage, operandi.rig.schematicFlow, operandi.rig.schematicDisplay, operandi.graph.orientation, operandi.graph.display ; template: panel ; since: 0.1.0 -->
 # Schematic
 
 The Schematic shows your rig as boxes and wires: items and rig pieces (constraints, relationship links, modifiers) as nodes, and the channels they pass between them as wires. A plain link, where one channel simply copies another, is just a wire from one item to the other; delete the wire to remove the link. Open it with Animate > Schematic, or show it in a viewport zone (see [Viewport zones](../interface/windows-pie.md)).
@@ -100,6 +100,21 @@ A scene with a rig but no workspace yet shows everything on one page called **Wo
 Added nodes land in the middle of the view, laid out together, and a line at the bottom of the page says what was added. Nodes already on the page aren't added twice.
 
 A port with a ring around it has a wire to a node that isn't on this page. Hover it to see which, and double-click it to bring that node onto the page beside this one.
+
+## Split an item's node
+
+An item that is driven by one node and drives another has wires on both sides. To let the graph run one way, give its outputs a node of their own:
+
+1. Right-click the item's node and choose **Split Node**. It's greyed when the node has ports on one side only.
+2. The node keeps its inputs. A second node of the same item, beside it, takes the outputs with their wires.
+3. Move either one where it reads best. **Arrange** follows the wires, so when nothing else joins the two parts it puts them in two rows, one under the other.
+
+Both nodes stand for the same item, so nothing in the scene changes: same values, same result. Each shows its number after the item's name, such as **Wheel (1)** and **Wheel (2)**. Point at one to light the others. Selecting one selects the item.
+
+- Each node has its own ports. An output can be on several of an item's nodes; an input can be on one only, as a channel takes one wire.
+- **Join Nodes** in the same menu puts a node's ports and wires back into the first one. On the first node it takes back all of them.
+- **Delete** on a second or later node removes that node and its wires from every page. The item and its other nodes stay.
+- A Mesh Stack unfolds from the item's first node. Its steps split the same way: see [Split a step's node](../panels/mesh-stack-graph.md#split-a-steps-node).
 
 ## Show and hide items with an option
 

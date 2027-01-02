@@ -142,6 +142,7 @@ fn mesh_coming_in(
             next_id: stack.next_id,
             layout: Default::default(),
             elbows: Vec::new(),
+            step_nodes: Vec::new(),
         }),
         ..crate::ItemData::clone(item)
     };

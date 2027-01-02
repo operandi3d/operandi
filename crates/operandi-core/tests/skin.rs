@@ -57,6 +57,7 @@ fn arm(w: f64, interpolation: u32) -> Arm {
     item.mesh_stack = Some(MeshStack {
         layout: Default::default(),
         elbows: Vec::new(),
+        step_nodes: Vec::new(),
         ops: vec![MeshOp {
             name: None,
             id: 0,
@@ -273,6 +274,7 @@ fn sk52_skinning_fifty_thousand_points_on_sixty_joints() {
     item.mesh_stack = Some(MeshStack {
         layout: Default::default(),
         elbows: Vec::new(),
+        step_nodes: Vec::new(),
         ops: vec![MeshOp {
             name: None,
             id: 0,

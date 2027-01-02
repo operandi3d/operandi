@@ -24,7 +24,7 @@ use serde_json::Value;
 use crate::Editor;
 use crate::rig_schematic::{self, Schematic};
 use crate::rigging::graph_query::{level_arg, nodes_arg, page_arg, split_port};
-use crate::rigging::{graph_connect, graph_delete, graph_names, rig, schematic_elbows};
+use crate::rigging::{graph_connect, graph_delete, graph_names, item_nodes, rig, schematic_elbows};
 use crate::schematic_layout::Metrics;
 use crate::schematic_pages::{self, PageId};
 use crate::stack_level;
@@ -322,8 +322,8 @@ fn add(e: &Editor, a: &Args) -> Result<Plan, String> {
             format!("piece:{}", e.scene.next_id)
         }
         (None, Some(target)) => {
-            let found = match target.strip_prefix("item:").and_then(|i| i.parse().ok()) {
-                Some(id) => e.scene.item(id).is_some(),
+            let found = match item_nodes::parse(target) {
+                Some((id, n)) => item_nodes::exists(&e.scene, id, n),
                 None => level(e).nodes.iter().any(|n| n.key == target),
             };
             if !found {
@@ -485,10 +485,7 @@ fn set(e: &Editor, a: &Args) -> Result<Plan, String> {
             )],
         ));
     }
-    let Some(item) = node
-        .strip_prefix("item:")
-        .and_then(|i| i.parse::<u64>().ok())
-    else {
+    let Some(item) = item_nodes::item_of(node) else {
         return Err(format!(
             "{node} has no own values to set: wire its inputs, or use graph.setting"
         ));

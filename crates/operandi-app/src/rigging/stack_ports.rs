@@ -23,6 +23,10 @@ pub(super) type RigView = std::cell::OnceCell<operandi_core::rig_schematic::Sche
 /// ports of the left column (NG-467).
 fn add_sides(n: &StackNode) -> &'static [Side] {
     match n.role {
+        // A split step takes values on one node and gives them on the
+        // other (NG-14a).
+        "step" if n.outputs.is_empty() => &[Side::Input],
+        "step" if n.inputs.is_empty() => &[Side::Output],
         "step" => &[Side::Input, Side::Output],
         _ => &[],
     }
@@ -149,11 +153,7 @@ fn scope(g: &StackGraph, node: &StackNode, input: bool) -> Option<(u64, StackSco
             .map(|p| p.name.clone())
             .collect::<Vec<_>>()
     };
-    if let Some(op) = node
-        .key
-        .strip_prefix("op:")
-        .and_then(|i| i.parse::<u64>().ok())
-    {
+    if let Some(op) = operandi_core::stack_split::step_of(&node.key) {
         let s = StackScope {
             level,
             node: node.key.clone(),
@@ -176,6 +176,7 @@ fn pick(g: &StackGraph, port: &PortRef, line: Option<String>, at: Pos2) -> Optio
     let (item, stack, taken) = scope(g, node, input)?;
     Some(ChannelPick {
         item,
+        number: operandi_core::rigging::item_nodes::FIRST,
         input,
         line,
         wire: None,

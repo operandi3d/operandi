@@ -25,6 +25,7 @@
 //! the op. A loop is refused when made and broken on load (SAFE-07); a
 //! link to a deleted item fails only that op (SAFE-08); hidden items
 //! evaluate as usual (SAFE-09).
+use super::stack_split::StepNodes;
 use crate::merge_sources::MeshLayer;
 use crate::meshop_selection::SelOp;
 use crate::meshop_selection_items::SelLink;
@@ -64,6 +65,10 @@ pub struct MeshStack {
     /// units (NG-135c). Layout only, as `layout`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub elbows: Vec<WireElbows>,
+    /// The steps with two nodes on the graph (`stack_split.rs`, NG-14a).
+    /// Layout only, as `layout`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub step_nodes: Vec<StepNodes>,
 }
 impl Default for MeshStack {
     fn default() -> Self {
@@ -72,6 +77,7 @@ impl Default for MeshStack {
             next_id: 1,
             layout: Default::default(),
             elbows: Vec::new(),
+            step_nodes: Vec::new(),
         }
     }
 }
@@ -91,6 +97,8 @@ struct SavedStack {
     layout: std::collections::BTreeMap<String, [f32; 2]>,
     #[serde(default)]
     elbows: Vec<WireElbows>,
+    #[serde(default)]
+    step_nodes: Vec<StepNodes>,
 }
 impl From<SavedStack> for MeshStack {
     fn from(saved: SavedStack) -> Self {
@@ -99,6 +107,7 @@ impl From<SavedStack> for MeshStack {
             mut next_id,
             layout,
             elbows,
+            step_nodes,
         } = saved;
         if let Some(op) = ops.iter_mut().find(|o| o.id == 0) {
             next_id = next_id.max(1);
@@ -124,6 +133,7 @@ impl From<SavedStack> for MeshStack {
             next_id,
             layout,
             elbows,
+            step_nodes,
         }
     }
 }
@@ -2250,6 +2260,7 @@ mod tests {
         MeshStack {
             layout: Default::default(),
             elbows: Vec::new(),
+            step_nodes: Vec::new(),
             ops: kinds
                 .into_iter()
                 .enumerate()
@@ -2404,6 +2415,7 @@ mod tests {
         let s = MeshStack {
             layout: Default::default(),
             elbows: Vec::new(),
+            step_nodes: Vec::new(),
             ops: vec![op],
             next_id: 1,
         };

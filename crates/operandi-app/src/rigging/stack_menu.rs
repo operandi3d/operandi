@@ -8,7 +8,7 @@
 //! - a step: Freeze (bake it and every step below it into the Base Mesh;
 //!   later steps stay live), Duplicate and Freeze, Turn Off or Turn On
 //!   (the list's eye; every selected step when it is one of them),
-//!   Delete;
+//!   Split Node or Join Nodes (NG-14a, `schematic_split.rs`), Delete;
 //! - the Base Mesh: Freeze All (bake every step that runs into it);
 //! - a selection or falloff row: Unlink;
 //! - the background, the Base Mesh and a step: Add Step… / Add Step
@@ -18,6 +18,7 @@
 use crate::*;
 use eframe::egui::Ui;
 use operandi_core::stack_level::{BASE, StackGraph, StackNode, end_node};
+use operandi_core::stack_split;
 use std::collections::BTreeSet;
 
 /// The tooltip under Freeze, naming the spec's action.
@@ -93,7 +94,7 @@ impl Operandi {
     /// For a Stash step's node: whether it holds a mesh; `None` for any
     /// other node (NG-288a).
     fn stash_state(&self, item: u64, key: &str) -> Option<bool> {
-        let id: u64 = key.strip_prefix("op:")?.parse().ok()?;
+        let id = stack_split::step_of(key)?;
         let op = self
             .editor
             .scene
@@ -147,6 +148,7 @@ fn stash_entries(
 /// Stores the mesh coming into Stash step `key` (`op:<id>`), or forgets
 /// it (`clear`), one undo step (NG-288a).
 pub(super) fn stash_line(item: u64, key: &str, clear: bool) -> String {
+    let key = stack_split::first(key);
     let op = key.strip_prefix("op:").unwrap_or(key);
     let clear = if clear { " clear:true" } else { "" };
     format!("deformer.stash deformer:op:{item}:{op}{clear}")
@@ -180,6 +182,10 @@ fn menu_entries(
                 return true;
             }
             ui.separator();
+            if let Some(line) = super::schematic_split::step_entry(ui, g, n) {
+                lines.push(line);
+                return true;
+            }
             let (label, tip) = if turned_on(n) {
                 ("Turn Off", "Pass the mesh through unchanged")
             } else {
@@ -198,7 +204,11 @@ fn menu_entries(
             }
             if ui
                 .button("Delete")
-                .on_hover_text("operandi.graph.delete")
+                .on_hover_text(if stack_split::is_second(&n.key) {
+                    "This node only: the step stays, and its first node takes the ports back\noperandi.graph.delete"
+                } else {
+                    "operandi.graph.delete"
+                })
                 .clicked()
             {
                 lines.push(delete(&n.key));
@@ -238,6 +248,7 @@ fn menu_entries(
 /// Freezes step `key` (`op:<id>`) of `item` and every step below it:
 /// the Mesh Stack list's Freeze line, one undo step (NG-288).
 pub(super) fn freeze_line(item: u64, key: &str) -> String {
+    let key = stack_split::first(key);
     let op = key.strip_prefix("op:").unwrap_or(key);
     format!("deformer.freeze deformer:op:{item}:{op}")
 }
@@ -263,11 +274,17 @@ pub(super) fn enable_lines(
     n: &StackNode,
 ) -> Vec<String> {
     let all = selected.contains(&n.key);
-    g.nodes
+    let mut steps: Vec<u64> = g
+        .nodes
         .iter()
         .filter(|s| s.role == "step" && turned_on(s) == turned_on(n))
         .filter(|s| s.key == n.key || (all && selected.contains(&s.key)))
-        .filter_map(|s| s.key.strip_prefix("op:"))
+        .filter_map(|s| stack_split::step_of(&s.key))
+        .collect();
+    // A split step's two nodes follow each other (NG-14a).
+    steps.dedup();
+    steps
+        .into_iter()
         .map(|op| {
             format!(
                 "{ENABLE} deformer:op:{}:{op} enable:{}",

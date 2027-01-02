@@ -394,6 +394,18 @@ fn badge_room(b: &CanvasBox) -> f32 {
     })
 }
 
+/// The room a card's whole name leaves for what sits at its header's
+/// right end, in page units: a count of up to two digits, or the padlock.
+pub(crate) fn mark_end_room(count: bool, locked: bool) -> f32 {
+    if count {
+        (2. * BADGE_TEXT * BADGE_CHAR_W + 2. * BADGE_PAD).max(BADGE_H) + TITLE_GAP
+    } else if locked {
+        LOCK_ROOM
+    } else {
+        0.
+    }
+}
+
 /// The badge's pill colour on a box looking like `look`, `mark` being the
 /// card's mark colour.
 pub(super) fn badge_fill(look: &super::model::BoxLook, mark: Color32) -> Color32 {

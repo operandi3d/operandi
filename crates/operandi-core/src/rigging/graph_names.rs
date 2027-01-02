@@ -35,7 +35,8 @@ fn named(e: &Editor) -> Vec<(String, String)> {
     // Every item can be a node on a page (NG-12), wired or not.
     for item in &e.scene.items {
         let key = format!("item:{}", item.id);
-        if !all.iter().any(|(k, _)| *k == key) {
+        // One with several nodes still answers to its own name (NG-14a).
+        if !all.iter().any(|(k, n)| *k == key && *n == item.name) {
             all.push((key, item.name.clone()));
         }
     }

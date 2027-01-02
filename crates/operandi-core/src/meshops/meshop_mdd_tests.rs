@@ -400,6 +400,7 @@ fn mdd_export_refuses_failed_or_topology_changing_stacks_before_publication() {
     e.scene.items[0].mesh_stack = Some(crate::mesh_stack::MeshStack {
         layout: Default::default(),
         elbows: Vec::new(),
+        step_nodes: Vec::new(),
         next_id: 2,
         ops: vec![MeshOp {
             id: 1,

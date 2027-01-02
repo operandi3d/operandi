@@ -102,7 +102,7 @@ pub(super) fn gather(scene: &Scene, model: &mut Schematic) {
     }
     let held = held(scene);
     let type_of = |node: &str, port: &str| {
-        let id = node.strip_prefix("item:").and_then(|i| i.parse().ok());
+        let id = crate::rigging::item_nodes::item_of(node);
         id.map(|id| item_channel_type(scene, id, port))
     };
     let mut gone = BTreeSet::new();

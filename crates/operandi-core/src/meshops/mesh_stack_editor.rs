@@ -833,6 +833,7 @@ impl Editor {
         let below = MeshStack {
             layout: Default::default(),
             elbows: Vec::new(),
+            step_nodes: Vec::new(),
             ops: stack.ops[..=i].to_vec(),
             next_id: stack.next_id,
         };
@@ -865,6 +866,7 @@ impl Editor {
         let rest = (!above.is_empty()).then_some(MeshStack {
             layout: Default::default(),
             elbows: Vec::new(),
+            step_nodes: stack.step_nodes.clone(),
             ops: above,
             next_id,
         });

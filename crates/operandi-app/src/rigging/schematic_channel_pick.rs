@@ -16,6 +16,7 @@ use crate::*;
 use operandi_core::nodes::graph_model::{Direction, PortType};
 use operandi_core::rig_schematic::{self, Schematic, driver_projection};
 use operandi_core::rigging::composed_ports;
+use operandi_core::rigging::item_nodes;
 use operandi_core::rigging::rig_port_types::{TRANSFORM_GROUPS, item_channel_type};
 use operandi_core::rigging::wire_loops::Loops;
 use operandi_core::schematic_layout::ADD;
@@ -25,6 +26,8 @@ use operandi_core::schematic_layout::ADD;
 pub(crate) struct ChannelPick {
     /// The item whose channel is picked.
     pub(crate) item: u64,
+    /// Which of the item's nodes the menu is on (NG-14a).
+    pub(crate) number: u32,
     /// The channel goes on the node's input side (else its output side).
     pub(crate) input: bool,
     /// The wire's line with `{}` for the channel; `None` maps the channel
@@ -193,7 +196,7 @@ fn would_loop(loops: &Loops, pick: &ChannelPick, name: &str) -> Option<String> {
     let (node, port) = pick.other.as_ref()?;
     let prefix = pick.stack.as_ref().and_then(|s| s.prefix.as_deref());
     let (item, channel) = (
-        format!("item:{}", pick.item),
+        item_nodes::key(pick.item, pick.number),
         format!("{}{name}", prefix.unwrap_or_default()),
     );
     let (row, other) = ((item.as_str(), channel.as_str()), (&**node, &**port));
@@ -243,8 +246,8 @@ pub(crate) fn pick_line(pick: &ChannelPick, channel: &str) -> String {
             if pick.input { "input" } else { "output" }
         ),
         (None, None) => format!(
-            "operandi.graph.map node:item:{} channel:{{{channel}}} as:{}",
-            pick.item,
+            "operandi.graph.map node:{} channel:{{{channel}}} as:{}",
+            item_nodes::key(pick.item, pick.number),
             if pick.input { "input" } else { "output" }
         ),
     }
@@ -253,10 +256,14 @@ pub(crate) fn pick_line(pick: &ChannelPick, channel: &str) -> String {
 /// The ports already on one side of a node, so the menu doesn't offer
 /// them again.
 pub(crate) fn side_ports(model: &Schematic, key: &str, input: bool) -> Vec<String> {
-    let node = model.nodes.iter().find(|n| n.key == key);
-    node.map(|n| if input { &n.inputs } else { &n.outputs })
-        .into_iter()
-        .flatten()
+    // A channel is an input on one of its item's nodes only (NG-14a).
+    let item = item_nodes::item_of(key).filter(|_| input);
+    let shown = |n: &&operandi_core::rig_schematic::Node| {
+        n.key == key || (item.is_some() && item_nodes::item_of(&n.key) == item)
+    };
+    let nodes = model.nodes.iter().filter(shown);
+    nodes
+        .flat_map(|n| if input { &n.inputs } else { &n.outputs })
         .filter(|p| *p != ADD)
         .cloned()
         .collect()
@@ -300,15 +307,14 @@ impl Operandi {
             return true;
         }
         let key = &port.node.0;
-        let item = key
-            .strip_prefix("item:")
-            .and_then(|i| i.parse::<u64>().ok());
-        let Some(item) = item.filter(|_| driver_projection::parse(key).is_none()) else {
+        let item = item_nodes::parse(key);
+        let Some((item, number)) = item.filter(|_| driver_projection::parse(key).is_none()) else {
             return false;
         };
         let input = port.side == Side::Input;
         self.schematic.pick = Some(ChannelPick {
             item,
+            number,
             input,
             line: None,
             wire: None,
@@ -467,7 +473,7 @@ impl Operandi {
             // On a stack, the step's or item's node there; inside a frame
             // on the rig page, that node's box in the frame.
             let node = match &pick.stack {
-                None => format!("item:{}", pick.item),
+                None => item_nodes::key(pick.item, pick.number),
                 Some(s) if model.is_none() => s.node.clone(),
                 Some(s) => match s.level.strip_prefix("stack:").and_then(|i| i.parse().ok()) {
                     Some(mesh) => super::stack_frames::inner_key(mesh, &s.node),

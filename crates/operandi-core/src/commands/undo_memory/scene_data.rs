@@ -156,6 +156,7 @@ fn channel_table_bytes(animation: &Shared<Animation>) -> usize {
                     + size_of_val(&rig.characters[..])
                     + size_of_val(&rig.workspaces[..])
                     + size_of_val(&rig.node_maps[..])
+                    + size_of_val(&rig.item_nodes[..])
                     + size_of_val(&rig.graph_ports[..])
                     + size_of_val(&rig.graph_groups[..]),
             )

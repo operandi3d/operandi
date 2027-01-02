@@ -56,8 +56,8 @@ fn channel_of(scene: &Scene, id: &str, port: &Port, stack: Option<u64>) -> Optio
         Some((mesh, key)) => (Some(mesh), key),
         None => (stack, id),
     };
-    if let Some(op) = key.strip_prefix("op:") {
-        let channel = operandi_core::stack_values::channel(op.parse().ok()?, port);
+    if let Some(op) = operandi_core::stack_split::step_of(key) {
+        let channel = operandi_core::stack_values::channel(op, port);
         return Some(ChannelKey::new(mesh?, &channel));
     }
     if let Some(piece) = key.strip_prefix("piece:") {
@@ -65,7 +65,7 @@ fn channel_of(scene: &Scene, id: &str, port: &Port, stack: Option<u64>) -> Optio
         let setting = operandi_core::rig::input_setting(piece, port)?;
         return (side == Side::Input).then(|| ChannelKey::new(piece.id, setting));
     }
-    let item = key.strip_prefix("item:")?.parse().ok()?;
+    let item = operandi_core::rigging::item_nodes::item_of(key)?;
     Some(ChannelKey::new(item, port))
 }
 

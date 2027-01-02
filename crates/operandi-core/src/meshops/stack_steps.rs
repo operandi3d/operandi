@@ -46,9 +46,9 @@ pub fn kinds() -> Value {
     )
 }
 
-/// The step id in `op:<id>`.
+/// The step a node key names.
 fn op_id(key: &str) -> Option<u64> {
-    key.strip_prefix("op:")?.parse().ok()
+    super::stack_split::step_of(key)
 }
 
 /// The steps on the chain, bottom first.

@@ -42,6 +42,9 @@ Auto Rig (a port of the ACS3 biped rig, MIT, credit Lukasz Pazera).
   NG-17a) and `operandi.graph.map`; `rig_schematic::build` adds them as
   item ports. Unmapping uses `rig_commands::unwire`, the same removal as
   Delete Wire.
+- `item_nodes.rs`: an item's nodes after the first (`item:5#2`, NG-14a,
+  `Rig::item_nodes`): their maps and wires, and splitting, joining and
+  deleting them (`operandi.graph.splitNode`, `joinNode`, `removeNode`).
 - `rig_port_types.rs`: each Schematic port's type from the shared node
   graph model (`nodes/graph_model.rs`), via `rig_schematic::port_type`.
 - `character_rig.rs` (+ `_commands.rs`) and `acs3_*.rs`: Auto Rig (guides,

@@ -47,11 +47,11 @@ pub fn shows_values(scene: &crate::Scene, ws: u64) -> bool {
 /// modifier's own output.
 fn item_channel(node: &str, port: &str) -> Option<ChannelKey> {
     let id = match node.strip_prefix("piece:") {
-        Some(id) if port == crate::rig::OUT => id,
+        Some(id) if port == crate::rig::OUT => id.parse().ok()?,
         Some(_) => return None,
-        None => node.strip_prefix("item:")?,
+        None => crate::rigging::item_nodes::item_of(node)?,
     };
-    Some(ChannelKey::new(id.parse().ok()?, port))
+    Some(ChannelKey::new(id, port))
 }
 
 /// The live value at a port in `posed` (the scene with the rig applied

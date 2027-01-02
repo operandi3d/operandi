@@ -27,6 +27,7 @@ use crate::node_canvas::view::CanvasView;
 use crate::*;
 use operandi_core::rig_schematic::driver_projection;
 use operandi_core::rigging::composed_ports;
+use operandi_core::rigging::item_nodes;
 use operandi_core::rigging::node_rows;
 use operandi_core::schematic_layout::{ADD, Metrics};
 use operandi_core::schematic_pages::{self, PageId, PageView};
@@ -295,6 +296,15 @@ pub(super) struct Lit<'a> {
     pub wires: &'a BTreeSet<WireSelection>,
 }
 
+impl Lit<'_> {
+    /// Whether the nodes of `item` show its scene selection: not when one
+    /// of them is picked here, which then shows alone (NG-14a).
+    fn shows_item(&self, item: u64) -> bool {
+        let of_item = |k: &String| item_nodes::item_of(k) == Some(item);
+        self.items.contains(&item) && !self.nodes.iter().any(of_item)
+    }
+}
+
 /// The model for one page: nodes at their saved or shown places (SC-91),
 /// wires between shown nodes, rings for wires leaving the page (SC-14).
 pub(super) fn rig_model(ui: &Ui, look: &NodeLook, view: &PageView, lit: &Lit) -> RigModel {
@@ -386,7 +396,9 @@ fn rig_box(
     } else {
         crate::node_canvas::schematic_look::NODE_FILL
     };
-    let opens = n.key.starts_with("item:")
+    // Only the item's first node opens its stack.
+    let number = item_nodes::parse(&n.key).map(|(_, number)| number);
+    let opens = number == Some(item_nodes::FIRST)
         && look
             .scene
             .item(n.id)
@@ -406,11 +418,9 @@ fn rig_box(
     let add_port = [ADD.to_owned()];
     let add: &[String] = if n.piece { &[] } else { &add_port };
     // Channels the user mapped (NG-128b): removable while unwired.
-    let map = (!n.piece)
-        .then(|| operandi_core::rigging::rig_node_maps::map_of(look.scene, n.id))
-        .flatten();
+    let map = number.map(|number| item_nodes::mapping(look.scene, n.id, number));
     let mapped = |port: &String, output: bool| {
-        map.is_some_and(|m| if output { &m.outputs } else { &m.inputs }.contains(port))
+        map.is_some_and(|(inputs, outputs)| if output { outputs } else { inputs }.contains(port))
     };
     let mut ports = Vec::new();
     for (output, list) in [(false, &n.inputs), (true, &n.outputs)] {
@@ -481,7 +491,7 @@ fn rig_box(
         },
         // Its item selected (SC-70) or the node picked: accent outline
         // (UIC-01).
-        selected: (!n.piece && lit.items.contains(&n.id)) || lit.nodes.contains(&n.key),
+        selected: lit.nodes.contains(&n.key) || (!n.piece && lit.shows_item(n.id)),
         movable: true,
         // Plan 4.1: an item with a Mesh Stack goes into its stack level.
         opens,
@@ -769,6 +779,7 @@ impl Operandi {
         let over = shown.response.hovered();
         self.schematic_add_browser(ui, (built, page, view), over);
         self.schematic_hover(shown, view, &built.model);
+        super::schematic_split::light_siblings(ui, shown, &built.model);
         self.schematic.port_hover = shown
             .hover
             .node
@@ -828,9 +839,7 @@ impl Operandi {
             }
             let keep = !only
                 || self.schematic.selected_nodes.contains(k)
-                || k.strip_prefix("item:")
-                    .and_then(|id| id.parse().ok())
-                    .is_some_and(|id| selected_items.contains(&id));
+                || item_nodes::item_of(k).is_some_and(|id| selected_items.contains(&id));
             if !keep {
                 continue;
             }
@@ -882,6 +891,13 @@ impl Operandi {
         {
             let at = shown.transform.to_page(p);
             let input = self.schematic_drop_side(built, &drag, at);
+            // On a later node of the item: mapped there (NG-14a).
+            let over = shown.hover.node.as_ref().map_or("", |b| &b.0);
+            let channels = self.schematic_dragged_channels(&drag);
+            if let Some(map) = super::schematic_split::drop_lines(over, &channels, input) {
+                lines.extend(super::schematic_select::folded("Map Channels", map));
+                return;
+            }
             if let Some(line) = self.schematic_channels_line_as(&drag, at, input) {
                 self.schematic_on_page(page, view, line, lines);
             }
@@ -901,7 +917,7 @@ impl Operandi {
             .channels
             .first()
             .and_then(|c| c.split_once(':'))
-            .map(|(i, _)| format!("item:{i}"))
+            .and_then(|(i, _)| i.parse::<u64>().ok())
         else {
             return false;
         };
@@ -912,7 +928,7 @@ impl Operandi {
             return false;
         };
         let [x, y, w, h] = b.rect;
-        b.id.0 == item
+        item_nodes::item_of(&b.id.0) == Some(item)
             && match self.schematic_orientation() {
                 Orientation::Horizontal => at.x < x + w / 2.,
                 Orientation::Vertical => at.y < y + h / 2.,

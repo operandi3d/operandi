@@ -156,7 +156,7 @@ pub use meshops::{
     meshop_morph_influence, meshop_screw, meshop_selection, meshop_selection_items, meshop_stash,
     meshop_strand_grow, meshop_strand_tubes, meshop_tool_chain, meshop_tool_pipe, meshop_types,
     meshop_uv_transform, meshop_wrap, procedural, screw_parts, screw_thread, script_mesh,
-    splat_stack, stack_level, stack_steps, stack_values, step_rings, step_switch,
+    splat_stack, stack_level, stack_split, stack_steps, stack_values, step_rings, step_switch,
 };
 #[allow(unused_imports)]
 pub(crate) use meshops::{
