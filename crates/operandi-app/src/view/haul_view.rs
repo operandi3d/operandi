@@ -578,7 +578,7 @@ impl Operandi {
             // DT-03, DT-12: the bevel family's own speed, in the mesh's
             // units, kept when the drag moved to the right button (MRD-01).
             let unit = self.typed_unit(Tool::EdgeBevel, None);
-            return Rate::PerPixel(mpp * crate::viewport::BEVEL_HAUL_RATE / unit);
+            return Rate::PerPixel(mpp * feel::BEVEL_HAUL_RATE / unit);
         }
         match unit {
             Unit::Count => Rate::Whole,
