@@ -70,6 +70,7 @@ const NAMES: &[&str] = &[
     "level",
     "Width",
     "Level",
+    "cone",
 ];
 
 fn number(name: &str, v: f64) -> Record {
@@ -507,6 +508,27 @@ fn max_angle(s: &Scene) -> f64 {
     let item = s.items.iter().find(|i| i.name == "Shape").unwrap();
     let op = item.mesh_stack.as_ref().unwrap().ops[0].id;
     shown(s, "Shape", &format!("op{op}.maxAngle"))
+}
+
+const SPOT: u32 = 7;
+
+#[test]
+fn a_lights_cone_angle_into_an_angle_setting_passes_unchanged() {
+    // A light's angles are angles too, as on the modifier side.
+    let mut f = File::new();
+    let cone = [number("cone", THIRTY), wire("cone", DETRI, "maxAngle")];
+    f.item("spotLight", SPOT, "Spot", &cone);
+    mesh_with(&mut f);
+    let step = [
+        number("enable", 1.),
+        number("maxAngle", 0.),
+        link("deformers", MESH, 0),
+    ];
+    f.item("detriangulate.meshop.item", DETRI, "", &step);
+    let s = f.import().scene;
+    assert!((max_angle(&s) - THIRTY).abs() < 1e-6, "{}", max_angle(&s));
+    let s = reopen(&s);
+    assert!((max_angle(&s) - THIRTY).abs() < 1e-6, "after reopening");
 }
 
 #[test]
