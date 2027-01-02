@@ -426,6 +426,8 @@ mod edge_bevel_smooth_corner;
 mod edge_bevel_split_corner;
 #[path = "edge_bevel_square_kept_corner.rs"]
 mod edge_bevel_square_kept_corner;
+#[path = "edge_bevel_stop_at_edge.rs"]
+mod edge_bevel_stop_at_edge;
 #[path = "edge_bevel_strip_material.rs"]
 mod edge_bevel_strip_material;
 #[path = "edge_bevel_stuck.rs"]

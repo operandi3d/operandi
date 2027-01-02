@@ -8,9 +8,16 @@
 //! held (CSE-05). Each point's own stop, and the points becoming one there,
 //! is `chamfer_room` in `edge_bevel_junctions.rs`.
 //!
+//! Edge Bevel's own Stop At Edge (the maintainer, 2027-01-02) takes the same
+//! rule, and adds where Edge Chamfer's has none: a polygon whose corners are
+//! bevelled (a closed loop, EBC-Q-CSE1) stops the bevel where it closes, and
+//! an end that slides along the edges beyond stops it at their ends.
+//!
 //! Open points are in `docs/questions/edge-chamfer-stop.md`.
 use crate::Mesh;
 use crate::edge_bevel::{EdgeBevelMode, EdgeBevelSettings};
+use crate::edges::edge_bevel_hold::{self, Stops};
+use crate::edges::edge_bevel_junctions::{SidePoints, Strips};
 use crate::topology::edge_key;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -37,6 +44,38 @@ pub(crate) fn held(
     let limit = limit(mesh, selected, options.parallel, weights)?;
     (settings.width > limit).then(|| EdgeBevelSettings {
         width: limit,
+        ..settings.clone()
+    })
+}
+
+/// Edge Bevel's settings with the width held at its Stop At Edge, or `None`
+/// when nothing needs holding. In Mode Inset everything stops together; in
+/// Mode Width points on unselected edges stop by themselves (CSE-10), and
+/// only a polygon closing between corners holds the rest.
+pub(crate) fn held_bevel(
+    mesh: &Mesh,
+    selected: &BTreeSet<(u32, u32)>,
+    settings: &EdgeBevelSettings,
+    weights: Option<&[f64]>,
+    what: &str,
+) -> Option<EdgeBevelSettings> {
+    let options = &settings.options;
+    if settings.chamfer || !options.hold_at_edge || settings.width <= 0. {
+        return None;
+    }
+    let (wanted, stops) = if options.mode == EdgeBevelMode::Inset {
+        let edges = limit(mesh, selected, options.even_width, weights);
+        let wanted = edges.map_or(settings.width, |edges| edges.min(settings.width));
+        (wanted, Stops::Anywhere)
+    } else {
+        (settings.width, Stops::AtCorners)
+    };
+    // A selection that can't be bevelled is refused by the bevel itself.
+    let mut facts = Strips::new(mesh, selected, settings, weights, what, None).ok()?;
+    let mut points = SidePoints::of(mesh);
+    let width = edge_bevel_hold::limit(&mut facts, &mut points, wanted, stops).unwrap_or(wanted);
+    (width < settings.width).then(|| EdgeBevelSettings {
+        width,
         ..settings.clone()
     })
 }

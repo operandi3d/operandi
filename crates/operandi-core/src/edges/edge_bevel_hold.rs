@@ -47,15 +47,30 @@ pub(crate) fn held(
     // A selection that can't be bevelled is refused by the bevel itself.
     let mut facts = Strips::new(mesh, selected, settings, weights, what, None).ok()?;
     let mut points = SidePoints::of(mesh);
-    let width = limit(&mut facts, &mut points, settings.width)?;
+    let width = limit(&mut facts, &mut points, settings.width, Stops::Anywhere)?;
     (width < settings.width).then(|| EdgeBevelSettings {
         width,
         ..settings.clone()
     })
 }
 
+/// What holds the whole bevel back.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Stops {
+    /// A point at the end of its edge, or a polygon with nothing left.
+    Anywhere,
+    /// Only a polygon the strips turn a corner in; the points on unselected
+    /// edges stop by themselves.
+    AtCorners,
+}
+
 /// The width, at most `wanted`, where the bevel runs out of room.
-fn limit(facts: &mut Strips, points: &mut SidePoints, wanted: f64) -> Option<f64> {
+pub(super) fn limit(
+    facts: &mut Strips,
+    points: &mut SidePoints,
+    wanted: f64,
+    stops: Stops,
+) -> Option<f64> {
     let touched = facts.touched.clone();
     let small = (SMALL * shortest_edge(facts)).min(wanted);
     if small <= 0. {
@@ -66,7 +81,7 @@ fn limit(facts: &mut Strips, points: &mut SidePoints, wanted: f64) -> Option<f64
     let along = points.along_edges(facts);
     // Every point moves in a straight line with the width, so one try tells
     // where each arrives.
-    let edges = (along.iter())
+    let edges = (along.iter().filter(|_| stops == Stops::Anywhere))
         .map(|(&(v, s), t)| t + along.get(&(s, v)).copied().unwrap_or(0.).max(0.))
         .filter(|&used| used > 0.)
         .map(|used| small / used)
@@ -75,6 +90,7 @@ fn limit(facts: &mut Strips, points: &mut SidePoints, wanted: f64) -> Option<f64
     // before the bevel, say) tells nothing about where to stop.
     let beside: BTreeSet<usize> = facts.face_of.values().copied().collect();
     let sound: Vec<usize> = (beside.into_iter())
+        .filter(|&f| stops == Stops::Anywhere || points.turns_in(facts, f))
         .filter(|&f| !used_up(facts, points, f))
         .collect();
     // A falloff can have a polygon close up, open again once its short side

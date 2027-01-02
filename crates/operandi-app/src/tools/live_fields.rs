@@ -2023,7 +2023,9 @@ fn edge_bevel_form(
     if bevel {
         mitering_style_field(p, f, round);
         even_width_field(f);
+        edge_bevel_stop_field(f);
         auto_weld_field(f, "Stop the bevel where its new points meet, and join them");
+        edge_bevel_end_field(f);
         clean_shading_field(f);
     } else {
         edge_chamfer_fields(f);
@@ -2245,6 +2247,34 @@ fn even_width_field(f: &mut Form) {
     );
 }
 
+/// Edge Bevel's own Stop At Edge, where Edge Chamfer has its: before Auto
+/// Weld.
+fn edge_bevel_stop_field(f: &mut Form) {
+    f.field(
+        check(
+            "edge_bevel_hold",
+            "Stop At Edge",
+            |p| p.edge_bevel.hold_at_edge,
+            |p, on| p.edge_bevel.hold_at_edge = on,
+        )
+        .tip("Stop the whole bevel where its new points first meet or reach the end of an edge, and a closed loop in the middle. In Width mode each point stops by itself"),
+    );
+}
+
+/// Edge Bevel's Edge End; Edge Chamfer's starts on the other choice.
+fn edge_bevel_end_field(f: &mut Form) {
+    f.field(
+        tf::segments(
+            "edge-bevel-own-end",
+            "Edge End",
+            &[(true, "Profile"), (false, "Triangle Fan")],
+            |p: &Parameters| p.edge_bevel.keep_end_points,
+            |p, keeps| p.edge_bevel.keep_end_points = keeps,
+        )
+        .tip("Profile: an end inside a surface keeps its point, and the edges beyond it stay as they are. Triangle Fan: it slides along the edge beyond and closes there, with triangles at Segments 1"),
+    );
+}
+
 fn clean_shading_field(f: &mut Form) {
     f.field(
         check(
@@ -2270,8 +2300,8 @@ fn auto_weld_field(f: &mut Form, tip: &str) {
     );
 }
 
-/// Parallel, Stop At Edge and Edge End, which only Edge Chamfer has, with
-/// Auto Weld in its place among them.
+/// Edge Chamfer's own Parallel, Stop At Edge and Edge End, with Auto Weld in
+/// its place among them.
 fn edge_chamfer_fields(f: &mut Form) {
     use operandi_core::EdgeEnd;
     f.field(

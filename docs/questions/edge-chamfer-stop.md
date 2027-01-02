@@ -4,7 +4,8 @@
   of a box): its inside corners don't stop the chamfer (CSE-07), so past the
   middle the polygon would turn over. Stopping there too would be our own
   addition, for the maintainer to decide. Meanwhile an Offset that long is
-  refused, as before (`edge_bevel_junctions.rs`, 2026-12-27).
+  refused, as before (`edge_bevel_junctions.rs`, 2026-12-27). Edge Bevel's
+  own Stop At Edge does stop there (2027-01-02); Edge Chamfer is unchanged.
 - **EBC-Q-CSE2 (open).** Mitering above 0: the chamfer's own points hold at
   the limit, but no rule was found for the added edges. They keep their own
   rule, on the held chamfer.

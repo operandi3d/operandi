@@ -594,7 +594,21 @@ pub struct EdgeBevelOp {
     /// Width (2027-01-02). New steps start with it on; older scenes read off.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub even_width: bool,
+    /// The tool's Stop At Edge (2027-01-02).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub stop_at_edge: bool,
+    /// The tool's Edge End: an end inside a surface keeps its point
+    /// (Profile) instead of sliding on (Triangle Fan) (2027-01-02).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub edge_end: u32,
 }
+/// For settings that are only saved once changed.
+fn is_zero(value: &u32) -> bool {
+    *value == 0
+}
+/// [`EdgeBevelOp::edge_end`] as picked in the step: Triangle Fan, its
+/// start value, comes first.
+const KEEPS_END_POINTS: u32 = 1;
 impl Default for EdgeBevelOp {
     fn default() -> Self {
         Self {
@@ -611,6 +625,8 @@ impl Default for EdgeBevelOp {
             bound_extend: true,
             auto_weld: false,
             even_width: false,
+            stop_at_edge: false,
+            edge_end: 0,
         }
     }
 }
@@ -639,6 +655,10 @@ struct EdgeBevelOpSaved {
     auto_weld: bool,
     #[serde(default)]
     even_width: bool,
+    #[serde(default)]
+    stop_at_edge: bool,
+    #[serde(default)]
+    edge_end: u32,
     #[serde(default, rename = "loopSlide")]
     _loop_slide: Option<bool>,
 }
@@ -661,6 +681,8 @@ impl From<EdgeBevelOpSaved> for EdgeBevelOp {
             bound_extend: s.bound_extend,
             auto_weld: s.auto_weld,
             even_width: s.even_width,
+            stop_at_edge: s.stop_at_edge,
+            edge_end: s.edge_end,
         }
     }
 }
@@ -672,6 +694,11 @@ pub(crate) fn has_edge_bevel_auto_weld(scene: &crate::Scene) -> bool {
 /// Whether a scene has an Edge Bevel step with Even Width on, likewise.
 pub(crate) fn has_edge_bevel_even_width(scene: &crate::Scene) -> bool {
     has_edge_bevel_value(scene, "evenWidth")
+}
+/// Whether a scene has an Edge Bevel step with Stop At Edge on, or Edge End
+/// on Profile, likewise.
+pub(crate) fn has_edge_bevel_stop(scene: &crate::Scene) -> bool {
+    has_edge_bevel_value(scene, "stopAtEdge") || has_edge_bevel_value(scene, "edgeEnd")
 }
 fn has_edge_bevel_value(scene: &crate::Scene, name: &str) -> bool {
     (scene.items.iter())
@@ -720,6 +747,8 @@ impl TypedOp for EdgeBevelOp {
                 support: self.mitering,
                 auto_weld: self.auto_weld,
                 even_width: self.even_width,
+                hold_at_edge: self.stop_at_edge,
+                keep_end_points: self.edge_end == KEEPS_END_POINTS,
                 stack_step: true,
                 ..Default::default()
             },
@@ -802,6 +831,8 @@ impl TypedOp for EdgeChamferOp {
                 even_width: false,
                 clean_shading: false,
                 stop_at_edge: self.stop_at_edge,
+                hold_at_edge: false,
+                keep_end_points: false,
                 auto_weld: self.auto_weld,
                 edge_end: if self.edge_end == 1 {
                     crate::edge_bevel::EdgeEnd::TriangleFan
@@ -992,7 +1023,9 @@ pub(crate) fn edge_entries() -> Vec<Arc<dyn OpDef>> {
         Field::new("depth", "Depth", FieldKind::Percent),
         distance("mitering", "Mitering Offset"),
         check("evenWidth", "Even Width"),
+        check("stopAtEdge", "Stop At Edge"),
         check("autoWeld", "Auto Weld"),
+        choice("edgeEnd", "Edge End", &["Triangle Fan", "Profile"]),
     ];
     bevel.extend(material());
     // Saved and kept, not built yet (MOQ-26).

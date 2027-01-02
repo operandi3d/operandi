@@ -124,7 +124,16 @@ pub struct EdgeBevelOptions {
     /// provisional (EBC-Q10). Edge Bevel: the whole bevel also stops where
     /// its points first meet (`edge_bevel_hold.rs`).
     pub auto_weld: bool,
+    /// Edge Bevel's own Stop At Edge (the maintainer, 2027-01-02): it stops
+    /// where Edge Chamfer's `stop_at_edge` does, and a closed loop where it
+    /// closes (`edge_chamfer_stop.rs`). Apart from `stop_at_edge`, which
+    /// every saved Edge Bevel has on without its meaning anything there.
+    pub hold_at_edge: bool,
     pub edge_end: EdgeEnd,
+    /// Edge Bevel's Edge End on Profile: an end inside a surface keeps its
+    /// point, as Edge Chamfer's does. Off: it slides along the edges beyond,
+    /// Edge Bevel's measured end. Apart from `edge_end` for the same reason.
+    pub keep_end_points: bool,
     /// The new polygons get `material` (provisional, EBC-Q05).
     pub use_material: bool,
     pub material: String,
@@ -162,7 +171,9 @@ impl Default for EdgeBevelOptions {
             clean_shading: false,
             stop_at_edge: true,
             auto_weld: false,
+            hold_at_edge: false,
             edge_end: EdgeEnd::Profile,
+            keep_end_points: false,
             use_material: false,
             material: "Default".into(),
             support: 0.,
@@ -171,6 +182,13 @@ impl Default for EdgeBevelOptions {
             profile: crate::ProfilePick::default(),
             stack_step: false,
         }
+    }
+}
+
+impl EdgeBevelOptions {
+    /// Edge Bevel: points that land on another one become one with it.
+    pub(crate) fn bevel_joins(&self) -> bool {
+        self.auto_weld || self.hold_at_edge
     }
 }
 
@@ -330,6 +348,8 @@ pub fn edge_bevel_with(
         });
     }
     mesh_can_be_bevelled(mesh, weights, what)?;
+    let stopped = edge_chamfer_stop::held_bevel(mesh, &selected, settings, weights, what);
+    let settings = stopped.as_ref().unwrap_or(settings);
     let held = edge_bevel_hold::held(mesh, &selected, settings, weights, what);
     let settings = held.as_ref().unwrap_or(settings);
     if settings.chamfer && !mesh.attributes.extrude_edge_uses.is_empty() {
