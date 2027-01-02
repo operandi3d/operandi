@@ -279,3 +279,33 @@ fn no_pull_request_workflow_uses_our_own_machines() {
     }
     assert!(checked > 0, "no pull request workflow found");
 }
+
+/// linux-check.sh runs a few failed tests again alone, but only when it can
+/// name every failure: a program that crashed stays a failure.
+#[test]
+fn linux_check_reruns_only_failures_it_can_name() {
+    let log = std::env::temp_dir().join(format!("operandi-linux-check-{}", std::process::id()));
+    let names = |text: &str| {
+        fs::write(&log, text).unwrap();
+        let out = Command::new("sh")
+            .arg(repo_root().join("scripts/linux-check.sh"))
+            .arg("--failed-tests")
+            .arg(&log)
+            .output()
+            .unwrap();
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    };
+    let two = "=== FAILED: all-test (operandi-core)\n\
+        test a::slow ... FAILED\n\
+        test b::fine ... ok\n\
+        test c::panics - should panic ... FAILED\n\
+        test result: FAILED. 1 passed; 2 failed; 0 ignored\n";
+    assert_eq!(names(two), (true, "a::slow\nc::panics\n".into()));
+    let crashed = format!("{two}=== FAILED: app-bin (operandi-app)\ntest d::dies ...\n");
+    assert!(!names(&crashed).0);
+    assert!(!names("test-all: the test build failed (cargo exit 101)\n").0);
+    let _ = fs::remove_file(&log);
+}

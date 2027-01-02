@@ -40,6 +40,12 @@
 # A branch tests the crates its change can break (scripts/test-scope.py); a
 # train tests the whole workspace. Markdown and .github changes alone need
 # nothing here, except User Guide pages, which the app's tests read.
+#
+# When a few tests fail, each runs once more on its own. Beside a bug fixer
+# batch the tests take twice as long, and the ones with a time limit can miss
+# it (2027-01-02: a 41.7 ms limit, 46.2 ms beside a batch, passed alone). The
+# result then says which tests needed it. A test that fails twice, a program
+# that crashes, or more than five failures is a failure.
 set -eu
 
 say() { printf 'linux-check: %s\n' "$*"; }
@@ -48,11 +54,48 @@ usage() { sed -n '2,/^set -eu/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 2; }
 
 GITHUB=https://github.com/operandi3d/operandi
 
+# More failures than this at once aren't bad luck.
+MAX_RERUNS=5
+
 # ---- On the Linux machine, in the checkout to test
 
 # The bug fixer and the huge-scene speed test share this lock.
 SHARED_LOCK="$HOME/bug-loop/.lock"
 SPEED_TEST=huge-scene-kick
+# failed_tests <log>: the failed tests in test-all.sh's output, one per line.
+# Fails when they can't account for every failure (a program that crashed).
+failed_tests() {
+    names=$(sed -n 's/^test \([^ ]*\)\( - should panic\)\{0,1\} \.\.\. FAILED$/\1/p' "$1")
+    failures=$(sed -n 's/^test result: FAILED\. [0-9]* passed; \([0-9]*\) failed.*/\1/p' "$1" | awk '{ n += $1 } END { print n + 0 }')
+    programs=$(grep -c '^=== FAILED: ' "$1" || true)
+    results=$(grep -c '^test result: FAILED\.' "$1" || true)
+    [ -n "$names" ] && [ "$programs" = "$results" ] &&
+        [ "$(printf '%s\n' "$names" | wc -l)" -eq "$failures" ] || return 1
+    printf '%s\n' "$names" | sort -u
+}
+
+# run_tests <scope>: every test, then the failed ones again, one at a time.
+# Sets RERUN to the tests that passed only then.
+RERUN=""
+run_tests() {
+    log=$(mktemp)
+    status=0
+    OPERANDI_TEST_SCOPE="$1" scripts/test-all.sh >"$log" 2>&1 || status=$?
+    cat "$log"
+    [ "$status" != 0 ] || { rm -f "$log"; return 0; }
+    names=$(failed_tests "$log") || { say "a test program crashed or didn't build."; return 1; }
+    rm -f "$log"
+    count=$(printf '%s\n' "$names" | wc -l)
+    [ "$count" -le "$MAX_RERUNS" ] || { say "$count tests failed."; return 1; }
+    for name in $names; do
+        say "running $name again, alone."
+        # shellcheck disable=SC2086
+        out=$(cargo test --locked $1 -- --exact "$name" 2>&1) || { printf '%s\n' "$out"; say "$name failed twice."; return 1; }
+        printf '%s\n' "$out" | grep -q "^test $name.* ok$" || { say "$name didn't run again."; return 1; }
+        RERUN="$RERUN $name"
+    done
+}
+
 # Takes the shared lock for the rest of the run, or works out what to do.
 share_machine() {
     [ -e "$SHARED_LOCK" ] || return 0
@@ -108,19 +151,27 @@ check_here() {
     python3 scripts/test-parts.py build $scope
     built=$(date +%s)
     say "built in $((built - start)) s"
-    OPERANDI_TEST_SCOPE="$scope" scripts/test-all.sh
+    failed=0
+    run_tests "$scope" || failed=1
     tested=$(date +%s)
     say "tests took $((tested - built)) s"
     case " $scope " in
         *" --workspace "* | *" -p operandi-app "*)
-            KIT_COMPAT_SCOPE="$scope" bash scripts/kit-compat.sh
+            KIT_COMPAT_SCOPE="$scope" bash scripts/kit-compat.sh || failed=1
             say "published kits took $(($(date +%s) - tested)) s"
             ;;
     esac
+    [ "$failed" = 0 ] || stop "FAILED in $(($(date +%s) - start)) s: $(git rev-parse HEAD)"
+    [ -z "$RERUN" ] || say "passed only when run again alone:$RERUN"
     say "passed in $(($(date +%s) - start)) s: $(git rev-parse HEAD)"
 }
 
 # ---- On the machine you are working at
+# For this script's own test (scripts_gate.rs).
+if [ $# = 2 ] && [ "$1" = --failed-tests ]; then
+    failed_tests "$2"
+    exit
+fi
 [ $# = 1 ] || usage
 case "$1" in
     --here)
