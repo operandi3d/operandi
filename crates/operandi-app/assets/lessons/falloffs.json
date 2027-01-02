@@ -1,0 +1,175 @@
+{
+  "title": "Falloffs: a sloped top",
+  "about": "Falloff",
+  "level": "intermediate",
+  "scene": [
+    "Cube Unit"
+  ],
+  "goal": "Give the cube a sloped top: one side high, the other where it was.",
+  "finished": "Done. The falloff stays on for your next tool. To turn it off, pick (none) in the same menu.",
+  "steps": [
+    {
+      "text": "Switch to Polygons ({key:Polygons}).",
+      "why": "You will move one polygon, so a click has to pick one.",
+      "at": "Polygons",
+      "show": [
+        "Polygons"
+      ],
+      "done": {
+        "mode": "Polygons"
+      }
+    },
+    {
+      "text": "Click the top of the cube.",
+      "why": "Only the top will move.",
+      "short": "Press {key:Polygons} and click the top of the cube.",
+      "at": "3D View",
+      "mark": {
+        "polygon": 5
+      },
+      "show": [
+        "operandi.select.elements layer:1 type:polygon mode:set numbers:5"
+      ],
+      "done": {
+        "mode": "Polygons",
+        "selected": 1,
+        "facing": "up"
+      },
+      "hints": [
+        {
+          "if": {
+            "mode": "Polygons",
+            "selectedOver": 1
+          },
+          "say": "More than one polygon is selected. Click only the top one."
+        },
+        {
+          "if": {
+            "mode": "Polygons",
+            "facing": "side"
+          },
+          "say": "That's a side polygon. Click the top one."
+        }
+      ]
+    },
+    {
+      "text": "Start Move ({key:Move}).",
+      "why": "Its arrows show up on the selected polygon.",
+      "at": "Move",
+      "show": [
+        "Move"
+      ],
+      "done": {
+        "tool": "Move",
+        "selected": 1,
+        "facing": "up"
+      }
+    },
+    {
+      "text": "Drag the arrow that points up.",
+      "why": "The whole top rises and stays level. The falloff will change that.",
+      "short": "Start Move ({key:Move}) and drag the arrow that points up.",
+      "at": "3D View",
+      "mark": {
+        "handle": "Move Y"
+      },
+      "mouse": {
+        "drag": "up"
+      },
+      "show": [
+        "tool.attr TransformMove Y 0.05",
+        "tool.attr TransformMove Y 0.10",
+        "tool.attr TransformMove Y 0.15",
+        "tool.attr TransformMove Y 0.20",
+        "tool.attr TransformMove Y 0.25",
+        "tool.attr TransformMove Y 0.30",
+        "tool.attr TransformMove Y 0.35",
+        "tool.attr TransformMove Y 0.40",
+        "tool.attr TransformMove Y 0.45",
+        "tool.attr TransformMove Y 0.50",
+        "tool.attr TransformMove Y 0.55",
+        "tool.attr TransformMove Y 0.60"
+      ],
+      "done": {
+        "tool": "Move",
+        "facing": "up",
+        "heightOver": 0.7
+      },
+      "hints": [
+        {
+          "if": {
+            "heightUnder": 0.48
+          },
+          "say": "It sinks. Drag the arrow up instead."
+        },
+        {
+          "if": {
+            "tool": "Move",
+            "facing": "up",
+            "heightOver": 0.52
+          },
+          "say": "A bit higher, so the slope will show."
+        }
+      ]
+    },
+    {
+      "text": "Click Falloff and pick Linear.",
+      "why": "A Linear falloff is strong at one end and weak at the other. It starts out running up and down, so the top stays level.",
+      "short": "Click Falloff and pick Linear.",
+      "at": "Falloff",
+      "show": [
+        "Falloff Linear"
+      ],
+      "done": {
+        "falloff": "Linear",
+        "tool": "Move",
+        "facing": "up",
+        "heightOver": 0.55
+      },
+      "hints": [
+        {
+          "if": {
+            "tool": "none"
+          },
+          "say": "Move is closed, so a falloff can't change what it did. Start Move and drag up again."
+        }
+      ]
+    },
+    {
+      "text": "Click Falloff again and pick Reset Falloff.",
+      "why": "The button says Linear now. Reset Falloff lays the falloff across what is selected, and the top follows at once.",
+      "short": "Click Falloff again and pick Reset Falloff.",
+      "at": "Falloff",
+      "show": [
+        "Reset Falloff"
+      ],
+      "done": {
+        "falloff": "Linear",
+        "facing": "side",
+        "heightOver": 0.55
+      },
+      "hints": [
+        {
+          "if": {
+            "tool": "none"
+          },
+          "say": "Move is closed, so the falloff can't change what it did. Start Move and drag up again."
+        }
+      ]
+    },
+    {
+      "text": "Drop the tool ({key:Drop}).",
+      "why": "That keeps the slope.",
+      "short": "Press {key:Drop}.",
+      "at": "Drop",
+      "show": [
+        "Drop"
+      ],
+      "done": {
+        "tool": "none",
+        "facing": "side",
+        "heightOver": 0.55
+      }
+    }
+  ]
+}
