@@ -184,6 +184,9 @@ pub(crate) struct State {
     /// (UIC-181); pinned, it stays beside the work (UIC-64/185), so only
     /// while the pointer is over it.
     pub owns_keys: bool,
+    /// #3323: the arrow keys moved the selection, so its row scrolls into
+    /// view on the next draw.
+    reveal: bool,
 }
 impl Default for State {
     fn default() -> Self {
@@ -210,6 +213,7 @@ impl Default for State {
             shown: false,
             focus_search: false,
             owns_keys: true,
+            reveal: false,
         }
     }
 }
@@ -271,6 +275,33 @@ impl State {
     pub(crate) fn opened(&mut self) {
         self.filter = true;
         self.focus_search = true;
+    }
+    /// #3323: moves the selection `by` rows through the entries the Name
+    /// list shows (search and folded groups applied), stopping at either
+    /// end. With nothing shown selected, Down picks the first and Up the
+    /// last.
+    pub(crate) fn step_selection(&mut self, c: &Catalog, by: isize) {
+        let folder = self.current(c);
+        let shown: Vec<&str> = c
+            .groups(&folder, &self.search, self.search_all)
+            .into_iter()
+            .filter(|(f, _)| !self.folded_groups.contains(f))
+            .flat_map(|(_, entries)| entries.into_iter().map(|e| e.id.as_str()))
+            .collect();
+        let Some(last) = shown.len().checked_sub(1) else {
+            return;
+        };
+        let at = self
+            .selected
+            .as_deref()
+            .and_then(|id| shown.iter().position(|s| *s == id));
+        let next = match at {
+            Some(at) => at.saturating_add_signed(by).min(last),
+            None if by < 0 => last,
+            None => 0,
+        };
+        self.selected = Some(shown[next].to_owned());
+        self.reveal = true;
     }
     /// Closing clears the search (AB-23).
     pub(crate) fn close(&mut self) {
@@ -473,6 +504,8 @@ fn body(ui: &mut Ui, c: &Catalog, s: &mut State, out: &mut Outcome) {
     if !c.plain && s.window.y >= NAVIGATION_BAR_FROM {
         navigation_bar(ui, c, s);
     }
+    // Before the search field, which would move its text cursor on them.
+    arrows_select(ui, c, s);
     search_row(ui, c, s);
     ui.separator();
     let below = if bottom {
@@ -705,6 +738,23 @@ fn bottom_bar(ui: &mut Ui, c: &Catalog, s: &mut State) {
             }
         });
     });
+}
+
+/// #3323: Up and Down move the selection through the Name list, so a
+/// search can be followed by picking a row and Enter without the mouse,
+/// while the browser has the keys. The search field keeps the keyboard.
+fn arrows_select(ui: &Ui, c: &Catalog, s: &mut State) {
+    if !s.owns_keys {
+        return;
+    }
+    let by = ui.input_mut(|i| {
+        let down = i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown);
+        let up = i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp);
+        isize::from(down) - isize::from(up)
+    });
+    if by != 0 {
+        s.step_selection(c, by);
+    }
 }
 
 /// Enter on a selected row adds it (AB-22), while the browser has the
@@ -984,6 +1034,9 @@ fn names(ui: &mut Ui, c: &Catalog, s: &mut State, folder: &[String], out: &mut O
                     }
                     n += 1;
                     record(&format!("entry:{}", e.label), resp.rect);
+                    if selected && std::mem::take(&mut s.reveal) {
+                        resp.scroll_to_me(None);
+                    }
                     let y = resp.rect.center().y;
                     ui.painter().hline(stem_x..=resp.rect.left() + 54., y, line);
                     last_y = y;
@@ -1043,6 +1096,9 @@ fn names(ui: &mut Ui, c: &Catalog, s: &mut State, folder: &[String], out: &mut O
                         ui.painter()
                             .with_clip_rect(rect.intersect(ui.clip_rect()))
                             .galley(at, galley, color);
+                        if selected && std::mem::take(&mut s.reveal) {
+                            resp.scroll_to_me(None);
+                        }
                         let resp = resp.on_hover_text(match c.note(e) {
                             Some(note) => format!("{} ({note})", e.label),
                             None => e.label.clone(),
@@ -1221,6 +1277,80 @@ mod tests {
         frame(&mut s, vec![egui::Event::Text("b".into())]);
         assert!(s.filter);
         assert_eq!(s.search, "b");
+    }
+
+    #[test]
+    fn issue_3323_arrow_keys_pick_a_filtered_row_and_enter_adds_it() {
+        let c = catalog();
+        let ctx = egui::Context::default();
+        let mut s = State {
+            open: true,
+            ..Default::default()
+        };
+        let key = |key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let frame = |s: &mut State, events| {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1200., 900.))),
+                events,
+                ..Default::default()
+            };
+            let mut out = Outcome::default();
+            let _ = ctx.run(input, |ctx| {
+                out = show(ctx, "test", "Add", Rect::ZERO, &c, s);
+            });
+            out
+        };
+        frame(&mut s, vec![]);
+        frame(&mut s, vec![egui::Event::Text("bevel".into())]);
+        // Down picks the first match, then the next; Up goes back.
+        frame(&mut s, vec![key(egui::Key::ArrowDown)]);
+        assert_eq!(s.selected.as_deref(), Some("Edge Bevel"));
+        frame(&mut s, vec![key(egui::Key::ArrowDown)]);
+        assert_eq!(s.selected.as_deref(), Some("Polygon Bevel"));
+        frame(&mut s, vec![key(egui::Key::ArrowDown)]);
+        assert_eq!(
+            s.selected.as_deref(),
+            Some("Polygon Bevel"),
+            "stops at the end"
+        );
+        frame(&mut s, vec![key(egui::Key::ArrowUp)]);
+        assert_eq!(s.selected.as_deref(), Some("Edge Bevel"));
+        // The search field keeps the keyboard.
+        frame(&mut s, vec![egui::Event::Text(" ".into())]);
+        assert_eq!(s.search, "bevel ");
+        let out = frame(&mut s, vec![key(egui::Key::Enter)]);
+        assert_eq!(out.added.as_deref(), Some("Edge Bevel"));
+        assert!(!s.open, "unpinned, adding closes it");
+    }
+
+    #[test]
+    fn issue_3323_arrows_skip_folded_groups_and_rows_the_search_hides() {
+        let c = catalog();
+        let mut s = State::default();
+        s.folded_groups
+            .insert(vec!["Mesh Operations".into(), "Create".into()]);
+        s.step_selection(&c, 1);
+        assert_eq!(s.selected.as_deref(), Some("Cube"));
+        s.selected = Some("Create Vertex".into());
+        s.step_selection(&c, -1);
+        assert_eq!(
+            s.selected.as_deref(),
+            Some("Polygon Bevel"),
+            "Up from a hidden row: the last"
+        );
+        s.search = "zzz".into();
+        s.step_selection(&c, 1);
+        assert_eq!(
+            s.selected.as_deref(),
+            Some("Polygon Bevel"),
+            "nothing shown: unchanged"
+        );
     }
 
     #[test]
