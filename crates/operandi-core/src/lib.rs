@@ -91,8 +91,8 @@ pub use align_tools::{
 pub use curve_tools::{
     contour, curve_boolean, curve_boolean_open, curve_commands, curve_convert, curve_edge_pieces,
     curve_edit, curve_fit, curve_ops, curve_pieces, curve_tool_samples, curve_tubes, curves,
-    edges_to_curves, patch, patch_live, path_tools, pen, pen_interactive, ring_shape, sketch,
-    sketch_extrude, solid_sketch_editor, solid_sketch_store, solid_sketch_symmetry, spiral,
+    edges_to_curves, outward, patch, patch_live, path_tools, pen, pen_interactive, ring_shape,
+    sketch, sketch_extrude, solid_sketch_editor, solid_sketch_store, solid_sketch_symmetry, spiral,
     spiral_shape, text, topology_pen,
 };
 mod commands;

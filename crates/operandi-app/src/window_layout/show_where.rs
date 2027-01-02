@@ -26,6 +26,8 @@ const STAYS: f64 = 12.;
 const STAYS_LONG: f64 = 90.;
 /// The ring beats this long, then stands still.
 const BEATS: f64 = 1.8;
+/// How long a lesson's spot gets to come into view.
+const COMES: f64 = 0.8;
 const ROOM: f32 = 4.;
 const DARKER: u8 = 90;
 /// On a menu path in a lesson, the pointer rests on each name this long.
@@ -274,7 +276,9 @@ impl Operandi {
         let (r, since) = (self.viewport_rect, on.since.unwrap_or_default());
         let spot = on.mark.as_ref().and_then(|mark| self.mark_spot(mark, r));
         let Some(spot) = spot else {
-            if !on.marked {
+            // In a lesson the camera may be on its way to it.
+            let comes = on.lesson && on.mark.is_some() && now(ctx) - since < COMES;
+            if !on.marked && !comes {
                 ring(ctx, r.shrink(ROOM + 2.), since, on);
             }
             return;

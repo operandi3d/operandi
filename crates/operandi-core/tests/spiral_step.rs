@@ -271,3 +271,71 @@ fn what_runs_along_a_spiral_follows_its_changes() {
         assert_eq!(final_mesh(&e, id).vertices, was.vertices, "{tool}");
     }
 }
+
+/// How a corner of each four-sided section stands to the coil round Y:
+/// outward and up, as a direction (degrees), one a section.
+fn stands(mesh: &Mesh, first: usize) -> Vec<f64> {
+    let sections = mesh.vertices.as_chunks::<4>().0.iter().skip(first);
+    let stand = |c: &[DVec3; 4]| {
+        let middle = c.iter().sum::<DVec3>() / 4.;
+        let out = DVec3::new(middle.x, 0., middle.z).normalize();
+        let corner = (c[0] - middle).normalize();
+        corner.y.atan2(corner.dot(out)).to_degrees()
+    };
+    sections.map(stand).collect()
+}
+/// The most that differs from the first, the short way round.
+fn roll(stands: &[f64]) -> f64 {
+    let off = |s: &f64| ((s - stands[0] + 540.).rem_euclid(360.) - 180.).abs();
+    stands.iter().map(off).fold(0., f64::max)
+}
+
+/// A thread's profile stays upright all the way (Jason, 2027-01-02): what
+/// runs along a Spiral keeps its outward side outward. Along the same curve
+/// drawn by hand it rolls, as it always has.
+#[test]
+fn a_profile_along_a_spiral_does_not_roll_over() {
+    for (tool, copies) in [("curve.extrude.item", 0), ("curve.clone.item", 1)] {
+        // Few sections a turn too: 12 turns in 30.
+        for number in [30, 240] {
+            let (mut e, spiral, op) = started();
+            let mut o = SpiralOptions::between(DVec3::ZERO, DVec3::new(0., 15., 0.));
+            o.rings.iter_mut().for_each(|r| r.radius = 5.);
+            o.points_per_turn = 24;
+            set(&mut e, op, Value::Object(changes_to(&o))).unwrap();
+            let id = with_profile(&mut e);
+            let along =
+                json!({ "curveItem": spiral, "auto": false, "number": number, "local": false });
+            add(&mut e, id, tool, along);
+            let off = roll(&stands(&final_mesh(&e, id), copies));
+            assert!(off < 0.3, "{tool}, {number}: {off}");
+
+            // The same curve without what the Spiral says.
+            let mut plain = final_mesh(&e, spiral);
+            plain.attributes.typed_maps.clear();
+            let item = e.scene.item_mut(spiral).unwrap();
+            item.mesh = plain.into();
+            item.mesh_stack = None;
+            e.dispatch(Command::SelectItem(Some(id))).unwrap();
+            let off = roll(&stands(&final_mesh(&e, id), copies));
+            assert!(off > 5., "{tool}, {number}: {off}");
+        }
+    }
+}
+
+/// The same for the tubes round it.
+#[test]
+fn a_tube_round_a_spiral_does_not_twist() {
+    let (mut e, item, op) = started();
+    let mut o = SpiralOptions::between(DVec3::ZERO, DVec3::new(0., 15., 0.));
+    o.rings.iter_mut().for_each(|r| r.radius = 5.);
+    set(&mut e, op, Value::Object(changes_to(&o))).unwrap();
+    add(
+        &mut e,
+        item,
+        "strand.tubes",
+        json!({ "sides": 4, "width": 0.2 }),
+    );
+    let off = roll(&stands(&final_mesh(&e, item), 0));
+    assert!(off < 1., "{off}");
+}

@@ -1,6 +1,6 @@
 //! After a lesson's last step (UIC-334): a small burst round a tick, how many
 //! lessons are done, and the next one.
-use super::lesson::Lesson;
+use super::lesson::{Detail, Lesson};
 use super::lesson_play::Playing;
 use super::lesson_ui::{TEXT_SIZE, text};
 use crate::report_bug_dialog::Tips;
@@ -74,6 +74,9 @@ impl Operandi {
                     TEXT_SIZE,
                     theme::text(),
                 );
+                if on.detail == Detail::Goal {
+                    text(ui, "And without the steps.", TEXT_SIZE, theme::text());
+                }
                 if all > 1 && !on.lesson().from_ai {
                     let count = format!("{done} of {all} lessons done");
                     text(ui, &count, SMALL, theme::weak_text());

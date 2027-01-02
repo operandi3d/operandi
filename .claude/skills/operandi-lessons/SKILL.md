@@ -91,7 +91,8 @@ That is the start of the built-in Bevel lesson, not all of it.
 
 - `about`: the one command it teaches.
 - `scene`: command lines that build the practice scene in an empty mesh. It starts in Items mode.
-- `goal`, `short`, and `text` with `why` are the three levels a person picks from: **Goal Only**, **Short**, **Detailed**. A `short` covers its step and the ones before it, back to the last `short`. The last step needs one.
+- `level`: `beginner` (the default), `intermediate` or `advanced`. A beginner's lesson starts **Detailed**, the others **Short**. The person can switch.
+- `text` with `why` is **Detailed** and `short` is **Short**. `goal` has to be enough on its own: after the last step the person can try it again with nothing else. A `short` covers its step and the ones before it, back to the last `short`. The last step needs one.
 - `at`: what Show Me Where points at. A command, or `3D View`.
 - `mark`: with `3D View`, the exact spot to ring: `{"polygon": 5}`, `{"edge": [2, 6]}`, `{"point": 3}`, `{"item": "Mesh"}` or `{"handle": "Inset"}`. Give one whenever the step is about one thing. A handle goes by its tooltip's name and its tool has to be open when the step begins; `"Size 2"` is the second one from the top. Leave it out for a drag that can start anywhere.
 - `mouse`: only for a drag or a click with a key held in the 3D view: `{"drag": "up right", "hold": ["Shift"]}`. Show Me plays it once with a drawn pointer, from the `mark` or the middle of the view. `drag` is `up`, `down`, `left`, `right` or two of them, `hold` takes `Shift`, `Ctrl`, `Alt`, and `button` can be `right` or `middle`. A plain click has the ring; a menu command gets its path by itself.
@@ -161,13 +162,14 @@ For a lesson in Operandi itself, work in a clone of `operandi3d/operandi`, on yo
 
 - [ ] Read `crates/operandi-app/assets/lessons/README.md`. It wins where it differs from this skill.
 - [ ] Add `crates/operandi-app/assets/lessons/<name>.json`. One lesson per command.
+- [ ] Add `<name>.png` beside it for the list, 192 x 128: the 3D view at the end of the lesson.
 - [ ] Run the check and fix what it names:
 
 ```bash
 OPERANDI_LESSONS_STRICT=1 scripts/check-fast.sh every_lesson_plays
 ```
 
-- [ ] Start the app again (lessons are built into it) and play it with the mouse, once per level. Then do a step wrong on purpose.
+- [ ] Start the app again (lessons are built into it) and play it with the mouse: Detailed, Short, and the last round without steps. Then do a step wrong on purpose.
 - [ ] Open a pull request and say what was played by a person and what only the check has seen.
 
 To repair a broken lesson, change that step's `show`, `done` or words to what Operandi does now. If Operandi itself looks wrong, report that instead of teaching around it.
