@@ -414,7 +414,7 @@ fn edge_bevel_right_drag_sets_segments() {
         Modifiers::NONE,
     );
     assert_eq!(rows(&a), 1, "Segments 0, a flat strip: {}", a.status);
-    // DT-04 (measured): up/down does nothing.
+    // Up/down is Mitering Offset (MRD-01) and leaves Segments alone.
     haul(
         &mut a,
         &ctx,
@@ -423,7 +423,7 @@ fn edge_bevel_right_drag_sets_segments() {
         from - vec2(0., step * 3. + 1.),
         Modifiers::NONE,
     );
-    assert_eq!(rows(&a), 1, "up does nothing: {}", a.status);
+    assert_eq!(rows(&a), 1, "up keeps Segments: {}", a.status);
 }
 
 #[test]

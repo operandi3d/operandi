@@ -574,6 +574,12 @@ impl Operandi {
             // share the value and its feel): +32 % per 100 px.
             return Rate::PerPixel(feel::DEPTH_PERCENT_PER_PX);
         }
+        if key == "ebc_mitering" {
+            // DT-03, DT-12: the bevel family's own speed, in the mesh's
+            // units, kept when the drag moved to the right button (MRD-01).
+            let unit = self.typed_unit(Tool::EdgeBevel, None);
+            return Rate::PerPixel(mpp * crate::viewport::BEVEL_HAUL_RATE / unit);
+        }
         match unit {
             Unit::Count => Rate::Whole,
             Unit::Distance => Rate::PerPixel(mpp),

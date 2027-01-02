@@ -1111,17 +1111,16 @@ fn has_no_axis_drag(tool: Tool, axis: usize) -> bool {
 /// The bevel family's drag off the handles (`d` already locked and sped),
 /// at `BEVEL_HAUL_RATE` of the pointer at the view's `scale` (DT-03).
 /// Polygon Bevel: up/down is Shift; right insets, left goes outward (DT-02).
-/// Edge Bevel: sideways is Width, up/down Mitering Offset (DT-12); both
-/// stop at 0.
+/// Edge Bevel: sideways is Width, stopping at 0; up/down does nothing.
+/// Mitering Offset is on the right drag (MRD-01, `factory-hauls.toml`).
 fn bevel_family_haul(tool: Tool, params: &mut Parameters, d: Vec2, scale: f64) {
     let rate = scale * BEVEL_HAUL_RATE;
-    let (horizontal, vertical) = (d.x as f64 * rate, -d.y as f64 * rate);
+    let horizontal = d.x as f64 * rate;
     if tool == Tool::Bevel {
-        params.shift += vertical;
+        params.shift -= d.y as f64 * rate;
         params.inset += horizontal;
     } else {
         params.chamfer.offset = (params.chamfer.offset + horizontal).max(0.);
-        params.edge_bevel.support = (params.edge_bevel.support + vertical).max(0.);
     }
 }
 
