@@ -714,7 +714,12 @@ fn driven_bevel() -> Scene {
     f.item("edge.bevel.item", BEVEL, "", &bevel);
     let c = f.import();
     let lost = "channel links between channels Operandi doesn't have not imported";
-    assert_eq!(c.report.omissions.get(lost), None, "{:?}", c.report.omissions);
+    assert_eq!(
+        c.report.omissions.get(lost),
+        None,
+        "{:?}",
+        c.report.omissions
+    );
     c.scene
 }
 
@@ -723,11 +728,15 @@ fn segments(s: &Scene) -> f64 {
     let item = s.items.iter().find(|i| i.name == "Shape").unwrap();
     let ops = &item.mesh_stack.as_ref().unwrap().ops;
     let op = ops.iter().find(|o| o.kind.type_id() == "edge.bevel.item");
-    shown(s, "Shape", &format!("op{}.segments", op.expect("a bevel").id))
+    shown(
+        s,
+        "Shape",
+        &format!("op{}.segments", op.expect("a bevel").id),
+    )
 }
 
-/// The evaluated mesh's points, for telling two shapes apart.
-fn points(s: &Scene) -> Vec<[f64; 3]> {
+/// The evaluated mesh's point positions, for telling two shapes apart.
+fn places(s: &Scene) -> Vec<[f64; 3]> {
     let e = Editor {
         scene: s.clone(),
         ..Default::default()
@@ -769,5 +778,5 @@ fn the_bevel_follows_its_level_and_width_controls() {
     let mut s = base.clone();
     animation::write(&mut s, &control(&base, "Width"), 2. * WIDTH).unwrap();
     assert_eq!(shape(&s).0, before, "the same segments");
-    assert_ne!(points(&s), points(&base), "a wider bevel");
+    assert_ne!(places(&s), places(&base), "a wider bevel");
 }
