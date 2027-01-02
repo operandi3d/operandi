@@ -130,18 +130,23 @@ fn along(
 }
 
 /// Only the two outer long edges are chosen: the rows of quads from one to
-/// the other, the narrower way round, and every long edge on the way.
+/// the other, the narrower way round, and every long edge on the way. When
+/// chosen edges cross the narrower way, as after Edge Bevel, where its whole
+/// strip is chosen, there are none (UNB-13): the way left would be round the
+/// rest of the shape.
 fn rows_between(mesh: &Mesh, topology: &Topology, chosen: &Edges) -> (BTreeSet<usize>, Edges) {
     let walk = |from: Edge, first: usize| {
         let (mut at, mut face) = (from, first);
         let (mut width, mut faces, mut long) = (0., vec![], vec![from]);
+        let mut crossed = false;
         while faces.len() < mesh.faces.len() {
-            let next = opposite(mesh, face, at, chosen)?;
+            let next = opposite(mesh, face, at, &Edges::new())?;
+            crossed |= opposite(mesh, face, at, chosen).is_none();
             width += middle(mesh, at).distance(middle(mesh, next));
             faces.push(face);
             long.push(next);
             if chosen.contains(&next) {
-                return (next != from).then_some((width, next, faces, long));
+                return (next != from).then_some((width, next, faces, long, crossed));
             }
             let [a, b] = *topology.faces(next) else {
                 return None;
@@ -154,11 +159,12 @@ fn rows_between(mesh: &Mesh, topology: &Topology, chosen: &Edges) -> (BTreeSet<u
         .iter()
         .filter_map(|&e| {
             let ways = topology.faces(e).iter().filter_map(|&f| walk(e, f));
-            Some((e, ways.min_by(|a, b| a.0.total_cmp(&b.0))?))
+            let way = ways.min_by(|a, b| a.0.total_cmp(&b.0))?;
+            (!way.4).then_some((e, way))
         })
         .collect();
     let (mut rows, mut long) = (BTreeSet::new(), chosen.clone());
-    for (e, (width, end, faces, edges)) in &narrowest {
+    for (e, (width, end, faces, edges, _)) in &narrowest {
         // The way there is the narrowest from the other end as well.
         let back = narrowest.get(end);
         if back.is_some_and(|b| b.1 == *e && (b.0 - width).abs() <= width * 1e-9) {
