@@ -120,8 +120,13 @@ for test builds).
 
 It shares that machine with the bug fixer, test builds and nightly jobs. So
 it runs at low priority, one at a time, with a limit on compile jobs, in a
-checkout of its own (`~/Development/Operandi-linux-check`). A single branch
+checkout of its own (`~/Development/Operandi-linux-check`). It waits for a
+huge-scene speed test, and runs beside a bug fixer batch. A single branch
 tests only the crates it can break; a train tests everything.
+
+On a quiet machine all 19,194 tests and the kits took 18 minutes with the
+build folder kept and 32 from scratch (2027-01-02); the Mac check beside it
+takes 13 to 20. Beside a bug fixer batch it hasn't been measured.
 
 ## What the merge check is made of
 

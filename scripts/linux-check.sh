@@ -28,7 +28,14 @@
 # That machine has other jobs (the bug fixer, test builds, nightly runs), so
 # this runs at low priority, one at a time (a second run waits), and with a
 # limit on compile jobs. It has its own checkout, so it never changes files
-# under another job.
+# under another job. It holds the bug fixer's lock when that is free, so no
+# batch or speed test starts in the middle. It waits for a huge-scene speed
+# test, whose numbers it would spoil, but not for the bug fixer, whose batches
+# take an hour or more: then both run.
+#
+# Measured 2027-01-02 on that machine, otherwise quiet: 32 minutes from
+# scratch, 18 with its build folder kept (4 building, 12 testing, 2 kits),
+# at least 24 of 39 GB memory free, 16 GB of disk.
 #
 # A branch tests the crates its change can break (scripts/test-scope.py); a
 # train tests the whole workspace. Markdown and .github changes alone need
@@ -42,6 +49,24 @@ usage() { sed -n '2,/^set -eu/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 2; }
 GITHUB=https://github.com/operandi3d/operandi
 
 # ---- On the Linux machine, in the checkout to test
+
+# The bug fixer and the huge-scene speed test share this lock.
+SHARED_LOCK="$HOME/bug-loop/.lock"
+SPEED_TEST=huge-scene-kick
+# Takes the shared lock for the rest of the run, or works out what to do.
+share_machine() {
+    [ -e "$SHARED_LOCK" ] || return 0
+    exec 9>>"$SHARED_LOCK"
+    until flock -n 9; do
+        if ! pgrep -f "$SPEED_TEST" >/dev/null 2>&1; then
+            say "the bug fixer is working too; running beside it."
+            return 0
+        fi
+        say "waiting for the huge-scene speed test."
+        sleep "${OPERANDI_LINUX_CHECK_POLL:-60}"
+    done
+}
+
 check_here() {
     [ "$(uname)" = Linux ] || stop "--here is for the Linux machine."
     # One run at a time, and out of everyone's way.
@@ -76,6 +101,7 @@ check_here() {
     export OPERANDI_PYTHON_BUILD_HOME="$PWD/development/python/python"
     export LD_LIBRARY_PATH="$OPERANDI_PYTHON_BUILD_HOME/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
+    share_machine
     start=$(date +%s)
     say "testing $(git log -1 --format='%h %s') ($scope)"
     # shellcheck disable=SC2086
