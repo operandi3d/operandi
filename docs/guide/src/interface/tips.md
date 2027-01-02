@@ -61,7 +61,8 @@ lesson says so.
 ### Watch a lesson first
 
 Click **Watch** beside **Start Lesson** to see the whole lesson once, like a short
-film. It plays in the practice scene. Each step is lit in the list, shown in the
+film. It plays in the practice scene. A large white pointer goes to each button or
+spot and clicks or drags there. Each step is lit in the list, shown in the
 window, and its result stays up long enough to read the step.
 
 - **Pause** holds everything still, and **Play** goes on from there. A click

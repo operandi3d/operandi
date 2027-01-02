@@ -1358,7 +1358,9 @@ Added 2026-11-14, the maintainer's OK.
   that no longer fits the version leaves the list.
   **Watch**, beside Start Lesson in the list, plays the whole lesson once as a
   film in the practice scene: each step is lit, shown as Show Me does, and its
-  result stays up for as long as the step takes to read. Its buttons are in a bar
+  result stays up for as long as the step takes to read. Unlike in Show Me the
+  drawn pointer shows all the time: it goes from one step's place to the next and
+  clicks there, also in the menu of a mode bar button. Its buttons are in a bar
   fixed at the bottom of the page: a large **Pause** or **Play** in the accent
   colour (exception to UIC-01), the speed as a menu (**0.5x**, **1x**, **2x**), and
   **Stop** at the edge. Pause holds

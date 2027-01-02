@@ -523,6 +523,46 @@ fn a_result_stays_as_long_as_it_takes_to_read() {
     assert_eq!(reading(&lesson, Detail::Detailed, 0), 2., "the least");
 }
 
+/// The pointer shows in every step. It goes to the button or the spot, is
+/// there as the command runs, and never jumps.
+#[test]
+fn the_pointer_goes_to_each_step_and_clicks_there() {
+    let mut lesson = Lesson::clone(&Lesson::all()[0]);
+    // A command that is in the menu of a button, and one in the menus.
+    let mut falloff = lesson.steps[0].clone();
+    (falloff.at, falloff.show) = ("Falloff".into(), vec!["Falloff Linear".into()]);
+    falloff.done = serde_json::from_str(r#"{"falloff": "Linear"}"#).unwrap();
+    lesson.steps.insert(0, falloff);
+    lesson.steps.truncate(5);
+    let mut t = Test::new();
+    assert!(t.a.start_this(Arc::new(lesson)).is_ok(), "{}", t.a.status);
+    t.film(Did::Again);
+    let hand = |t: &Test| t.on().film.as_ref().map(|film| film.hand.now());
+    let left = |t: &Test| (t.on().step(), t.on().demo.as_ref().map(|d| d.lines.len()));
+    let (mut at, mut before) = (hand(&t).unwrap().0, left(&t));
+    let (mut down_at, mut clicks) = (false, [0; 5]);
+    while let Some((now, down)) = hand(&t) {
+        assert!(now.distance(at) < 60., "{before:?}: from {at} to {now}");
+        let (step, lines) = left(&t);
+        clicks[step] += usize::from(down && !down_at);
+        if (step, lines) != before && before.0 == step {
+            // The last of the drag may be when it is over.
+            assert!(down || step == 4, "step {step} is done by a click");
+            if step == 2 {
+                let spot = t.on().lesson().steps[2].mark.as_ref().unwrap();
+                let spot = t.a.mark_spot(spot, t.a.viewport_rect).unwrap();
+                assert!(now.distance(spot.bounds().center()) < 2., "{now}");
+            }
+        }
+        (at, before, down_at) = (now, (step, lines), down);
+        t.frame(vec![]);
+        if t.on().film.is_none() {
+            break;
+        }
+    }
+    assert_eq!(clicks, [2, 1, 1, 1, 1], "Falloff opens, then Linear");
+}
+
 /// The camera's way, the ring and the menu path all stand still in a pause.
 #[test]
 fn a_pause_holds_the_camera_and_the_menu_path() {

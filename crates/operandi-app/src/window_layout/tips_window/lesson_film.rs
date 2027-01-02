@@ -3,6 +3,7 @@
 //!
 //! - It is Show Me going on to the end (`lesson_play.rs`), and it leaves each
 //!   result up for as long as the step takes to read.
+//! - Its pointer shows all the time and goes to each step (`lesson_hand.rs`).
 //! - The ring, the menu path, the drawn pointer, the camera and the player all
 //!   take the time from [`now`]. While a film is on that is the film's own
 //!   clock, so Pause holds all of them and a speed changes all of them.
@@ -13,6 +14,7 @@
 //!   is stopped, the lesson waits at step 1. Watched from inside a lesson, it
 //!   waits where the person was, with their scene as they had it.
 use super::lesson::{Detail, Lesson};
+use super::lesson_hand::Hand;
 use super::lesson_play::{Demo, Did as Play, Playing};
 use super::lesson_ui::{PRACTICE, SMALL, TEXT_SIZE, text};
 use super::ui::record;
@@ -103,6 +105,7 @@ pub(super) struct Film {
     own: Option<Box<Editor>>,
     /// The tool bar's tab before the ring went to others.
     tab: (ToolSet, Category, bool),
+    pub(super) hand: Hand,
     /// The ring, while another scene is open.
     ring: Option<ShowWhere>,
 }
@@ -308,6 +311,7 @@ impl Operandi {
                 pose,
                 home: pose,
                 own,
+                hand: Hand::new(self.viewport_rect),
                 tab: (self.layouts.tool_set, self.category, self.layouts.uv_tab),
                 ring: None,
             };
@@ -413,6 +417,9 @@ impl Operandi {
             self.hold_view(film);
         }
         film.tick(ctx);
+        if here {
+            self.hand_looks(ctx, &mut on);
+        }
         self.tips.lessons.on = Some(on);
     }
 
@@ -442,6 +449,8 @@ impl Operandi {
             film.at = at;
         }
         film.pose = self.camera.pose();
+        let step = &on.lesson.steps[demo.step];
+        self.hand_frame(ctx, film, step, demo.lines.len());
         // Drawn in the main window where the system has no others, the page
         // would be under it.
         if self.tips.open.is_none() || !ctx.embed_viewports() {

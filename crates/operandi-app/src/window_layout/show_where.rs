@@ -14,6 +14,7 @@ use crate::window_layout::ghost_pointer::{self, ease};
 use crate::window_layout::lesson_mark::Mark;
 use crate::window_layout::mode_bar_overflow::ModeBarPart;
 use crate::window_layout::tips_window::lesson_film::{self, now};
+use crate::window_layout::tips_window::lesson_hand;
 use crate::*;
 use std::collections::VecDeque;
 
@@ -367,6 +368,7 @@ impl Operandi {
         if holds {
             let line = on.line.clone();
             self.place_of(ui, [line.as_str()], rect);
+            lesson_hand::ringed(ui.ctx(), rect, true);
         }
     }
 
@@ -401,6 +403,7 @@ impl Operandi {
         }
         let since = *on.since.get_or_insert_with(|| now(ui.ctx()));
         ring(ui.ctx(), rect, since, on);
+        lesson_hand::ringed(ui.ctx(), rect, false);
     }
 }
 
@@ -525,13 +528,16 @@ fn show_path(ctx: &Context, view: Rect, path: &[String], since: f64) -> bool {
         let hop = (age / HOP) as usize;
         let to = stops[hop];
         let from = if hop == 0 {
-            to + vec2(-60., 90.)
+            lesson_hand::start(ctx).unwrap_or(to + vec2(-60., 90.))
         } else {
             stops[hop - 1]
         };
         // It gets there in the first half, clicks, and rests.
         let at = from.lerp(to, ease((age / HOP - hop as f64) * 2.));
-        ghost_pointer::draw(&painter, at, age >= (hop as f64 + 0.5) * HOP, 1.);
+        let down = age >= (hop as f64 + 0.5) * HOP;
+        if !lesson_hand::leads(ctx, at, down) {
+            ghost_pointer::draw(&painter, at, down, 1.);
+        }
         lesson_film::repaint(ctx);
     }
     true

@@ -585,12 +585,18 @@ impl Operandi {
 
     /// Show Me begins its step: first where it happens, then what it does.
     pub(super) fn begin_step(&mut self, ctx: &Context, on: &mut Playing, demo: &mut Demo) {
+        if let Some(film) = &mut on.film {
+            film.hand.begin(ctx);
+        }
         let look = LOOK + self.look_at_step(ctx, on, demo.step);
         let step = &on.lesson().steps[demo.step];
         self.show_where_in_lesson(&step.at, step.mark.clone(), true);
         demo.lines = on.lines(demo.step);
         demo.next = lesson_film::now(ctx) + look;
         demo.mouse = self.mouse_for(step, look);
+        if let (Some(film), Some(moving)) = (&on.film, &mut demo.mouse) {
+            moving.start = Some(film.hand.at);
+        }
         let mouse = step.mouse.as_ref();
         let between = mouse.and_then(|mouse| mouse.between(demo.lines.len()));
         demo.between = between.unwrap_or(BETWEEN);
