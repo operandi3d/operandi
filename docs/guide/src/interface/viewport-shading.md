@@ -53,7 +53,7 @@ still see its material and texture.
 
 | Setting | What it does |
 | --- | --- |
-| **Materials** | **Simple** shows base colour with flat shading. **Basic** adds diffuse and specular lighting, environment lighting and shadows. **Full** evaluates the viewport's material layers. |
+| **Materials** | **Simple** shows base colour with flat shading. **Basic** adds diffuse and specular lighting, environment lighting and shadows. **Full** evaluates the viewport's material layers. A **Gradient** along a UV map or a distance shades across each polygon, as it renders. |
 | **Use Textures** | Switches material textures on or off in Lux shading. |
 | **Use Normal Maps**, **Use Bump Maps** | Control each kind of surface detail independently in Basic and Full. |
 | **Lighting Source** | **Default Viewport** uses only the built-in modeling light, with no scene lights and no environment. **Scene** uses the scene lights. **Environment** uses the environment. **Scene + Environment** combines those two sources. **Default + Environment** combines the built-in light with the environment. |

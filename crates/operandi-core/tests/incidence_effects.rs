@@ -219,3 +219,34 @@ fn a_noise_on_driver_a_colours_a_driver_a_gradient() {
         "{colours:?} {base:?}"
     );
 }
+
+/// #3075: an input read at each point of the surface (its UV, its place or
+/// its facing) changes across a polygon, so it draws per pixel like
+/// Incidence: the one CPU colour would be the gradient's start all over.
+#[test]
+fn inputs_that_change_across_a_polygon_draw_per_pixel() {
+    for from in [
+        GradientInput::TextureU,
+        GradientInput::TextureV,
+        GradientInput::DistanceToLocator,
+        GradientInput::XyzDistanceToLocator,
+        GradientInput::LocatorIncidence,
+    ] {
+        for (effect, target) in [
+            (TextureEffect::DiffuseColor, Input::BaseColor),
+            (TextureEffect::Roughness, Input::Roughness),
+        ] {
+            let mut tree = ShaderTree::default();
+            let mut layer = incidence(effect);
+            if let NodeKind::Texture(t) = &mut layer
+                && let TextureSource::Gradient(g) = &mut t.source
+            {
+                g.input = from;
+            }
+            add(&mut tree, None, layer);
+            let e = input(&tree, target);
+            let p = shader_wgsl::translate(&e, &mut |_| shader_wgsl::Picture::Flat([0.; 4]));
+            assert!(p.unwrap().per_pixel(), "{from:?} -> {target:?}: {e:?}");
+        }
+    }
+}
