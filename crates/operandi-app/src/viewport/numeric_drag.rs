@@ -243,6 +243,26 @@ impl Operandi {
         }
     }
 
+    /// Shift-click in empty space, in Add mode (#3318): the tube drawn so
+    /// far goes into the mesh and the next clicks draw a new one with the
+    /// same settings, as Shift-click starts a new curve or spiral. The
+    /// press itself adds no point. Drop then start is the path the Drop
+    /// button and the toolbox already take, so undo and the settings the
+    /// next tube keeps are theirs.
+    pub(crate) fn start_another_tube(&mut self, pos: Pos2, r: Rect) -> input::GestureKind {
+        use crate::draw_tools::DrawMode;
+        if self.point_modes.tube != DrawMode::Add || self.tube_hit(pos, r).is_some() {
+            return input::GestureKind::Blocked;
+        }
+        if self.run_ok(Command::Drop) {
+            self.arm_shape(ShapeKind::Tube);
+            if self.tube_active() {
+                self.status = "Tube: new tube · click to place its first point".into();
+            }
+        }
+        input::GestureKind::Blocked
+    }
+
     /// A Tube shape session is on.
     pub(crate) fn tube_active(&self) -> bool {
         self.live_tube().is_some()

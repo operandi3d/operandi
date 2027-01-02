@@ -19,7 +19,9 @@
    **Tool Properties**. Middle-click a point to delete it
    (**Shift**+middle-click deletes it and every later one).
 5. Click **Drop** to keep the tube, or **Apply** to keep it and start
-   another.
+   another. **Shift**+click in empty space also keeps it and starts a
+   new tube with the same settings; your next click places its first
+   point.
 
 Each time you start **Tube** it begins a new tube with no points. Its
 settings (**Sides**, **Radius** and the rest) are the ones you used last.
