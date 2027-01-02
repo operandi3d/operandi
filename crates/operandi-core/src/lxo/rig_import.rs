@@ -690,6 +690,11 @@ impl Maker<'_> {
             if rig_item(l.from) || rig_item(l.to) {
                 continue;
             }
+            // Made once the Mesh Stacks are (step_links.rs).
+            if super::step_links::on_step(items, l.from) || super::step_links::on_step(items, l.to)
+            {
+                continue;
+            }
             if l.from_channel.contains("Matrix") || l.to_channel.contains("Matrix") {
                 continue;
             }
