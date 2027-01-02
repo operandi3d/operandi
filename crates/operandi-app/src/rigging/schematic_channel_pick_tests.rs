@@ -15,6 +15,7 @@ fn menu(rig: &Rig, item: u64, input: bool) -> ChannelPick {
     let _ = rig;
     ChannelPick {
         item,
+        number: operandi_core::rigging::item_nodes::FIRST,
         input,
         line: None,
         wire: None,

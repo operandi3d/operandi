@@ -19,6 +19,7 @@ use crate::eval_state::{driver_records::Catalog, drivers::BatchId};
 use crate::rig_schematic::{self, Node, Schematic, driver_projection};
 use crate::rigging::composed_ports;
 use crate::rigging::graph_group_arrange;
+use crate::rigging::item_nodes;
 use crate::schematic_layout::{self, Metrics};
 use crate::{Command, Editor, Scene};
 use serde::{Deserialize, Serialize};
@@ -61,7 +62,7 @@ pub struct Workspace {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Placement {
-    /// `item:<id>` or `piece:<id>`, as the Schematic's node keys.
+    /// `item:<id>`, `item:<id>#<n>` or `piece:<id>`, as the Schematic's node keys.
     pub key: String,
     pub x: f32,
     pub y: f32,
@@ -207,7 +208,9 @@ fn exists(scene: &Scene, key: &str) -> bool {
             .is_some_and(|item| id.slot < item.common.kit_drivers.records().len());
     }
     match key.split_once(':') {
-        Some(("item", id)) => id.parse().ok().and_then(|i| scene.item(i)).is_some(),
+        Some(("item", _)) => {
+            item_nodes::parse(key).is_some_and(|(i, n)| item_nodes::exists(scene, i, n))
+        }
         Some(("piece", id)) => id
             .parse()
             .ok()

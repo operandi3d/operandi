@@ -41,6 +41,7 @@ use operandi_core::rigging::schematic_pages::PageId;
 use operandi_core::rigging::schematic_unfold;
 use operandi_core::schematic_layout::{self, Metrics};
 use operandi_core::stack_level::{self, StackGraph};
+use operandi_core::stack_split;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The key prefix of a box or wire drawn in a frame: `stk:<item>/<key>`.
@@ -735,8 +736,10 @@ fn inner_model(
         let Some((op, key)) = operandi_core::stack_values::split(rig_port(name)) else {
             continue;
         };
+        let own = stack_level::op_key(op);
+        let gives = g.output_node(op).filter(|_| !*upstream);
         let step = PortRef::new(
-            inner_key(item, &stack_level::op_key(op)),
+            inner_key(item, gives.map_or(own.as_str(), |n| n.key.as_str())),
             key,
             if *upstream { Side::Input } else { Side::Output },
         );
@@ -803,7 +806,9 @@ impl Operandi {
         self.schematic.steps = stacks
             .iter()
             .map(|(item, g)| {
-                let n = g.nodes.iter().filter(|n| n.role == "step").count();
+                let steps = g.nodes.iter().filter(|n| n.role == "step");
+                // A split step is one step (NG-14a).
+                let n = steps.filter(|n| !stack_split::is_second(&n.key)).count();
                 (stack_level::item_key(*item), n)
             })
             .collect();

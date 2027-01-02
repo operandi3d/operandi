@@ -18,7 +18,7 @@ enum Stop {
 /// The stop a node's port is: `item:3` + `pos.X`, or `piece:7` + any port.
 fn stop(node: &str, port: &str) -> Option<Stop> {
     let id = |prefix: &str| node.strip_prefix(prefix)?.parse::<u64>().ok();
-    match id("item:") {
+    match crate::rigging::item_nodes::item_of(node) {
         Some(item) => Some(Stop::Channel(ChannelKey::new(item, port))),
         None => id("piece:").map(Stop::Piece),
     }

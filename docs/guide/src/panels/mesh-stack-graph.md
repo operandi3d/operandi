@@ -307,6 +307,16 @@ nodes:item:<id>` (add `on:true` or `on:false`; without it, it toggles).
 - **Go into another mesh:** click the go-in mark on its port in the left
   column to show that mesh's own stack.
 
+## Split a step's node
+
+Right-click a step and choose **Split Node** to give what it makes a node of its own. The first node, such as **Twist (1)**, takes the mesh and the step's other inputs; the second, **Twist (2)**, gives its mesh and its output values. Move them where the wires read best.
+
+It's still one step: the Mesh Stack list doesn't change, and neither does the result. Both nodes light together when you select either one, and a wire at either works as it does on the whole node.
+
+- **Join Nodes** in the same menu puts them back together.
+- **Delete** on the second node does the same: a step always gives its mesh. **Delete** on the first node deletes the step.
+- Only steps split, not the Base Mesh, selections or falloffs.
+
 ## Driving a step's values
 
 Every number, count, angle, percentage, choice or switch of a step can

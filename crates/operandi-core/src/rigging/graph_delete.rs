@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use crate::Scene;
 use crate::rig_schematic::{Wire, driver_projection};
-use crate::rigging::{graph_groups, schematic_elbows};
+use crate::rigging::{graph_groups, item_nodes, schematic_elbows};
 use crate::schematic_pages::{PageId, PageView};
 
 /// A selected rig wire: its piece and the port deleting it edits.
@@ -23,6 +23,9 @@ pub struct NodeDelete {
     /// Every selected item node, whose wires Delete removes (on the
     /// Unplaced page too, where the node itself can't be taken off).
     pub items: Vec<String>,
+    /// Items' later nodes to delete; the items and their other nodes
+    /// stay (NG-14a).
+    pub extra: Vec<String>,
     /// Groups to dissolve, innermost first.
     pub groups: Vec<u64>,
     /// Rig pieces to delete.
@@ -76,6 +79,10 @@ pub fn plan(scene: &Scene, page: PageId, nodes: &[String]) -> NodeDelete {
             continue;
         }
         out.items.push(k.clone());
+        if item_nodes::parse(&k).is_some_and(|(_, n)| n != item_nodes::FIRST) {
+            out.extra.push(k);
+            continue;
+        }
         // The Unplaced page shows pieces with their items; taking an item
         // off it would only save it as a new page.
         if page != PageId::Unplaced {
@@ -131,6 +138,11 @@ impl NodeDelete {
             self.pieces
                 .iter()
                 .map(|p| format!("operandi.rig.remove piece:{p}")),
+        );
+        out.extend(
+            self.extra
+                .iter()
+                .map(|k| format!("operandi.graph.removeNode node:{k}")),
         );
         out.extend(
             self.notes

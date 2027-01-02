@@ -1510,6 +1510,8 @@ mod replicator_move;
 mod rig_bake;
 #[path = "rig_expression.rs"]
 mod rig_expression;
+#[path = "rig_item_nodes.rs"]
+mod rig_item_nodes;
 #[path = "rig_links.rs"]
 mod rig_links;
 #[path = "rig_list.rs"]
@@ -1707,6 +1709,8 @@ mod stack_graph_layout;
 mod stack_leftovers;
 #[path = "stack_level.rs"]
 mod stack_level;
+#[path = "stack_split_nodes.rs"]
+mod stack_split_nodes;
 #[path = "stack_steps.rs"]
 mod stack_steps;
 #[path = "stack_unfold.rs"]

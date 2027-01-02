@@ -34,16 +34,22 @@ pub(super) fn folded(label: &str, lines: Vec<String>) -> Vec<String> {
     out
 }
 
-/// The item a node key names (`item:<id>`).
+/// The item a node key names, whichever of its nodes it is.
 fn item_of(key: &str) -> Option<u64> {
-    key.strip_prefix("item:")?.parse().ok()
+    operandi_core::rigging::item_nodes::item_of(key)
 }
 
 /// The `select.item` lines that apply `op` with `keys` to the scene's item
 /// selection; none when no key is an item's (NG-164: pieces select nothing
 /// in the scene).
 fn item_lines(op: SelectOp, keys: &[String]) -> Vec<String> {
-    let items: Vec<u64> = keys.iter().filter_map(|k| item_of(k)).collect();
+    let mut items: Vec<u64> = Vec::new();
+    for id in keys.iter().filter_map(|k| item_of(k)) {
+        // Two nodes of one item select it once (NG-14a).
+        if !items.contains(&id) {
+            items.push(id);
+        }
+    }
     items
         .iter()
         .enumerate()
@@ -71,6 +77,8 @@ impl Operandi {
             .iter()
             .filter_map(|b| item_of(&b.id.0))
             .filter(|id| selected.contains(id))
+            .collect::<std::collections::BTreeSet<u64>>()
+            .into_iter()
             .map(|id| format!("select.item {id} mode:remove"))
             .collect()
     }
@@ -325,6 +333,12 @@ impl Operandi {
             ));
         }
         out.extend(plan.lines());
+        if !plan.extra.is_empty() {
+            status.push(format!(
+                "deleted {} extra item node(s); the items stay in the scene",
+                plan.extra.len()
+            ));
+        }
         if !plan.pieces.is_empty() {
             status.push(format!("deleted {} rig piece(s)", plan.pieces.len()));
         }

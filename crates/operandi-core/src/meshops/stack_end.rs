@@ -112,7 +112,8 @@ pub(crate) fn end_command(a: &serde_json::Map<String, serde_json::Value>) -> Res
         Some(v) => v.to_string(),
         None => return Err("step is required: a step's id, or base".into()),
     };
-    let op = match step.strip_prefix("op:").unwrap_or(&step) {
+    let named = super::stack_split::first(&step);
+    let op = match named.strip_prefix("op:").unwrap_or(named) {
         "base" => None,
         id => Some(
             id.parse()

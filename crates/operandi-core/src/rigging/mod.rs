@@ -64,6 +64,7 @@ pub mod ik_body;
 pub mod ik_commands;
 pub mod ik_joint;
 pub mod ik_switch;
+pub mod item_nodes;
 pub mod muscle;
 pub mod muscle_collide;
 pub mod muscle_commands;

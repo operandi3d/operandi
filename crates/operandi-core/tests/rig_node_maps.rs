@@ -95,7 +95,7 @@ fn ng34_mapping_refusals_say_why_and_change_nothing() {
         &mut e,
         &format!("operandi.graph.map node:item:{a}#2 channel:scl as:input"),
     );
-    assert!(err.contains("One node per item"), "{err}");
+    assert!(err.contains("No node item"), "{err}");
     let err = refused(
         &mut e,
         "operandi.graph.map node:item:999 channel:pos as:input",

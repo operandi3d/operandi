@@ -226,7 +226,7 @@ pub fn outside(scene: &Scene, mesh: u64, ops: &[u64]) -> Vec<Outside> {
 /// is its mesh's `op<id>.<key>`, an item's port its own channel.
 pub fn port_channel(g: &StackGraph, node: &StackNode, port: &str) -> Option<(u64, String)> {
     let id = |prefix: &str| node.key.strip_prefix(prefix)?.parse::<u64>().ok();
-    if let Some(op) = id("op:") {
+    if let Some(op) = super::stack_split::step_of(&node.key) {
         return Some((g.item, channel(op, port)));
     }
     id("item:").map(|item| (item, port.to_owned()))

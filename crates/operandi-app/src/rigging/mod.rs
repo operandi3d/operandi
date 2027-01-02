@@ -102,6 +102,9 @@ pub(crate) mod schematic_replace_wire_tests;
 pub(crate) mod schematic_select;
 #[cfg(test)]
 pub(crate) mod schematic_select_tests;
+mod schematic_split;
+#[cfg(test)]
+mod schematic_split_tests;
 pub(crate) mod schematic_tool_aside;
 pub(crate) mod schematic_ui;
 #[cfg(test)]

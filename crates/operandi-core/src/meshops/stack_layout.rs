@@ -26,6 +26,7 @@ const KEY_PREFIXES: [&str; 4] = ["op:", "sel:", "falloff:", "item:"];
 
 /// Whether `key` names a node a stack level can draw.
 fn node_key(key: &str) -> bool {
+    let key = super::stack_split::first(key);
     key == "base"
         || key == "result"
         || KEY_PREFIXES.iter().any(|p| {

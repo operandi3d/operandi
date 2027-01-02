@@ -394,6 +394,7 @@ impl Editor {
         item.mesh_stack = Some(MeshStack {
             layout: Default::default(),
             elbows: Vec::new(),
+            step_nodes: Vec::new(),
             ops: vec![MeshOp {
                 name: None,
                 id: 1,

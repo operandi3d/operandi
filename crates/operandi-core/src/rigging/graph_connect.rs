@@ -6,7 +6,7 @@
 
 use crate::rig::{self};
 use crate::rig_schematic::{self, Schematic, WORLD, driver_projection};
-use crate::rigging::composed_ports;
+use crate::rigging::{composed_ports, item_nodes};
 use crate::schematic_layout::ADD;
 
 /// `model` with a node for each item end in `ends` it lacks. An item no
@@ -41,20 +41,22 @@ pub fn connect_line(
         return kit_driver_line(a, from_port, b, to_port);
     }
     let refused = composed_ports::blocked(s, from, from_port, true)
-        .or_else(|| composed_ports::blocked(s, to, to_port, false));
+        .or_else(|| composed_ports::blocked(s, to, to_port, false))
+        .or_else(|| item_nodes::input_taken(s, to, to_port));
     if let Some(why) = refused {
         return Err(why);
     }
     match (a.piece, b.piece) {
         // A channel into a modifier input (or a link's driver).
         (false, true) => {
+            let source = item_nodes::arg(from);
             if from_port == WORLD || from_port == ADD {
                 return Err("Pick one of the item's channels to wire".into());
             }
             if b.kind.as_deref().is_some_and(|k| k.starts_with("mod.")) {
                 Ok(format!(
-                    "operandi.rig.modifierSet piece:{} inputs:{to_port}={}:{from_port}",
-                    b.id, a.id
+                    "operandi.rig.modifierSet piece:{} inputs:{to_port}={source}:{from_port}",
+                    b.id
                 ))
             } else {
                 Err("Wire constraints from the Rig menu (Animate > Constrain)".into())
@@ -68,17 +70,18 @@ pub fn connect_line(
             if to_port == WORLD {
                 return Err("Pick a channel to drive".into());
             }
+            let target = item_nodes::arg(to);
             // It drives one channel itself; a further one takes a link
             // from its output, so the first wire stays.
             if s.wires.iter().any(|w| w.from == from && w.piece == a.id) {
                 return Ok(format!(
-                    "operandi.rig.linkAdd driven:{}:{to_port} driver:{}:{from_port}",
-                    b.id, a.id
+                    "operandi.rig.linkAdd driven:{target}:{to_port} driver:{}:{from_port}",
+                    a.id
                 ));
             }
             Ok(format!(
-                "operandi.rig.modifierSet piece:{} output:{}:{to_port}",
-                a.id, b.id
+                "operandi.rig.modifierSet piece:{} output:{target}:{to_port}",
+                a.id
             ))
         }
         // Channel to channel: a direct link (RG-50).
@@ -88,7 +91,8 @@ pub fn connect_line(
             }
             Ok(format!(
                 "operandi.rig.linkAdd driven:{}:{to_port} driver:{}:{from_port}",
-                b.id, a.id
+                item_nodes::arg(to),
+                item_nodes::arg(from)
             ))
         }
         // A modifier's output into another modifier's input.

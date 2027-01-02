@@ -56,6 +56,8 @@ tab and the Schematic window. Core is
 - `stack_ports.rs`: value ports on the stack level (plans 4.10, 6.1;
   NG-288b..288d): + IN / + OUT on steps, the channel
   menu scoped to a step's values, a wire let go on "+", the ✕.
+- `schematic_split.rs`: Split Node and Join Nodes on both menus and the
+  light on a target's other nodes (NG-14a).
 - `stack_menu.rs`: the stack level's right-click menu (Freeze into the
   Base Mesh, NG-288; Stash, NG-288a; Unlink, Delete), running the Mesh Stack
   list's own lines.

@@ -274,7 +274,7 @@ fn outputs(scene: &Scene, rig: &RigView, g: &StackGraph) -> Vec<ColumnPort> {
     let outside = stack_values::outside(scene, g.item, &ops);
     let map = rig_node_maps::map_of(scene, g.item);
     for op in ops {
-        let Some(n) = g.node(&stack_level::op_key(op)) else {
+        let Some(n) = g.output_node(op) else {
             continue;
         };
         for p in n.outputs.iter().filter(|p| stack_values::is_value(p)) {

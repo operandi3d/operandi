@@ -103,6 +103,7 @@ impl Editor {
             mesh_stack: Some(MeshStack {
                 layout: Default::default(),
                 elbows: Vec::new(),
+                step_nodes: Vec::new(),
                 ops: stack.ops[..count].to_vec(),
                 next_id: stack.next_id,
             }),

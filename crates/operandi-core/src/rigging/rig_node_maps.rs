@@ -15,6 +15,7 @@ use crate::Editor;
 use crate::Scene;
 use crate::nodes::graph_model::channels_overlap;
 use crate::rig_schematic::{self, Schematic};
+use crate::rigging::item_nodes;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -98,6 +99,8 @@ pub struct WireEnd {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MapPlan {
     pub item: u64,
+    /// Which of the item's nodes (NG-14a).
+    pub node: u32,
     pub channel: String,
     pub to: MapAs,
     /// Wires that go with an unmapped channel.
@@ -122,10 +125,9 @@ fn is_channel(scene: &Scene, item: u64, channel: &str) -> bool {
     crate::animation::read(scene, &crate::animation::ChannelKey::new(item, channel)).is_some()
 }
 
-/// The model's wires on the item's channels that overlap `channel`:
-/// (into the item, out of the item).
-fn wires_on(model: &Schematic, item: u64, channel: &str) -> (Vec<WireEnd>, Vec<WireEnd>) {
-    let key = format!("item:{item}");
+/// The model's wires on item node `key`'s channels that overlap
+/// `channel`: (into the node, out of the node).
+fn wires_on(model: &Schematic, key: &str, channel: &str) -> (Vec<WireEnd>, Vec<WireEnd>) {
     let mut ins = Vec::new();
     let mut outs = Vec::new();
     for w in &model.wires {
@@ -159,7 +161,7 @@ fn mapped(list: &[String], channel: &str) -> bool {
 /// Whether a rig wire uses the item's `channel` on that side: into the
 /// item for an input, out of it for an output.
 pub fn is_wired(model: &Schematic, item: u64, channel: &str, input: bool) -> bool {
-    let (ins, outs) = wires_on(model, item, channel);
+    let (ins, outs) = wires_on(model, &item_nodes::key(item, item_nodes::FIRST), channel);
     !(if input { ins } else { outs }).is_empty()
 }
 
@@ -172,6 +174,19 @@ pub fn plan(
     channel: &str,
     to: MapAs,
 ) -> Result<MapPlan, String> {
+    plan_on(scene, model, (item, item_nodes::FIRST), channel, to)
+}
+
+/// [`plan`] on one of the item's nodes (NG-14a).
+pub fn plan_on(
+    scene: &Scene,
+    model: &Schematic,
+    (item, number): (u64, u32),
+    channel: &str,
+    to: MapAs,
+) -> Result<MapPlan, String> {
+    let key = item_nodes::key(item, number);
+    let (saved_in, saved_out) = item_nodes::mapping(scene, item, number);
     let name = scene
         .item(item)
         .map(|i| i.name.clone())
@@ -179,11 +194,11 @@ pub fn plan(
     if !is_channel(scene, item, channel) {
         // A mapping left by a channel deleted in an earlier version can
         // still be taken off (Sylvain's QA, 2026-12-25); it has no wires.
-        let stale = map_of(scene, item)
-            .is_some_and(|m| mapped(&m.inputs, channel) || mapped(&m.outputs, channel));
+        let stale = mapped(saved_in, channel) || mapped(saved_out, channel);
         if to.unmaps() && stale {
             return Ok(MapPlan {
                 item,
+                node: number,
                 channel: channel.to_owned(),
                 to,
                 unwire: Vec::new(),
@@ -191,14 +206,16 @@ pub fn plan(
         }
         return Err(format!("{name} has no channel {channel}"));
     }
-    let (ins, outs) = wires_on(model, item, channel);
-    let saved = map_of(scene, item).cloned().unwrap_or_default();
-    let is_in = !ins.is_empty() || mapped(&saved.inputs, channel);
-    let is_out = !outs.is_empty() || mapped(&saved.outputs, channel);
+    let (ins, outs) = wires_on(model, &key, channel);
+    let is_in = !ins.is_empty() || mapped(saved_in, channel);
+    let is_out = !outs.is_empty() || mapped(saved_out, channel);
     let mut unwire = Vec::new();
     match to {
         MapAs::Input if is_in => return Err(format!("{channel} is already mapped here")),
         MapAs::Output if is_out => return Err(format!("{channel} is already mapped here")),
+        MapAs::Input if let Some(why) = item_nodes::input_taken(model, &key, channel) => {
+            return Err(why);
+        }
         // Both sides at once is fine (NG-17b): only a wire that brings the
         // output back into the input loops, and wiring refuses that.
         MapAs::Input | MapAs::Output => {}
@@ -227,6 +244,7 @@ pub fn plan(
     }
     Ok(MapPlan {
         item,
+        node: number,
         channel: channel.to_owned(),
         to,
         unwire,
@@ -246,41 +264,25 @@ pub fn apply(scene: &mut Scene, plan: &MapPlan) -> Result<(), String> {
     }
     // Entries whose channel is gone (deleted in an earlier version) are
     // dropped whenever this item's ports change.
-    let stale: Vec<String> = map_of(scene, plan.item)
-        .map(|m| {
-            m.inputs
-                .iter()
-                .chain(&m.outputs)
-                .filter(|c| !is_channel(scene, plan.item, c))
-                .cloned()
-                .collect()
-        })
-        .unwrap_or_default();
-    let maps = &mut scene.animation.rig.node_maps;
-    let at = match maps.iter().position(|m| m.item == plan.item) {
-        Some(at) => at,
-        None => {
-            maps.push(NodeMap {
-                item: plan.item,
-                ..NodeMap::default()
-            });
-            maps.len() - 1
-        }
-    };
-    let m = &mut maps[at];
+    let (inputs, outputs) = item_nodes::mapping(scene, plan.item, plan.node);
+    let stale: Vec<String> = inputs
+        .iter()
+        .chain(outputs)
+        .filter(|c| !is_channel(scene, plan.item, c))
+        .cloned()
+        .collect();
     let (input, output) = plan.to.takes_off();
     let keep =
         |off: bool, c: &String| !(off && channels_overlap(c, &plan.channel)) && !stale.contains(c);
-    m.inputs.retain(|c| keep(input, c));
-    m.outputs.retain(|c| keep(output, c));
-    match plan.to {
-        MapAs::Input => m.inputs.push(plan.channel.clone()),
-        MapAs::Output => m.outputs.push(plan.channel.clone()),
-        MapAs::None | MapAs::NoInput | MapAs::NoOutput => {}
-    }
-    if m.inputs.is_empty() && m.outputs.is_empty() {
-        maps.remove(at);
-    }
+    item_nodes::edit_mapping(scene, (plan.item, plan.node), |inputs, outputs| {
+        inputs.retain(|c| keep(input, c));
+        outputs.retain(|c| keep(output, c));
+        match plan.to {
+            MapAs::Input => inputs.push(plan.channel.clone()),
+            MapAs::Output => outputs.push(plan.channel.clone()),
+            MapAs::None | MapAs::NoInput | MapAs::NoOutput => {}
+        }
+    });
     Ok(())
 }
 
@@ -329,8 +331,9 @@ pub(crate) fn wire_ports(scene: &Scene, piece: u64, port: &str) -> Vec<(u64, Str
         .filter(|w| w.piece == piece && (w.to_port == port || w.from_port == port))
         .flat_map(ends)
         .filter_map(|(node, channel, side)| {
-            let item = node.strip_prefix("item:")?.parse().ok()?;
-            Some((item, channel, side))
+            // A later node's wired channels are mapped on it already.
+            let (item, number) = item_nodes::parse(&node)?;
+            (number == item_nodes::FIRST).then_some((item, channel, side))
         })
         .collect()
 }
@@ -352,9 +355,13 @@ pub(crate) fn keep(scene: &mut Scene, ports: &[(u64, String, MapAs)]) {
 /// map: a deleted user channel leaves no port behind on any page or
 /// level (Sylvain's QA, 2026-12-25).
 pub fn forget_channels(scene: &mut Scene, item: u64, names: &[String]) {
+    let gone = |c: &String| names.iter().any(|n| channels_overlap(c, n));
+    item_nodes::each_extra(scene, item, |inputs, outputs| {
+        inputs.retain(|c| !gone(c));
+        outputs.retain(|c| !gone(c));
+    });
     let maps = &mut scene.animation.rig.node_maps;
     for m in maps.iter_mut().filter(|m| m.item == item) {
-        let gone = |c: &String| names.iter().any(|n| channels_overlap(c, n));
         m.inputs.retain(|c| !gone(c));
         m.outputs.retain(|c| !gone(c));
     }
@@ -364,6 +371,12 @@ pub fn forget_channels(scene: &mut Scene, item: u64, names: &[String]) {
 /// Renames item `item`'s mapped channel `old` to `new` (a renamed user
 /// channel keeps its ports).
 pub fn rename_channel(scene: &mut Scene, item: u64, old: &str, new: &str) {
+    item_nodes::each_extra(scene, item, |inputs, outputs| {
+        for c in inputs.iter_mut().chain(outputs).filter(|c| *c == old) {
+            new.clone_into(c);
+        }
+    });
+    item_nodes::rename_end(scene, item, old, new);
     for m in scene
         .animation
         .rig
@@ -470,22 +483,24 @@ fn text<'a>(a: &'a Args, name: &str) -> Result<Option<&'a str>, String> {
     }
 }
 
-/// The item a `node:` argument names: `item:<id>` (or a bare id).
+/// The item node a `node:` argument names: `item:<id>` (or a bare id), or
+/// a later node of it, `item:<id>#<n>` (NG-14a).
 /// Pieces' ports are fixed by their kind (NG-17), so they can't be mapped.
-fn node_item(node: &str) -> Result<u64, String> {
+fn node_item(scene: &Scene, node: &str) -> Result<(u64, u32), String> {
     let node = node.trim();
     if let Some(rest) = node.strip_prefix("piece:") {
         return Err(format!(
             "piece:{rest} has fixed ports: only item nodes map channels"
         ));
     }
-    if node.contains('#') {
-        return Err("One node per item for now: give item:<id> without #".into());
+    let bare = node.parse().ok().map(|item| (item, item_nodes::FIRST));
+    let (item, number) = bare
+        .or_else(|| item_nodes::parse(node))
+        .ok_or_else(|| format!("node is item:<id> or item:<id>#<n>, not {node}"))?;
+    if number != item_nodes::FIRST && !item_nodes::exists(scene, item, number) {
+        return Err(format!("No node {node} on the rig level"));
     }
-    node.strip_prefix("item:")
-        .unwrap_or(node)
-        .parse()
-        .map_err(|_| format!("node is item:<id>, not {node}"))
+    Ok((item, number))
 }
 
 /// The item and channel a node on mesh `mesh`'s stack level maps
@@ -499,10 +514,9 @@ fn stack_target(
     to: MapAs,
 ) -> Result<(u64, String), String> {
     let node = node.trim();
-    if let Some(op) = node.strip_prefix("op:") {
-        let op: u64 = op
-            .parse()
-            .map_err(|_| format!("node is op:<id>, not {node}"))?;
+    if node.starts_with("op:") {
+        let op = crate::meshops::stack_split::step_of(node)
+            .ok_or_else(|| format!("node is op:<id>, not {node}"))?;
         let has = e
             .scene
             .item(mesh)
@@ -513,7 +527,10 @@ fn stack_target(
         }
         return Ok((mesh, crate::stack_values::channel(op, channel)));
     }
-    let item = node_item(node)?;
+    let (item, number) = node_item(&e.scene, node)?;
+    if number != item_nodes::FIRST {
+        return Err("A Mesh Stack graph has one node per item: give item:<id>".into());
+    }
     if to == MapAs::Input {
         return Err("On a Mesh Stack graph an item only gives values: map it as an output".into());
     }
@@ -534,11 +551,14 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Result<Option<crate::Command
         .to_owned();
     let to = MapAs::parse(text(a, "as")?.ok_or("Give as:input, output or none")?)?
         .on_side(text(a, "side")?)?;
-    let (item, channel) = match text(a, "level")?.map(str::trim) {
-        None => (node_item(node)?, channel),
-        Some(l) if l.eq_ignore_ascii_case("rig") => (node_item(node)?, channel),
+    let (at, channel) = match text(a, "level")?.map(str::trim) {
+        None => (node_item(&e.scene, node)?, channel),
+        Some(l) if l.eq_ignore_ascii_case("rig") => (node_item(&e.scene, node)?, channel),
         Some(l) => match crate::stack_level::level_item(l) {
-            Some(mesh) => stack_target(e, mesh?, node, &channel, to)?,
+            Some(mesh) => {
+                let (item, channel) = stack_target(e, mesh?, node, &channel, to)?;
+                ((item, item_nodes::FIRST), channel)
+            }
             None => {
                 return Err(format!(
                     "Only the rig level and Mesh Stack levels map channels, not {l}"
@@ -547,7 +567,7 @@ pub fn run(e: &mut Editor, name: &str, a: &Args) -> Result<Option<crate::Command
         },
     };
     let model = rig_schematic::build_with_drivers(&e.scene, &e.eval.driver_catalog());
-    let plan = plan(&e.scene, &model, item, &channel, to)?;
+    let plan = plan_on(&e.scene, &model, at, &channel, to)?;
     let label = match to {
         MapAs::Input | MapAs::Output => "Map Channel",
         _ => "Unmap Channel",

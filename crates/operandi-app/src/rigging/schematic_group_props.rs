@@ -68,7 +68,7 @@ fn port_rename_line(id: u64, key: &str, to: &str) -> String {
 /// An item channel in a `node|channel` end.
 fn item_channel(end: &str) -> Option<ChannelKey> {
     let (node, channel) = end.split_once('|')?;
-    let id = node.strip_prefix("item:")?.parse().ok()?;
+    let id = operandi_core::rigging::item_nodes::item_of(node)?;
     Some(ChannelKey::new(id, channel))
 }
 

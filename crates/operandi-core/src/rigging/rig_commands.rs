@@ -9,6 +9,7 @@
 use crate::animation::{self, AnimChannel, ChannelKey};
 use crate::nodes::value_nodes;
 use crate::rig::{self, Piece};
+use crate::rigging::item_nodes::{self, End};
 use crate::{Command, Editor, Scene};
 use glam::{DMat4, DQuat};
 use serde_json::{Map, Value, json};
@@ -684,11 +685,9 @@ fn rig_link_add(e: &mut Editor, a: &Args) -> Out {
         "relationship" => "relationship",
         other => return Err(format!("mode is direct or relationship, not {other}")),
     };
-    let pairs = link_pairs(
-        &e.scene,
-        &ChannelKey::parse(driven)?,
-        &ChannelKey::parse(driver)?,
-    )?;
+    let (driven, to_node) = item_nodes::channel_arg(&e.scene, driven)?;
+    let (driver, from_node) = item_nodes::channel_arg(&e.scene, driver)?;
+    let pairs = link_pairs(&e.scene, &driven, &driver)?;
     let label = if mode == "direct" {
         "Add Link"
     } else {
@@ -710,6 +709,8 @@ fn rig_link_add(e: &mut Editor, a: &Args) -> Out {
                 p.curve = Some(Default::default());
             }
             e.scene.animation.rig.pieces.push(p);
+            let ends = (End::Item(from, from_node), End::Item(to, to_node));
+            item_nodes::wired(&mut e.scene, &ends.0, &ends.1);
         }
         refuse_loops(e)?;
         Ok(true)
@@ -1123,8 +1124,10 @@ fn rig_modifier_add(e: &mut Editor, name: &str, a: &Args) -> Out {
     };
     // output:item:channel, inputs:A=3:pos.X,B=4:rot.Y (an empty
     // channel unwires), expr, op.
-    let output = text_arg(a, "output")?.map(ChannelKey::parse).transpose()?;
+    let at_node = |k: &str| item_nodes::channel_arg(&e.scene, k);
+    let (output, output_node) = text_arg(a, "output")?.map(at_node).transpose()?.unzip();
     let mut wires: Vec<(String, Option<ChannelKey>)> = Vec::new();
+    let mut input_nodes: Vec<u32> = Vec::new();
     if let Some(list) = text_arg(a, "inputs")? {
         for part in list.split(',').map(str::trim).filter(|s| !s.is_empty()) {
             let (n, k) = part
@@ -1137,15 +1140,10 @@ fn rig_modifier_add(e: &mut Editor, name: &str, a: &Args) -> Out {
             if n.is_empty() || !(own || n.chars().all(plain)) {
                 return Err(format!("Input names are letters, digits and _, not {n}"));
             }
-            let k = k.trim();
-            wires.push((
-                n,
-                if k.is_empty() {
-                    None
-                } else {
-                    Some(ChannelKey::parse(k)?)
-                },
-            ));
+            let k = Some(k.trim()).filter(|k| !k.is_empty());
+            let (k, node) = k.map(at_node).transpose()?.unzip();
+            wires.push((n, k));
+            input_nodes.push(node.unwrap_or(item_nodes::FIRST));
         }
     }
     if wires.iter().filter(|w| w.1.is_some()).count() > 16 {
@@ -1225,6 +1223,15 @@ fn rig_modifier_add(e: &mut Editor, name: &str, a: &Args) -> Out {
         }
         if let Some(o) = &op {
             p.names.insert("op".into(), o.clone());
+        }
+        let port = |name| End::Port(format!("piece:{piece_id}"), name);
+        for ((n, k), node) in wires.iter().zip(&input_nodes) {
+            if let Some(k) = k {
+                item_nodes::wired(&mut e.scene, &End::Item(k, *node), &port(n));
+            }
+        }
+        if let (Some(k), Some(node)) = (&output, output_node) {
+            item_nodes::wired(&mut e.scene, &port("out"), &End::Item(k, node));
         }
         refuse_loops(e)?;
         Ok(true)

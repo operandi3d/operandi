@@ -11,6 +11,7 @@ use crate::command_handlers::Commands;
 use crate::*;
 use operandi_core::command_registry::{self as table, Area};
 use operandi_core::rig_schematic::{self, Schematic, driver_projection};
+use operandi_core::rigging::item_nodes;
 use operandi_core::schematic_layout::{ADD, Metrics};
 use operandi_core::schematic_pages::{self, PageId, PageView};
 use std::collections::{BTreeMap, BTreeSet};
@@ -450,6 +451,20 @@ impl Operandi {
         self.schematic_channels_line_as(drag, at, false)
     }
 
+    /// The dragged channels: the label's own, or every selected one when it
+    /// was one of them.
+    pub(super) fn schematic_dragged_channels(
+        &self,
+        drag: &crate::form::rows::ChannelDrag,
+    ) -> Vec<String> {
+        if drag.selected {
+            let picked = &self.editor.anim.selected_channels;
+            picked.iter().map(|k| k.text()).collect()
+        } else {
+            drag.channels.clone()
+        }
+    }
+
     /// [`Self::schematic_channels_line`], mapping the channels as inputs
     /// when `input` (NG-177: dropped on the upstream half of their node).
     pub(crate) fn schematic_channels_line_as(
@@ -458,16 +473,7 @@ impl Operandi {
         at: Pos2,
         input: bool,
     ) -> Option<String> {
-        let channels: Vec<String> = if drag.selected {
-            self.editor
-                .anim
-                .selected_channels
-                .iter()
-                .map(|k| k.text())
-                .collect()
-        } else {
-            drag.channels.clone()
-        };
+        let channels = self.schematic_dragged_channels(drag);
         if channels.is_empty() {
             return None;
         }
@@ -878,11 +884,18 @@ impl Operandi {
                                 lines.push(format!("operandi.rig.remove piece:{id}"));
                                 close = true;
                             }
-                        } else if let Some(id) = key.strip_prefix("item:")
-                            && ui.button("Select").clicked()
-                        {
-                            lines.push(format!("select.item {id}"));
-                            close = true;
+                        } else if let Some(id) = item_nodes::item_of(&key) {
+                            if ui.button("Select").clicked() {
+                                lines.push(format!("select.item {id}"));
+                                close = true;
+                            }
+                            close |= super::schematic_split::menu(
+                                ui,
+                                &self.editor.scene,
+                                view,
+                                &key,
+                                lines,
+                            );
                         }
                         if !key.is_empty()
                             && let Some(p) = page
@@ -1143,7 +1156,10 @@ impl Operandi {
         pointer: Option<Pos2>,
         lines: &mut Vec<String>,
     ) {
-        let id_of = |k: &str| k.split_once(':').and_then(|(_, i)| i.parse::<u64>().ok());
+        let id_of = |k: &str| {
+            let piece = || k.split_once(':')?.1.parse::<u64>().ok();
+            item_nodes::item_of(k).or_else(piece)
+        };
         // "+" on built-in item nodes opens the channel picker.
         if (from_port == ADD || to_port == ADD)
             && driver_projection::parse(from).is_none()
@@ -1166,7 +1182,8 @@ impl Operandi {
             if let Some(item) = item {
                 // An item shown only inside an unfolded stack has no node
                 // of its own on the page.
-                let with_item = with_item_node(model, item);
+                let plus = if from_port == ADD { from } else { to };
+                let with_item = with_item_node(model, plus, item);
                 match connect_line(&with_item, from, fp, to, tp) {
                     Ok(line) => {
                         let wire = self.schematic_port_type(model, other, other_port, input);
@@ -1174,6 +1191,8 @@ impl Operandi {
                         let node = if input { to } else { from };
                         self.schematic.pick = Some(super::schematic_channel_pick::ChannelPick {
                             item,
+                            number: item_nodes::parse(node)
+                                .map_or(item_nodes::FIRST, |(_, number)| number),
                             input,
                             line: Some(line),
                             wire,
@@ -1203,12 +1222,11 @@ impl Operandi {
 }
 
 /// `model` with a bare node for `item` when the page shows none.
-fn with_item_node(model: &Schematic, item: u64) -> Schematic {
+fn with_item_node(model: &Schematic, key: &str, item: u64) -> Schematic {
     let mut model = model.clone();
-    let key = format!("item:{item}");
     if !model.nodes.iter().any(|n| n.key == key) {
         model.nodes.push(operandi_core::rig_schematic::Node {
-            key,
+            key: key.to_owned(),
             label: String::new(),
             id: item,
             piece: false,

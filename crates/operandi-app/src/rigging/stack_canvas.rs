@@ -49,6 +49,7 @@ use operandi_core::rigging::node_rows;
 use operandi_core::stack_level::{
     self, MESH, RESULT, StackChain, StackGraph, StackNode, StackPort, StackWire,
 };
+use operandi_core::stack_split;
 use std::collections::BTreeSet;
 
 use super::stack_add::{AddTo, wire_id};
@@ -286,7 +287,8 @@ fn value_w(n: &StackNode) -> f32 {
 }
 
 /// A node's expanded `[width, height]`, in page units: its columns or its
-/// whole name after its icon (NG-91, NG-75a), and a row per channel.
+/// whole name between its icon and its mark (NG-91, NG-75a), and a row per
+/// channel.
 pub(super) fn box_size(n: &StackNode) -> [f32; 2] {
     let labels = |list: &[StackPort]| list.iter().map(port_label).collect::<Vec<_>>();
     let (ins, outs) = (labels(&n.inputs), labels(&n.outputs));
@@ -295,7 +297,8 @@ pub(super) fn box_size(n: &StackNode) -> [f32; 2] {
         value_w(n),
         outs.iter().map(String::as_str),
     );
-    let name = operandi_core::schematic_layout::name_room(&n.label, true);
+    let name = operandi_core::schematic_layout::name_room(&n.label, true)
+        + crate::node_canvas::paint_card::mark_end_room(n.role == "step", n.locked);
     let width = node_rows::body_width(columns).max(name).max(MIN_W);
     [width, HEADER_H + ROW_H * rows(n).len().max(1) as f32]
 }
@@ -310,7 +313,7 @@ fn stack_box(
 ) -> CanvasBox {
     let number = stack_level::chain_steps(g)
         .iter()
-        .position(|op| n.key == stack_level::op_key(*op));
+        .position(|op| stack_split::step_of(&n.key) == Some(*op));
     let visuals = ui.visuals();
     let [width, height] = box_size(n);
     let rows = rows(n);
@@ -454,7 +457,7 @@ pub(crate) fn stack_model(
                 g,
                 n,
                 *p,
-                selected.contains(&n.key) || row == Some(n.key.as_str()),
+                selected.contains(&n.key) || row == Some(stack_split::first(&n.key)),
                 off.contains(n.key.as_str()),
             )
         })
@@ -567,6 +570,7 @@ impl Operandi {
         let out = (self.schematic.stack.shell).show(ui, &input, &mut extras);
         columns.placed(out.response.rect, out.transform.zoom);
         columns.hover(&out);
+        super::schematic_split::light_siblings(ui, &out, &model);
         self.schematic.stack.columns = Some(columns);
         self.schematic_track_menu_wire(&out);
         self.value_cells_edit(edits);
@@ -864,7 +868,7 @@ impl Operandi {
             return;
         };
         let row = match g.node(&key).map(|n| n.role) {
-            Some("step") => format!("op:{item}:{}", &key[3..]),
+            Some("step") => format!("op:{item}:{}", &stack_split::first(&key)[3..]),
             Some("base") => format!("op:{item}:base"),
             _ => return self.stack_input_clicked(g, item, &key),
         };

@@ -137,6 +137,7 @@ impl StackPort {
 
 use super::stack_chains;
 pub use super::stack_chains::{StackChain, chain_key};
+use super::stack_split;
 use super::stack_values;
 use super::step_switch;
 
@@ -401,6 +402,7 @@ pub fn build(e: &Editor, item: u64) -> Result<StackGraph, String> {
     {
         node.notes = notes;
     }
+    stack_split::apply(&mut g, stack);
     Ok(g)
 }
 
@@ -708,8 +710,9 @@ type Edit = Result<(String, Vec<String>), String>;
 /// What wiring `from` into `to` on the stack level does: the label and
 /// command lines of one undo step, or why it's refused.
 pub fn connect(g: &StackGraph, from: &str, to: &str) -> Edit {
-    let (from_node, from_port) = port(from)?;
-    let (to_node, to_port) = port(to)?;
+    let g = &*stack_split::joined(g);
+    let (from_node, from_port) = port(&stack_split::first_end(from))?;
+    let (to_node, to_port) = port(&stack_split::first_end(to))?;
     let source = g
         .node(&from_node)
         .ok_or(format!("No node {from_node} on {}", address(g.item)))?;
@@ -825,7 +828,7 @@ pub fn end_node(g: &StackGraph) -> &str {
 
 /// How many steps of the chain run: a step added at the end goes there.
 fn end_place(g: &StackGraph) -> usize {
-    let end = op_id(end_node(g));
+    let end = stack_split::step_of(end_node(g));
     let steps = chain_steps(g);
     let at = steps.iter().position(|&s| Some(s) == end);
     at.map_or(0, |i| i + 1)
@@ -899,6 +902,8 @@ fn reorder(g: &StackGraph, source: &StackNode, target: &StackNode) -> Edit {
 /// at), its old neighbours joining up; an unplugged step is plugged
 /// in there (NG-461).
 pub fn move_before(g: &StackGraph, key: &str, before: &str) -> Edit {
+    let g = &*stack_split::joined(g);
+    let (key, before) = (stack_split::first(key), stack_split::first(before));
     let node = g.node(key).ok_or(format!("No node {key}"))?;
     let target = g.node(before).ok_or(format!("No node {before}"))?;
     let op = op_id(key).ok_or(format!("Only a step moves along the chain, not {key}"))?;
@@ -975,7 +980,10 @@ fn link(g: &StackGraph, linked: u64, target: &StackNode, field: &str) -> Edit {
 /// What taking the wire into `to` away does; `from` picks one when the
 /// input takes several (Merge Meshes' sources, a step's selections).
 pub fn disconnect(g: &StackGraph, from: Option<&str>, to: &str) -> Edit {
-    let (to_node, to_port) = port(to)?;
+    let g = &*stack_split::joined(g);
+    let from = from.map(stack_split::first_end);
+    let from = from.as_deref();
+    let (to_node, to_port) = port(&stack_split::first_end(to))?;
     let target = g
         .node(&to_node)
         .ok_or(format!("No node {to_node} on {}", address(g.item)))?;
@@ -1032,8 +1040,52 @@ fn unlink(
 /// What deleting nodes `keys` does: steps are deleted from the stack;
 /// Base Mesh and Result are locked; a reference node (linked mesh,
 /// selection or falloff item) is unlinked from every step that reads it,
-/// and the item itself stays (NG-12).
+/// and the item itself stays (NG-12). A step's second node alone gives its
+/// ports back to the first (NG-14a).
 pub fn delete(g: &StackGraph, keys: &[String]) -> Edit {
+    let split = g;
+    let g = &*stack_split::joined(g);
+    let (second, mut keys): (Vec<String>, Vec<String>) = keys
+        .iter()
+        .cloned()
+        .partition(|k| stack_split::is_second(k));
+    if let Some(k) = second.iter().find(|k| split.node(k).is_none()) {
+        return Err(format!("No node {k} on {}", address(g.item)));
+    }
+    let alone = second
+        .iter()
+        .filter(|k| !keys.iter().any(|own| own == stack_split::first(k)));
+    let joins: Vec<String> = alone.map(|k| stack_split::join_line(g.item, k)).collect();
+    if keys.is_empty() {
+        return Ok(("Delete Node".into(), joins));
+    }
+    let mut edit = delete_joined(g, &keys)?;
+    edit.1.splice(0..0, joins);
+    // A deleted step's second node loses its place too.
+    keys.retain(|k| op_id(k).is_some());
+    let gone = split.nodes.iter().filter(|n| {
+        stack_split::is_second(&n.key) && keys.iter().any(|k| k == stack_split::first(&n.key))
+    });
+    let gone: Vec<&str> = gone
+        .map(|n| n.key.as_str())
+        .filter(|k| g.layout.contains_key(*k))
+        .collect();
+    if !gone.is_empty() {
+        edit.1.push(forget_line(g.item, &gone));
+    }
+    Ok(edit)
+}
+
+/// The line that forgets the places of nodes `keys`.
+fn forget_line(item: u64, keys: &[&str]) -> String {
+    format!(
+        "operandi.meshStack.place item:{item} forget:{{{}}}",
+        keys.join(",")
+    )
+}
+
+/// [`delete`] on a level whose steps have one node each.
+fn delete_joined(g: &StackGraph, keys: &[String]) -> Edit {
     let mut steps = Vec::new();
     let mut refs: Vec<&str> = Vec::new();
     for key in keys {
@@ -1079,11 +1131,7 @@ pub fn delete(g: &StackGraph, keys: &[String]) -> Edit {
         .filter(|k| g.layout.contains_key(*k))
         .collect();
     if !placed.is_empty() {
-        lines.push(format!(
-            "operandi.meshStack.place item:{} forget:{{{}}}",
-            g.item,
-            placed.join(",")
-        ));
+        lines.push(forget_line(g.item, &placed));
     }
     Ok(("Delete Mesh Operations".into(), lines))
 }

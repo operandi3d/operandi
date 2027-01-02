@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 /// A node: an item or a rig piece.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Node {
-    /// `item:<id>` or `piece:<id>`.
+    /// `item:<id>` (a later node of it `item:<id>#<n>`) or `piece:<id>`.
     pub key: String,
     pub label: String,
     /// The item or piece id.
@@ -195,8 +195,10 @@ pub fn build_with_drivers(scene: &Scene, catalog: &Catalog) -> Schematic {
     {
         driver_projection::extend(&mut out, scene, catalog);
     }
+    crate::rigging::item_nodes::split_wires(&mut out, scene);
     crate::rigging::composed_ports::gather(scene, &mut out);
     crate::rigging::rig_node_maps::extend(&mut out, scene);
+    crate::rigging::item_nodes::extend(&mut out, scene);
     for n in &mut out.nodes {
         n.value_w = value_w(scene, n);
         n.composed = crate::rigging::composed_ports::composed(scene, n);
