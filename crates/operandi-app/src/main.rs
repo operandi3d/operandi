@@ -3536,35 +3536,14 @@ impl Operandi {
         if self.drop_mesh_op_drag_keys(ctx) {
             return true;
         }
-        // SPEC-BACKGROUND-CONSTRAINT: Esc over a view with no tool edit in
-        // progress gets rid of the background constraint.
-        if self.escape_clears_background_constraint()
+        // ESC-12: with no tool on, one Esc clears everything set up around
+        // it (falloff, Action Center, Constrain to Background) and leaves
+        // the selection (#1814, #3308).
+        if self.escape_clears_tool_setup()
             && self.escape_acts_here(ctx)
             && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
         {
-            self.toggle_background_constraint();
-            ctx.request_repaint();
-            return true;
-        }
-        // FO-02: Esc over a view with no tool edit in progress clears the
-        // falloff.
-        if self.escape_clears_falloff()
-            && self.escape_acts_here(ctx)
-            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
-        {
-            self.run(Command::SpatialFalloff(None));
-            self.status = "Falloff cleared".into();
-            ctx.request_repaint();
-            return true;
-        }
-        // #1814: Esc over a view with no tool on sets the Action Center to
-        // (none) and leaves the selection; the next Esc clears the
-        // selection.
-        if self.escape_clears_action_center()
-            && self.escape_acts_here(ctx)
-            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
-        {
-            self.clear_action_center();
+            self.clear_tool_setup();
             ctx.request_repaint();
             return true;
         }

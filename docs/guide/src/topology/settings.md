@@ -11,7 +11,8 @@ visible on top of the model under it. Click it again to turn it off.
 
 **Constrain to Background** makes points you add or move stick to the
 surface of the background meshes. The Topology tab's tool buttons turn it
-on for you; this button turns it on or off for every tool.
+on for you; this button turns it on or off for every tool. **Esc** in the
+view with no tool on turns it off too.
 
 **Geometry Constraint** decides where a moved point lands:
 

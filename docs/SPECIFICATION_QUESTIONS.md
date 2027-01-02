@@ -6550,7 +6550,8 @@ provisional until the measured v2.
   where the tool put it. Nothing in between: it stays where the tool put it.
 - **BG-Q10 Esc.** Esc over a view clears it when no tool edit is in progress
   (no applied live tool, empty Pen draft, no Draw tool or brush) and does
-  nothing else; an armed tool stays for the next Esc.
+  nothing else; an armed tool stays for the next Esc. *Replaced 2027-01-02
+  by BG-Q14 (`questions/background-constraint.md`): the tool goes first.*
 - **BG-Q11 Names.** *Answered (registry thread, 2026-11-13).* The tool is
   `const.bg` (`tool.set const.bg on`, which the Edit ▸ Snapping entry
   runs); attrs geometry, bkgOffset, negative, dblSided, handle, target.
@@ -6581,7 +6582,8 @@ provisional Operandi choices.
   turning one on or off never changes the other.
 - **MC-Q4 Esc.** Provisional: only with no tool edit in progress (no
   applied live tool, empty Pen draft, no Draw tool or brush), as BG-Q10;
-  the settings are kept for the next turn-on.
+  the settings are kept for the next turn-on. *Replaced 2027-01-02 by
+  BG-Q14: the tool goes first.*
 - Saved settings: everything but Target Item (it names an item of one
   scene) is kept in `mesh-constraint-preferences.json`; the on/off state
   starts off each launch. Is the on state meant to survive a relaunch?
@@ -10494,7 +10496,7 @@ Built from BEHAVIOR-TOPOLOGY-PEN (2026-11-20) on branch topology-pen. These are 
 ## Q and Esc as general keys (SC-078, SC-080) — 2026-11-21 (branch claude/project-thread-s4394q)
 - SCQ-ESC-1 (provisional): SC-080 says Esc "cancels the current operation; else drops the selection", the bible (UIC-24, UIC-66) says Esc drops the active tool. Built as one step per press: a field edit cancels (UIC-51), menus/drags/background constraint/falloff as before, then over a view the active tool drops keeping its edit (Create cancels its scratch points), then the selection of the selection mode drops (`select.drop`, input-map "Drop Selection", one undo step). Esc acts only over a 3D view (UIC-70). Unclear: whether "cancel the current operation" should undo an applied tool edit instead of keeping it.
 - SCQ-ESC-2 (provisional): `select.drop` takes no arguments yet; the name map's `type` and `mask` values aren't given.
-- SCQ-ESC-3 (2026-12-23, ESC-01..10): Esc's component, item and Shader Tree layers built as measured, over views, the Items list, the Shader Tree and Properties. Known differences: our components belong to the selected item, so after the items drop, what the other component modes held comes back only with Undo (ESC-04 keeps it); VP-04 keeps one mesh active, not all that were (ESC-06); a falloff clears before an armed tool (FO-02) and takes its own press beside the Action Center, where ESC-01 clears the tool first and those two together.
+- SCQ-ESC-3 (2026-12-23, ESC-01..10): Esc's component, item and Shader Tree layers built as measured, over views, the Items list, the Shader Tree and Properties. Known differences: our components belong to the selected item, so after the items drop, what the other component modes held comes back only with Undo (ESC-04 keeps it); VP-04 keeps one mesh active, not all that were (ESC-06). Since 2027-01-02 the tool goes before the falloff, and the falloff and the Action Center go in one press, as ESC-01 (#3308).
 
 ## Missing tools group 9: Vertex Normal Tools + Guides (G9-VERTEX-NORMALS-GUIDES v1) — 2026-11-21 (branch vertex-normals-guides, provisional)
 - VN-Q1 (provisional): Recalculate weights each polygon by area × corner angle (either off with Area / Angle Weighting), modelled on Blender's Weighted Normal; Sum Co-Planar Areas groups polygons within Coplanar Tolerance and adds their weights. With Full Weighting off, a corner whose largest coplanar group has more than 3× the next group's area takes that direction alone (Face Influence); on, the plain weighted average. High Quality Normals has no effect. Area and Full Weighting are linked as the spec says.
