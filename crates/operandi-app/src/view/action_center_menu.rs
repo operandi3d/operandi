@@ -287,10 +287,10 @@ impl Operandi {
     }
 
     /// Esc over a view with an Action Center in force and no tool on (no
-    /// tool session, Pen draft, draw tool, utility or brush) sets it to
-    /// (none), as in Modo (#1814, Jason checked it in Modo 2026-12-20): the
-    /// first Esc clears the Action Center and keeps the selection, the
-    /// second clears the selection. A tool on is dropped first (SC-080), so
+    /// tool session, Pen draft, draw tool, utility, brush, or Skeleton or
+    /// Pose tool) sets it to (none), as in Modo (#1814, Jason checked it in
+    /// Modo 2026-12-20): the first Esc clears the Action Center and keeps
+    /// the selection, the second clears the selection. A tool on is dropped first (SC-080), so
     /// the order is tool, Action Center, selection.
     pub(crate) fn escape_clears_action_center(&self) -> bool {
         self.editor.action_context != ActionContext::default()
@@ -304,6 +304,7 @@ impl Operandi {
             && self.draw.is_none()
             && self.utility.is_none()
             && self.sculpt.brush.is_none()
+            && !self.rig_tool_active()
     }
 
     /// Set the Action Center to (none) through the menu's own (none) entry.
