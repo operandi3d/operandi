@@ -411,8 +411,8 @@ fn every_kind_is_in_the_create_light_menu() {
 
 // --- Tier 3 (lights) -------------------------------------------------------
 
-/// UIC-117: Cycles has no shadow colour yet, so the row comes only with a
-/// kit renderer that says it uses it, and goes without touching the value.
+/// UIC-117: the row comes with Cycles and with a kit renderer that says it
+/// uses it, and goes without touching the value.
 #[test]
 fn shadow_color_shows_for_a_renderer_that_uses_it() {
     use operandi_core::kit_render::{self, SHADOW_COLOR};
@@ -440,7 +440,7 @@ fn shadow_color_shows_for_a_renderer_that_uses_it() {
     kit_render::set_kit_renderers(vec![renderer]);
     assert!(shown(&mut a));
     a.execute("operandi.render.renderer name:cycles");
-    assert!(!shown(&mut a), "Cycles");
+    assert!(shown(&mut a), "Cycles");
     let light = a.editor.scene.item(id).unwrap().light.as_ref().unwrap();
     assert_eq!(light.stored.shadow_color, tint, "the light keeps its color");
     kit_render::set_kit_renderers(Vec::new());
@@ -458,6 +458,7 @@ fn tier3_light_rows() {
                 "LPE Label",
                 "Volumetrics",
                 "Light Material",
+                "Shadow Color",
                 "Enable",
                 "Blend Mode",
                 "Opacity",
@@ -465,8 +466,7 @@ fn tier3_light_rows() {
                 "Affect Subsurface",
                 "Add Image Layer...",
             ],
-            // Cycles doesn't have it yet (UIC-117).
-            vec!["Shadow Color"],
+            vec![],
         ),
         (
             K::Dome,
@@ -482,6 +482,8 @@ fn tier3_light_rows() {
                 "Falloff Type",
                 "Visible to Camera",
                 "LPE Label",
+                // Cycles can't tint a dome's shadows (UIC-117).
+                "Shadow Color",
                 "Targeting",
                 "Volumetrics",
             ],

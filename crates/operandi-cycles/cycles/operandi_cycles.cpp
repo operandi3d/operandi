@@ -2770,6 +2770,42 @@ template<typename T> void delete_any(Scene *scene, const set<T *> &nodes)
   }
 }
 
+/* What the lights need to know about the scene's volumes. */
+struct VolumeUse {
+  /* Something scatters light inside it: smoke, fire, a light beam or cloudy
+   * glass. */
+  bool any = false;
+  /* A Shadow Color's fill light (OC_LIGHT_REACHES_SURFACES, no shadows) in a
+   * scene with smoke, fire or beams. They dim the fill as they dim the light
+   * itself, so they are the one thing that shadows it: they get a blocker
+   * set of their own (VOLUME_BLOCKER_SET). */
+  bool dims_fill = false;
+
+  bool operator==(const VolumeUse &other) const = default;
+};
+
+/* The last of Cycles' 64 light sets. Light Linking hands them out from 0, so
+ * only a scene using all 64 shares it: those items then shadow a fill too. */
+constexpr uint VOLUME_BLOCKER_SET = 63;
+
+VolumeUse volume_use(const OcMesh *meshes, uint32_t mesh_count, const OcSettings &s)
+{
+  VolumeUse use;
+  bool dims = s.volume_count > 0;
+  for (uint32_t i = 0; i < mesh_count; i++) {
+    const OcSurface *surface = meshes[i].surface;
+    if (surface != nullptr) {
+      dims |= surface->volume != 0;
+      use.any |= surface->scatter_density > 0.0f;
+    }
+  }
+  use.any |= dims;
+  for (uint32_t i = 0; dims && s.lights != nullptr && i < s.light_count; i++) {
+    use.dims_fill |= s.lights[i].reach == OC_LIGHT_REACHES_SURFACES && s.lights[i].cast_shadow == 0;
+  }
+  return use;
+}
+
 struct Kept {
   /* Surfaces by full key (shader_key), meshes by geometry key and surface. */
   std::map<uint64_t, Shader *> shaders;
@@ -2786,6 +2822,7 @@ struct Kept {
   bool lights_built = false;
   uint64_t lights_key = 0;
   uint64_t lights_rig_key = 0;
+  VolumeUse lights_volumes;
   /* The studio sun (no scene lights), turned in place while only its
    * direction changes (lights_rig_key). */
   Object *view_sun = nullptr;
@@ -3188,9 +3225,14 @@ void sync_world(Kept &kept, Scene *scene, const OcSettings &s)
 
 }
 
-void sync_lights(Kept &kept, Scene *scene, const OcSettings &s)
+void sync_lights(Kept &kept,
+                 Scene *scene,
+                 const OcSettings &s,
+                 const VolumeUse &volumes)
 {
-  if (kept.lights_built && s.lights_key != 0 && s.lights_key == kept.lights_key) {
+  const bool same_volumes = kept.lights_volumes == volumes;
+  kept.lights_volumes = volumes;
+  if (kept.lights_built && same_volumes && s.lights_key != 0 && s.lights_key == kept.lights_key) {
     return;
   }
   if (kept.lights_built && kept.view_sun != nullptr && s.lights_rig_key != 0 &&
@@ -3249,6 +3291,10 @@ void sync_lights(Kept &kept, Scene *scene, const OcSettings &s)
   if (s.use_scene_lights) {
     for (uint32_t i = 0; s.lights != nullptr && i < s.light_count; i++) {
       const OcLight &l = s.lights[i];
+      if (l.reach == OC_LIGHT_REACHES_REST && !l.visible_to_camera && !volumes.any) {
+        /* Cycles would still spend samples on it. */
+        continue;
+      }
       Light *light = nullptr;
       if (l.kind == 4) {
         /* Portal: an area light flagged as a portal. Cycles samples the
@@ -3285,7 +3331,9 @@ void sync_lights(Kept &kept, Scene *scene, const OcSettings &s)
         light = sun;
       }
       light->set_strength(f3(l.strength));
-      light->set_cast_shadow(l.cast_shadow != 0 && s.no_shadows == 0);
+      const bool dimmed_fill = volumes.dims_fill && l.reach == OC_LIGHT_REACHES_SURFACES &&
+                               l.cast_shadow == 0;
+      light->set_cast_shadow((l.cast_shadow != 0 || dimmed_fill) && s.no_shadows == 0);
       /* Bounced rays only hit a light with MIS on (Cycles' light
        * intersection), so this is how reflections/refractions see it. */
       light->set_use_mis(l.visible_to_reflection != 0 || l.visible_to_refraction != 0);
@@ -3373,7 +3421,15 @@ void sync_lights(Kept &kept, Scene *scene, const OcSettings &s)
         sun_object->set_lightgroup(ustring(l.lightgroup));
       }
       sun_object->set_light_set_membership(l.light_membership);
-      sun_object->set_shadow_set_membership(l.shadow_membership);
+      uint64_t shadowed_by = l.shadow_membership;
+      if (dimmed_fill) {
+        shadowed_by = uint64_t(1) << VOLUME_BLOCKER_SET;
+      }
+      else if (volumes.dims_fill) {
+        /* Volumes moved there from set 0. */
+        shadowed_by |= (shadowed_by & 1) << VOLUME_BLOCKER_SET;
+      }
+      sun_object->set_shadow_set_membership(shadowed_by);
       /* Columns: right, up, back (+Z; the light travels along -Z), position. */
       const float3 x = f3(l.right), y = f3(l.up), z = -f3(l.direction), p = f3(l.position);
       sun_object->set_tfm(
@@ -3387,6 +3443,13 @@ void sync_lights(Kept &kept, Scene *scene, const OcSettings &s)
       }
       if (!l.affects_specular) {
         visibility &= ~PATH_RAY_VISIBILITY_GLOSSY;
+      }
+      if (l.reach == OC_LIGHT_REACHES_SURFACES) {
+        visibility &= ~PATH_RAY_VISIBILITY_VOLUME_SCATTER;
+      }
+      else if (l.reach == OC_LIGHT_REACHES_REST) {
+        visibility &= ~(PATH_RAY_VISIBILITY_DIFFUSE | PATH_RAY_VISIBILITY_GLOSSY |
+                        PATH_RAY_VISIBILITY_TRANSMIT);
       }
       sun_object->set_visibility(visibility);
     }
@@ -3551,7 +3614,12 @@ void fill_hair(Hair *hair, const OcMesh &src, Shader *surface)
 /* The meshes: each surface built once (by key) and shared by every mesh
  * that uses it, each mesh's points sent once (by key) and placed by its
  * object's transform, so equal meshes are instances of one. */
-void sync_meshes(Kept &kept, Scene *scene, const OcMesh *meshes, uint32_t mesh_count, const OcSettings &s)
+void sync_meshes(Kept &kept,
+                 Scene *scene,
+                 const OcMesh *meshes,
+                 uint32_t mesh_count,
+                 const OcSettings &s,
+                 const VolumeUse &volumes)
 {
   std::map<uint64_t, Shader *> shaders;
   std::map<std::pair<uint64_t, Shader *>, Geometry *> kept_meshes;
@@ -3755,6 +3823,9 @@ void sync_meshes(Kept &kept, Scene *scene, const OcMesh *meshes, uint32_t mesh_c
     object->set_tfm(tfm);
     sync_mesh_motion(object, geometry, src, !displaced && src.geometry_key == 0);
     set_visibility(object, src, s.direct_caustics != 0, s.lamps_only != 0);
+    if (volumes.dims_fill && src.surface != nullptr && src.surface->volume != 0) {
+      object->set_blocker_shadow_set(VOLUME_BLOCKER_SET);
+    }
     /* Cryptomatte names and the Segment ID colour. Cycles rehashes the
      * object name only when the asset name changes, so a kept object
      * that takes another mesh's name is tagged. */
@@ -4002,7 +4073,7 @@ Shader *volume_shader(Scene *scene, const OcVolume &src, bool has_temperature, b
 #endif
 
 /* Smoke and fire: one Cycles Volume per OcVolume, built anew each render. */
-void sync_volumes(Kept &kept, Scene *scene, const OcSettings &s)
+void sync_volumes(Kept &kept, Scene *scene, const OcSettings &s, const VolumeUse &volumes)
 {
   delete_any(scene, kept.volume_objects);
   delete_any(scene, kept.volume_geometry);
@@ -4046,6 +4117,7 @@ void sync_volumes(Kept &kept, Scene *scene, const OcSettings &s)
     object->name = ustring(src.name != nullptr ? src.name : "");
     volume->tag_update(scene, true);
     object->tag_update(scene);
+    object->set_blocker_shadow_set(volumes.dims_fill ? VOLUME_BLOCKER_SET : 0);
     kept.volume_objects.insert(object);
     kept.volume_geometry.insert(volume);
     kept.volume_shaders.insert(shader);
@@ -4053,6 +4125,7 @@ void sync_volumes(Kept &kept, Scene *scene, const OcSettings &s)
 #else
   (void)scene;
   (void)s;
+  (void)volumes;
 #endif
 }
 
@@ -4061,9 +4134,10 @@ void sync_scene(Kept &kept, Scene *scene, const OcMesh *meshes, uint32_t mesh_co
   sync_camera(scene, s);
   sync_default_surface(kept, scene, s);
   sync_world(kept, scene, s);
-  sync_lights(kept, scene, s);
-  sync_meshes(kept, scene, meshes, mesh_count, s);
-  sync_volumes(kept, scene, s);
+  const VolumeUse volumes = volume_use(meshes, mesh_count, s);
+  sync_lights(kept, scene, s, volumes);
+  sync_meshes(kept, scene, meshes, mesh_count, s, volumes);
+  sync_volumes(kept, scene, s, volumes);
 }
 
 /* Set once a GPU render fails (no kernel for this card, a driver or HIP
