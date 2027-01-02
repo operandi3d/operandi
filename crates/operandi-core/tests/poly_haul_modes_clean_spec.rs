@@ -33,6 +33,8 @@ fn setup(c: &Value) -> Option<(PolyHaulMode, HaulTarget, HaulAmount)> {
         scale: f("scaleX"),
         position: f("position"),
         vector: DVec3::new(f("vectorX"), f("vectorY"), f("vectorZ")),
+        // `shift` is a polygon's Bevel height; the recorded Bevel is an edge.
+        ..HaulAmount::default()
     };
     let (mode, target) = match c["id"].as_str().unwrap() {
         "C1" => (PolyHaulMode::Offset, HaulTarget::None),
