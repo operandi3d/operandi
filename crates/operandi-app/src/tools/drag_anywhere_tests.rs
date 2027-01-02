@@ -378,6 +378,163 @@ fn poly_haul_acts_on_what_is_under_the_pointer() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// A rig in `mode`, looking at the grid with nothing selected, and where its
+/// middle polygon shows.
+fn haul_rig(mode: operandi_core::PolyHaulMode) -> (Rig, Pos2) {
+    let mut rig = Rig::new(Mode::Polygon);
+    rig.a.editor.scene.selection.faces = Vec::new().into();
+    rig.a.camera.target = DVec3::new(1.5, 1.5, 0.);
+    rig.activate(Tool::PolyHaul);
+    let mut params = rig.params();
+    params.poly_haul_mode = mode;
+    rig.a.run(Command::Preview(params));
+    let middle = DVec3::new(1.5, 1.5, 0.);
+    let at = rig.a.camera.project(middle, rig.a.viewport_rect).unwrap().0;
+    (rig, at)
+}
+
+fn drag_with(rig: &mut Rig, from: Pos2, by: Vec2, button: PointerButton, modifiers: Modifiers) {
+    let press = |pos, pressed| Event::PointerButton {
+        pos,
+        button,
+        pressed,
+        modifiers,
+    };
+    rig.frame(vec![Event::PointerMoved(from)]);
+    rig.frame(vec![press(from, true)]);
+    if by != Vec2::ZERO {
+        for step in 1..=4 {
+            rig.frame(vec![Event::PointerMoved(from + by * (step as f32 / 4.))]);
+        }
+    }
+    rig.frame(vec![press(from + by, false)]);
+}
+
+/// Whole tool, section 2: what the keys and the other buttons do.
+#[test]
+fn poly_haul_keys_and_buttons() {
+    use PointerButton::{Middle, Primary, Secondary};
+    use operandi_core::PolyHaulMode as M;
+    let (right, up) = (vec2(60., 0.), vec2(0., -60.));
+    let none = Modifiers::NONE;
+    let ctrl = Modifiers { ctrl: true, ..none };
+    let ctrl_shift = Modifiers {
+        ctrl: true,
+        shift: true,
+        ..none
+    };
+    let (walls, cut, same) = ((20, 13), (18, 10), (16, 9));
+    let mut cases = vec![
+        // Nothing but a drag counts on the right button.
+        (M::Offset, Vec2::ZERO, Secondary, none, same),
+        (M::Split, Vec2::ZERO, Secondary, none, same),
+        (M::Split, right, Middle, none, cut),
+    ];
+    for (mode, by, made) in [
+        (M::Offset, up, walls),
+        (M::Extrude, up, walls),
+        (M::Bevel, right, walls),
+        (M::Scale, right, same),
+    ] {
+        cases.push((mode, by, Secondary, none, made));
+        cases.push((mode, by, Middle, none, cut));
+        cases.push((mode, Vec2::ZERO, Middle, none, cut));
+        for keys in [Modifiers::SHIFT, ctrl, ctrl_shift] {
+            cases.push((mode, by, Primary, keys, made));
+        }
+    }
+    for (mode, by, button, keys, expected) in cases {
+        let (mut rig, at) = haul_rig(mode);
+        let before = rig.a.editor.scene.active().unwrap().mesh.clone();
+        drag_with(&mut rig, at, by, button, keys);
+        let mesh = rig.a.editor.scene.active().unwrap().mesh.clone();
+        let what = format!("{mode:?} {by:?} {button:?} {keys:?}: {}", rig.a.status);
+        assert_eq!((mesh.vertices.len(), mesh.faces.len()), expected, "{what}");
+        assert_eq!(
+            *mesh != *before,
+            by != Vec2::ZERO || button == Middle,
+            "{what}"
+        );
+        assert_eq!(rig.params().poly_haul_mode, mode, "{what}");
+        // A middle cut stays in the middle, however far it is dragged.
+        if button == Middle && mode != M::Split {
+            assert_eq!(rig.params().poly_haul_amount.position, 0.5);
+        }
+    }
+}
+
+/// Whole tool, section 2, on points and edges: keys and the right button
+/// change nothing, and middle cuts the polygon in half from a point only.
+#[test]
+fn poly_haul_keys_and_buttons_on_points_and_edges() {
+    use PointerButton::{Middle, Primary, Secondary};
+    use operandi_core::PolyHaulMode as M;
+    let (point, edge) = (DVec3::new(1., 1., 0.), DVec3::new(1.5, 1., 0.));
+    let by = vec2(40., 30.);
+    let result = |mode, place: DVec3, button, keys, by| {
+        let (mut rig, _) = haul_rig(mode);
+        let at = rig.a.camera.project(place, rig.a.viewport_rect).unwrap().0;
+        drag_with(&mut rig, at, by, button, keys);
+        rig.a.editor.scene.active().unwrap().mesh.clone()
+    };
+    let none = Modifiers::NONE;
+    for mode in [M::Tear, M::Slide, M::Remove] {
+        for place in [point, edge] {
+            let plain = result(mode, place, Primary, none, by);
+            for keys in [Modifiers::SHIFT, Modifiers::CTRL] {
+                assert_eq!(result(mode, place, Primary, keys, by), plain, "{mode:?}");
+            }
+            assert_eq!(result(mode, place, Secondary, none, by), plain, "{mode:?}");
+            let middle = result(mode, place, Middle, none, by);
+            let cuts = mode != M::Remove && place == point;
+            let expected = if cuts { (18, 10) } else { (16, 9) };
+            let counts = (middle.vertices.len(), middle.faces.len());
+            assert_eq!(counts, expected, "{mode:?} {place}");
+        }
+        let still = result(mode, point, Secondary, none, Vec2::ZERO);
+        assert_eq!((still.vertices.len(), still.faces.len()), (16, 9));
+    }
+}
+
+/// Shift in Offset adds a step where a plain drag goes on with the walls there
+/// are, and each drag undoes on its own.
+#[test]
+fn poly_haul_shift_extrudes_after_an_offset() {
+    use operandi_core::PolyHaulMode as M;
+    let (mut rig, at) = haul_rig(M::Offset);
+    let up = vec2(0., -40.);
+    let faces = |rig: &Rig| rig.a.editor.scene.active().unwrap().mesh.faces.len();
+    rig.drag(at, up);
+    rig.drag(at, up);
+    assert_eq!(faces(&rig), 13);
+    drag_with(&mut rig, at, up, PointerButton::Primary, Modifiers::SHIFT);
+    assert_eq!(faces(&rig), 17);
+    rig.drag(at, up);
+    assert_eq!(faces(&rig), 17, "back to Offset");
+    rig.a.run(Command::Undo);
+    rig.a.run(Command::Undo);
+    assert_eq!(faces(&rig), 13);
+}
+
+/// Another mode keeps the last haul and the next drag works on it.
+#[test]
+fn poly_haul_keeps_the_haul_when_the_mode_changes() {
+    use operandi_core::PolyHaulMode as M;
+    let (mut rig, at) = haul_rig(M::Offset);
+    rig.drag(at, vec2(0., -40.));
+    let hauled = rig.a.editor.scene.active().unwrap().mesh.clone();
+    rig.a.execute("tool.attr poly.haul poly-haul-mode extrude");
+    assert_eq!(rig.params().poly_haul_mode, M::Extrude, "{}", rig.a.status);
+    assert_eq!(rig.a.editor.scene.active().unwrap().mesh, hauled);
+    rig.drag(at, vec2(0., -40.));
+    assert_eq!(
+        rig.a.editor.scene.active().unwrap().mesh.faces.len(),
+        17,
+        "{}",
+        rig.a.status
+    );
+}
+
 /// Split: two clicks on corners of one polygon join them, with no new points.
 /// Corners without a polygon in common start a new pair.
 #[test]

@@ -1783,6 +1783,7 @@ fn poly_haul_form(p: &Parameters, f: &mut Form) {
             if p.poly_haul_mode != m {
                 // A new mode starts from the scene as it is.
                 p.poly_haul_target = Default::default();
+                p.poly_haul_once = None;
             }
             p.poly_haul_mode = m;
         },

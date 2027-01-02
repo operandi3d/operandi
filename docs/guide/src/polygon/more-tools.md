@@ -84,6 +84,17 @@ changes, in any selection mode.
 | **Tear** | an edge or point | Pulls it loose from its neighbours. |
 | **Slide** | an edge or point | Moves it along the edges beside it. |
 
+You don't have to change the mode for the two most common switches:
+
+| Gesture | What it does |
+|---|---|
+| **Shift**-drag in **Offset** | Extrudes: new walls on every side. |
+| Middle-click a polygon in **Offset**, **Extrude**, **Bevel** or **Scale** | Cuts it in half, as a click in **Split** does. |
+
+In **Tear** and **Slide**, a middle-click on a point cuts the polygon there in
+half too. A drag with the right mouse button does the same as the left one in
+every mode.
+
 A drag that starts off the mesh in **Offset**, **Extrude** or **Scale**
 hauls the selected polygons instead.
 
@@ -91,7 +102,7 @@ hauls the selected polygons instead.
 
 With **Poly Haul** active, release the mouse and drag again to haul from
 the current result. Each new haul keeps the previous edit as its own undo
-step. You can also **Shift**-click to keep the current result.
+step. Changing the **Mode** keeps it too, and the next drag goes on from there.
 In **Extrude** mode, dragging the same polygon again adds another step;
 in **Offset** mode it just moves further.
 

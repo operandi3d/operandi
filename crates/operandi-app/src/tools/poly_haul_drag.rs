@@ -6,6 +6,9 @@
 use crate::*;
 use operandi_core::{HaulTarget, PolyHaulMode};
 
+/// Right presses that moved less than this (points) are clicks.
+const CLICK_SLOP: f32 = 3.;
+
 /// What a Poly Haul drag started on.
 #[derive(Clone)]
 pub(crate) struct HaulDrag {
@@ -17,6 +20,23 @@ pub(crate) struct HaulDrag {
     /// Offset and Extrude: 1 when dragging up raises the polygon, else -1.
     pub up: f64,
     pub camera: Camera,
+    /// A right press: nothing happens until it moves.
+    pub waits: bool,
+}
+
+/// What a left drag in `mode` does with these keys held: Shift alone turns
+/// Offset into Extrude, and no other key changes anything. `None` with a key
+/// that isn't Poly Haul's.
+pub(crate) fn mode_with_keys(mode: PolyHaulMode, keys: Modifiers) -> Option<PolyHaulMode> {
+    if keys.alt || keys.mac_cmd {
+        return None;
+    }
+    let extrudes = mode == PolyHaulMode::Offset && keys.shift_only();
+    Some(if extrudes {
+        PolyHaulMode::Extrude
+    } else {
+        mode
+    })
 }
 
 /// How far along its normal a polygon is looked at to see which way it
@@ -61,16 +81,77 @@ pub(crate) fn hint(mode: PolyHaulMode) -> &'static str {
 }
 
 impl Operandi {
-    pub(crate) fn begin_poly_haul(&mut self, l: &Live, pos: Pos2, r: Rect) -> input::GestureKind {
-        // UIC-78, #1932: each new press works on the last haul's result.
-        // Keep the completed preview editable until another haul begins.
-        if l.applied && l.base != self.editor.scene && !self.run_ok(Command::Continue) {
+    /// A right or middle press with Poly Haul: right drags as left does, and
+    /// middle cuts the polygon there in half. `None` where middle does nothing:
+    /// in Remove, and in Tear and Slide away from a point.
+    pub(crate) fn poly_haul_button_press(
+        &mut self,
+        button: PointerButton,
+        pos: Pos2,
+        r: Rect,
+    ) -> Option<input::GestureKind> {
+        use PolyHaulMode as M;
+        let live = self.editor.session.live.clone();
+        let l = live.filter(|l| l.tool == Tool::PolyHaul)?;
+        let mode = l.params.poly_haul_mode;
+        if button == PointerButton::Middle && mode != M::Split {
+            let cuts = match mode {
+                M::Remove => false,
+                M::Tear | M::Slide => self.pick_vertex(pos, r).is_some(),
+                _ => true,
+            };
+            return cuts.then(|| self.poly_haul_cut(&l, pos, r));
+        }
+        let waits = button == PointerButton::Secondary;
+        Some(self.begin_poly_haul(&l, mode, pos, r, waits))
+    }
+
+    /// The polygon at `pos` cut in half, however far the press is dragged.
+    fn poly_haul_cut(&mut self, l: &Live, pos: Pos2, r: Rect) -> input::GestureKind {
+        if !self.keep_last_haul(l) {
+            return input::GestureKind::Blocked;
+        }
+        // As Offset: the polygon, even at its edges and corners.
+        match self.haul_target(PolyHaulMode::Offset, pos, r) {
+            Some((target, through)) => {
+                let drag = HaulDrag {
+                    mode: PolyHaulMode::Split,
+                    start_offset: 0.,
+                    target,
+                    through,
+                    up: 1.,
+                    camera: self.camera.clone(),
+                    waits: false,
+                };
+                self.preview_haul(&drag, Default::default());
+            }
+            None => self.status = "Poly Haul: middle-click a polygon to cut it in half".into(),
+        }
+        input::GestureKind::Blocked
+    }
+
+    /// Each new press works on the last haul's result (UIC-78, #1932). Until
+    /// then that one stays editable. False when it can't be kept.
+    fn keep_last_haul(&mut self, l: &Live) -> bool {
+        !l.applied || l.base == self.editor.scene || self.run_ok(Command::Continue)
+    }
+
+    /// A press that hauls as `mode`. With `waits` nothing happens before the
+    /// pointer moves.
+    pub(crate) fn begin_poly_haul(
+        &mut self,
+        l: &Live,
+        mode: PolyHaulMode,
+        pos: Pos2,
+        r: Rect,
+        waits: bool,
+    ) -> input::GestureKind {
+        if !self.keep_last_haul(l) {
             return input::GestureKind::Blocked;
         }
         let Some(l) = self.editor.session.live.as_ref() else {
             return input::GestureKind::Blocked;
         };
-        let mode = l.params.poly_haul_mode;
         // Split: a corner already clicked waits for the second one.
         let first_corner = match l.params.poly_haul_target {
             HaulTarget::Point { point, .. } if mode == PolyHaulMode::Split => Some(point),
@@ -81,11 +162,13 @@ impl Operandi {
         let (target, through) = under.unwrap_or_default();
         let mut drag = HaulDrag {
             mode,
-            start_offset: l.params.poly_haul_offset,
+            // A typed Offset is replaced, as every amount is.
+            start_offset: 0.,
             target,
             through,
             up: 1.,
             camera: self.camera.clone(),
+            waits,
         };
         // A drag that starts off the mesh hauls the selection (DRAG-Q01);
         // the reference does nothing there (PH3 4).
@@ -96,7 +179,7 @@ impl Operandi {
             return input::GestureKind::Blocked;
         }
         match (mode, target) {
-            (PolyHaulMode::Remove, _) => {
+            (PolyHaulMode::Remove, _) if !waits => {
                 self.preview_haul(&drag, Default::default());
                 return input::GestureKind::Blocked;
             }
@@ -105,7 +188,7 @@ impl Operandi {
                 return input::GestureKind::Blocked;
             }
             // A press alone cuts halfway (PH).
-            (PolyHaulMode::Split, HaulTarget::Polygon(_)) => {
+            (PolyHaulMode::Split, HaulTarget::Polygon(_)) if !waits => {
                 self.preview_haul(&drag, Default::default());
             }
             (PolyHaulMode::Offset | PolyHaulMode::Extrude, HaulTarget::Polygon(f)) => {
@@ -223,6 +306,13 @@ impl Operandi {
 
     /// One frame of a Poly Haul drag.
     pub(crate) fn poly_haul_drag(&mut self, drag: &HaulDrag, start: Pos2, pos: Pos2, r: Rect) {
+        let started = |l: &Live| l.params.poly_haul_target == drag.target;
+        if drag.waits
+            && start.distance(pos) < CLICK_SLOP
+            && !self.editor.session.live.as_ref().is_some_and(started)
+        {
+            return;
+        }
         let gain = self.camera.distance / (r.height() as f64 * 0.9);
         let mut amount = self
             .editor
@@ -262,7 +352,9 @@ impl Operandi {
                     amount.vector = b - a;
                 }
             }
-            PolyHaulMode::Remove => return,
+            // A left press removed it already; a right one does when it moves.
+            PolyHaulMode::Remove if !drag.waits => return,
+            PolyHaulMode::Remove => {}
         }
         let mut drag = drag.clone();
         drag.start_offset = offset;
@@ -281,6 +373,7 @@ impl Operandi {
         };
         let mut params = live.params.clone();
         params.poly_haul_offset = drag.start_offset;
+        params.poly_haul_once = (drag.mode != params.poly_haul_mode).then_some(drag.mode);
         params.poly_haul_target = drag.target;
         params.poly_haul_amount = amount;
         if params != live.params {

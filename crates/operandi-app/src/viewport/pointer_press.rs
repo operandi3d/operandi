@@ -52,6 +52,7 @@ impl Operandi {
         if self.non_primary_tool_press(ui, press)
             || self.middle_tool_press(press)
             || self.secondary_tool_press(press)
+            || self.poly_haul_tool_press(press)
         {
             return;
         }
@@ -378,6 +379,24 @@ impl Operandi {
             return true;
         }
         false
+    }
+
+    /// Poly Haul's right and middle buttons. True when it took the press.
+    fn poly_haul_tool_press(&mut self, press: Press) -> bool {
+        if !press.modifiers.is_none() || self.editor_owned_input {
+            return false;
+        }
+        let Some(kind) = self.poly_haul_button_press(press.button, press.pos, press.r) else {
+            return false;
+        };
+        self.navigation = Some(input::Navigation {
+            kind,
+            start: press.pos,
+            last: press.pos,
+            modifiers: press.modifiers,
+            button: press.button,
+        });
+        true
     }
 
     /// The tools' right-button gestures. True when one took the press.
