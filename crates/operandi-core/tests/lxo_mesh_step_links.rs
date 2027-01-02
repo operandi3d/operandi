@@ -682,21 +682,24 @@ const LEVEL: f64 = 2.;
 /// are 0, as a file saves them when controls supply both: a Width and a
 /// Level control wired into the bevel's `inset` and `level`.
 fn driven_bevel() -> Scene {
+    driven_bevel_by(&[
+        // A plain number, so a fraction reaches the link.
+        typed("Level", "float"),
+        number("Level", LEVEL),
+        wire("Level", BEVEL, "level"),
+    ])
+}
+
+/// [`driven_bevel`] with the Round Level driven by the `level` records.
+fn driven_bevel_by(level: &[Record]) -> Scene {
     let mut f = File::new();
-    f.item(
-        "locator",
-        CONTROLS,
-        "Controls",
-        &[
-            user("Width"),
-            number("Width", WIDTH),
-            // A plain number, so a fraction reaches the link.
-            typed("Level", "float"),
-            number("Level", LEVEL),
-            wire("Width", BEVEL, "inset"),
-            wire("Level", BEVEL, "level"),
-        ],
-    );
+    let mut controls = vec![
+        user("Width"),
+        number("Width", WIDTH),
+        wire("Width", BEVEL, "inset"),
+    ];
+    controls.extend_from_slice(level);
+    f.item("locator", CONTROLS, "Controls", &controls);
     mesh_with(&mut f);
     // Without the list's rows, steps run in the order of their number on
     // the mesh (LMO-02b): the box is 0, the bevel 1.
@@ -777,4 +780,48 @@ fn the_bevel_follows_its_level_and_width_controls() {
     animation::write(&mut s, &control(&base, "Width"), 2. * WIDTH).unwrap();
     assert_eq!(shape(&s).0, before, "the same segments");
     assert_ne!(places(&s), places(&base), "a wider bevel");
+}
+
+// --- an angle into a Round Level (PL-C4: it counts in degrees) -------------
+
+/// A bevel whose Round Level is an angle control holding `degrees`.
+fn angle_bevel(degrees: f64) -> Scene {
+    driven_bevel_by(&[
+        typed("Turn", "angle"),
+        number("Turn", degrees.to_radians()),
+        wire("Turn", BEVEL, "level"),
+    ])
+}
+
+#[test]
+fn an_angle_drives_a_round_level_in_degrees() {
+    // 2.5 degrees is level 2, four segments, not the one its radians give.
+    let s = angle_bevel(2.5);
+    assert_eq!(segments(&s), 4.);
+    let s = reopen(&s);
+    assert_eq!(segments(&s), 4., "after reopening");
+    let turn = control(&s, "Turn");
+    for (degrees, want) in [(3.9, 6.), (0.5, 1.), (-2.5, 1.), (-7.9, 1.)] {
+        let mut t = s.clone();
+        animation::write(&mut t, &turn, f64::to_radians(degrees)).unwrap();
+        assert_eq!(segments(&t), want, "{degrees} degrees");
+    }
+}
+
+#[test]
+fn a_whole_degree_of_round_level_isnt_cut_to_the_one_below() {
+    // Going to radians and back lands some whole degrees a hair short;
+    // a few steps further short is a smaller angle and is cut.
+    let s = angle_bevel(1.);
+    let turn = control(&s, "Turn");
+    let want = |level: u32| f64::from((2 * level).max(1));
+    for whole in 1..=45 {
+        let held = f64::from(whole).to_radians();
+        let short = f64::from_bits(held.to_bits() - 9);
+        for (radians, level) in [(held, whole), (short, whole - 1)] {
+            let mut t = s.clone();
+            animation::write(&mut t, &turn, radians).unwrap();
+            assert_eq!(segments(&t), want(level), "{whole}");
+        }
+    }
 }

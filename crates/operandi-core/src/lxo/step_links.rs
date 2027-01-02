@@ -33,6 +33,24 @@ const ROUND_LEVEL: &str = "level";
 /// that rule is reviewed).
 const LEVEL_TO_SEGMENTS: &str = "max(1, 2 * trunc(A))";
 
+/// `A` in degrees, for a formula that cuts it to a whole number after.
+/// Going to radians and back can land a hair short of the number of
+/// degrees (3 comes out as 2.9999999999999996, cut to 2), so an angle
+/// within 5 parts in 10^16 of a ten-thousandth of a degree reads as
+/// exactly that. The same rule as the channel-link import's, where a
+/// wider limit took an angle really just short of a whole degree for it.
+const CLEAN_DEGREES: &str = "(abs(A * 180 / pi - round(A * 180 / pi * 1e4) / 1e4) \
+     <= 5e-16 * abs(A * 180 / pi) ? round(A * 180 / pi * 1e4) / 1e4 : A * 180 / pi)";
+
+/// [`LEVEL_TO_SEGMENTS`] for a link from `from`: an angle counts in
+/// degrees (PL-C4), converted before the level is cut.
+fn level_of(scene: &Scene, from: &ChannelKey) -> String {
+    match is_angle(scene, from) {
+        true => LEVEL_TO_SEGMENTS.replace('A', CLEAN_DEGREES),
+        false => LEVEL_TO_SEGMENTS.into(),
+    }
+}
+
 /// Whether Modo item `id` is (part of) a Mesh Operation.
 pub(super) fn on_step(items: &BTreeMap<u32, RawItem>, id: u32) -> bool {
     items
@@ -75,7 +93,10 @@ pub(super) fn apply(
         let from = end(scene, items, steps, l.from, &l.from_channel);
         if let Some(to) = round_level(scene, items, steps, l.to, &l.to_channel) {
             match from {
-                Some(from) => link(scene, &from, to, Some(LEVEL_TO_SEGMENTS.into())),
+                Some(from) => {
+                    let level = level_of(scene, &from);
+                    link(scene, &from, to, Some(level));
+                }
                 None => *report.omissions.entry(LOST.into()).or_default() += 1,
             }
             continue;
