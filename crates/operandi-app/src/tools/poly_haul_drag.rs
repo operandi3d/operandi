@@ -45,7 +45,8 @@ pub(crate) fn mode_with_keys(mode: PolyHaulMode, keys: Modifiers) -> Option<Poly
     if keys.alt || keys.mac_cmd {
         return None;
     }
-    let extrudes = mode == PolyHaulMode::Offset && keys.shift_only();
+    // Not `shift_only()`: on the Mac that lets the Ctrl key through.
+    let extrudes = mode == PolyHaulMode::Offset && keys.shift && !keys.ctrl && !keys.command;
     Some(if extrudes {
         PolyHaulMode::Extrude
     } else {
@@ -73,6 +74,43 @@ fn haul_plane(camera: &Camera) -> DVec3 {
         View::Perspective | View::Front | View::Back => DVec3::Z,
         _ => camera.basis().3,
     }
+}
+
+/// Which side of a polygon shows on screen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Facing {
+    Front,
+    Back,
+}
+
+/// A drag this near a polygon's side (radians) runs along it.
+const ALONG_SIDE: f64 = 1e-3;
+
+/// Whether going `by` from `corner` of the polygon drawn at `shown` leads into
+/// it, and if so which side of it shows.
+fn heads_into(shown: &[Pos2], corner: usize, by: Vec2) -> Option<Facing> {
+    use std::f64::consts::TAU;
+    let n = shown.len();
+    let area: f32 = (0..n)
+        .map(|i| {
+            let (p, q) = (shown[i] - shown[corner], shown[(i + 1) % n] - shown[corner]);
+            p.x * q.y - q.x * p.y
+        })
+        .sum();
+    // Screen y runs down, so a polygon seen from the front turns negative.
+    let (turn, facing) = if area < 0. {
+        (-1., Facing::Front)
+    } else {
+        (1., Facing::Back)
+    };
+    let angle = |v: Vec2| f64::from(v.y).atan2(f64::from(v.x));
+    let first = angle(shown[(corner + 1) % n] - shown[corner]);
+    // From the side after the corner round through the polygon to the other.
+    let round = |v: Vec2| ((angle(v) - first) * turn).rem_euclid(TAU);
+    let inside = round(shown[(corner + n - 1) % n] - shown[corner]);
+    let way = round(by);
+    let leads = way <= inside + ALONG_SIDE || way >= TAU - ALONG_SIDE;
+    (area != 0. && by != Vec2::ZERO && leads).then_some(facing)
 }
 
 /// What a mode's drag starts on, for its message.
@@ -373,8 +411,8 @@ impl Operandi {
             return face.map(polygon);
         }
         if let Some(point) = self.pick_vertex(pos, r) {
-            // Tear's polygon: the one under the pointer when it has the
-            // point, else the first that does (Q-PH-07 open).
+            // The one under the pointer when it has the point, else the
+            // first that does. Tear's then goes by the way of the drag.
             let has = |f: &u32| mesh.faces[*f as usize].vertices.contains(&point);
             let first = || (0..mesh.faces.len() as u32).find(has);
             return match face.filter(has).or_else(first) {
@@ -406,7 +444,11 @@ impl Operandi {
 
     /// One frame of a Poly Haul drag.
     pub(crate) fn poly_haul_drag(&mut self, drag: &HaulDrag, start: Pos2, pos: Pos2, r: Rect) {
-        let started = |l: &Live| l.params.poly_haul_target == drag.target;
+        let started = |l: &Live| match (l.params.poly_haul_target, drag.target) {
+            // Tear's polygon changes with the way the drag goes.
+            (HaulTarget::Point { point: a, .. }, HaulTarget::Point { point: b, .. }) => a == b,
+            (now, pressed) => now == pressed,
+        };
         if drag.waits
             && start.distance(pos) < CLICK_SLOP
             && !self.editor.session.live.as_ref().is_some_and(started)
@@ -461,7 +503,55 @@ impl Operandi {
         }
         let mut drag = drag.clone();
         drag.start_offset = offset;
+        if let (PolyHaulMode::Tear, HaulTarget::Point { point, polygon }) = (drag.mode, drag.target)
+        {
+            let way = self.polygon_towards(&drag.camera, (point, polygon), pos - start, r);
+            let polygon = way.unwrap_or(polygon);
+            drag.target = HaulTarget::Point { point, polygon };
+        }
         self.preview_haul(&drag, amount);
+    }
+
+    /// The polygon round `point` that a drag `by` heads into, as seen on screen
+    /// (whole tool, Tear 1a). `pressed`, the one under the press, where the drag
+    /// runs along its side, and `None` where no polygon lies that way.
+    fn polygon_towards(
+        &self,
+        camera: &Camera,
+        (point, pressed): (u32, u32),
+        by: Vec2,
+        r: Rect,
+    ) -> Option<u32> {
+        // The mesh before this drag: the one on screen is torn already.
+        let base = &self.editor.session.live.as_ref()?.base;
+        let item = base.active()?;
+        let world = base.world_matrix(item.id).ok()?;
+        let round = (0..item.mesh.faces.len() as u32).filter(|&f| {
+            let ring = &item.mesh.faces[f as usize].vertices;
+            !item.mesh.is_polyline(f as usize) && ring.contains(&point)
+        });
+        let (mut front, mut back) = (Vec::new(), Vec::new());
+        for f in round {
+            let ring = &item.mesh.faces[f as usize].vertices;
+            let shown = ring.iter().map(|&v| {
+                let p = world.transform_point3(item.mesh.vertices[v as usize]);
+                camera.project(p, r).map(|(at, _)| at)
+            });
+            // A polygon partly behind the camera isn't looked at.
+            let Some(shown) = shown.collect::<Option<Vec<Pos2>>>() else {
+                continue;
+            };
+            let corner = ring.iter().position(|&v| v == point)?;
+            match heads_into(&shown, corner, by) {
+                Some(Facing::Front) => front.push(f),
+                Some(Facing::Back) => back.push(f),
+                None => {}
+            }
+        }
+        // At the mesh's silhouette one behind can lie the same way.
+        let there = if front.is_empty() { back } else { front };
+        let keeps = there.contains(&pressed).then_some(pressed);
+        keeps.or(there.first().copied())
     }
 
     fn preview_haul(&mut self, drag: &HaulDrag, amount: operandi_core::HaulAmount) {

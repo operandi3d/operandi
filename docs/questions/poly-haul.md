@@ -20,6 +20,10 @@ Ids are the whole-tool spec's (2027-01-01, v2). Older entries: Q-PH in
   Perspective and Front. In Top and Right the reference moves the element the wrong way;
   ours follows the pointer on the view's plane: a deliberate difference, the maintainer's
   choice. Revisit if people complain.
+- **PHW-25 (open, whole-tool spec v5.1, Tear 1b).** A Tear drag that runs exactly along an
+  edge: which of the two polygons tears? Here the one under the press. Nor was a drag that
+  turns on the way tried: here the polygon goes by the whole way from the press to the
+  pointer, so it can change until the button is up.
 - **PHW-15 (open).** Tear and Slide with a turned work plane. They don't look at it.
 - **PHW-17 (open).** Remove on the outer corner of an open sheet, which one polygon has:
   today's behaviour stays (the polygon goes). On a border point between two polygons, 15
