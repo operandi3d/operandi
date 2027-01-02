@@ -1098,3 +1098,74 @@ fn the_progress_line_says_finished_only_of_the_view_as_it_is_now() {
     drop(a);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The heights of everything in the newest whole scene `dir`'s helper was
+/// sent: meshes, and the copies drawn from them.
+#[cfg(unix)]
+fn heights_sent(dir: &Path) -> Vec<f32> {
+    const HEIGHT: usize = 7;
+    let commands = std::fs::read_to_string(dir.join("commands.log")).unwrap_or_default();
+    let newest = commands.lines().rev().find_map(|line| {
+        let cmd: serde_json::Value = serde_json::from_str(line).ok()?;
+        (cmd["cmd"] == "scene").then(|| cmd["snapshot"].as_str().map(PathBuf::from))
+    });
+    let Some(Ok(scene)) = newest
+        .flatten()
+        .map(|p: PathBuf| operandi_core::render_snapshot::read(&p))
+    else {
+        return Vec::new();
+    };
+    let copies = scene.instances.iter().flat_map(|i| &i.transforms.0);
+    let places = scene.meshes.iter().map(|m| &m.transform).chain(copies);
+    places.map(|rows| rows[HEIGHT]).collect()
+}
+
+/// Moving an Instancer alone reaches the live renderer. The view keeps the
+/// copies it made and holds the move apart (`Scene::carried`), which the
+/// check for a new picture didn't see. Followed to what the helper is
+/// told: nothing is rendered here.
+#[cfg(unix)]
+#[test]
+fn a_moved_instancer_s_copies_are_sent_to_the_helper() {
+    use glam::DVec3;
+    use operandi_core::{Command, Mesh, item_list::AddItemKind, replicator::Replicator};
+    const UP: f32 = 5.;
+    const COPIES: usize = 3;
+    let _turn = TABLE.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = folder("moved-instancer");
+    let table = vec![storm(&dir, "#!/bin/sh\ncat > commands.log\n")];
+    let (mut a, ctx) = app();
+    let prototype = a.editor.scene.items[0].id;
+    a.run(Command::NewMesh);
+    let cloud = a.editor.scene.active_mut().unwrap();
+    cloud.mesh = Mesh {
+        vertices: (0..COPIES).map(|k| DVec3::X * 3. * k as f64).collect(),
+        ..Default::default()
+    }
+    .into();
+    let point_source = cloud.id;
+    a.run(Command::AddItem(AddItemKind::Replicator));
+    let item = a.editor.scene.selection.item.unwrap();
+    a.run(Command::SetReplicator {
+        item,
+        settings: Box::new(Replicator {
+            point_source,
+            prototype,
+            ..Default::default()
+        }),
+    });
+    kit_render::set_kit_renderers(table.clone());
+    a.execute("operandi.view.hydra on:true");
+    frames_until(&mut a, &ctx, &table, "the scene", |_| {
+        heights_sent(&dir).len() > COPIES
+    });
+    let instancer = a.editor.scene.item_mut(item).unwrap();
+    instancer.transform.translation.y += f64::from(UP);
+    frames_until(&mut a, &ctx, &table, "the copies' new places", |_| {
+        let up = heights_sent(&dir);
+        up.iter().filter(|y| (*y - UP).abs() < 1e-4).count() == COPIES
+    });
+    kit_render::set_kit_renderers(Vec::new());
+    drop(a);
+    let _ = std::fs::remove_dir_all(&dir);
+}
