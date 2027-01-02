@@ -400,3 +400,108 @@ fn tear_is_mirrored() {
         assert!(has(r, dvec3(S, 0.68, S)) && has(r, dvec3(-S, 0.68, S)));
     }
 }
+
+fn with_options(
+    m: &Mesh,
+    mode: PolyHaulMode,
+    target: HaulTarget,
+    amount: HaulAmount,
+    options: HaulOptions,
+) -> Mesh {
+    let r = poly_haul_mode_with(m, &[], mode, target, amount, options, None).unwrap();
+    r.mesh.validate().unwrap();
+    r.mesh
+}
+
+/// The edge of `m` with its ends at `a` and `b`.
+fn edge_at(m: &Mesh, a: DVec3, b: DVec3) -> HaulTarget {
+    let at = |p: DVec3| {
+        m.vertices
+            .iter()
+            .position(|q| q.distance(p) < 1e-9)
+            .unwrap() as u32
+    };
+    HaulTarget::Edge(at(a), at(b))
+}
+
+/// Add Loop goes all the way round at the clicked place. Both Sides adds its
+/// mirror, and Split at the Middle keeps it halfway.
+#[test]
+fn add_loop_goes_round() {
+    let loops = |m: &Mesh, target, position, options| {
+        let amount = HaulAmount {
+            position,
+            ..Default::default()
+        };
+        with_options(m, PolyHaulMode::AddLoop, target, amount, options)
+    };
+    let plain = HaulOptions::default();
+    let m = cube3();
+    let edge = edge_at(&m, dvec3(-S, 0.5, S), dvec3(S, 0.5, S));
+    let x = S * 2. * 0.1;
+    let r = loops(&m, edge, 0.6, plain);
+    assert_eq!(counts(&r), (68, 66));
+    assert!(closed(&r) && has(&r, dvec3(x, 0.5, S)) && has(&r, dvec3(x, -0.5, -0.5)));
+    let both_sides = HaulOptions {
+        both_sides: true,
+        ..plain
+    };
+    let r = loops(&m, edge, 0.6, both_sides);
+    assert_eq!(counts(&r), (80, 78));
+    assert!(has(&r, dvec3(x, 0.5, S)) && has(&r, dvec3(-x, 0.5, S)));
+    let at_middle = HaulOptions {
+        at_middle: true,
+        ..plain
+    };
+    let middle = loops(&m, edge, 0.6, at_middle);
+    assert_eq!(counts(&middle), (68, 66));
+    assert!(has(&middle, dvec3(0., 0.5, S)));
+    // Another click adds another loop, across the first.
+    let across = edge_at(&middle, dvec3(S, 0.5, -S), dvec3(S, 0.5, S));
+    assert_eq!(counts(&loops(&middle, across, 0.5, plain)), (82, 80));
+    let b = Mesh::box_mesh(DVec3::ZERO, DVec3::ONE, 1).unwrap();
+    let edge = edge_at(&b, dvec3(-0.5, 0.5, 0.5), dvec3(0.5, 0.5, 0.5));
+    assert_eq!(counts(&loops(&b, edge, 0.5, plain)), (12, 10));
+}
+
+/// Spin starts Split's cut one side further on each time.
+#[test]
+fn split_spin_turns_the_cut() {
+    for spin in 0..6 {
+        let m = flat(4, 1);
+        let options = HaulOptions {
+            spin,
+            ..Default::default()
+        };
+        let amount = HaulAmount {
+            position: 0.6,
+            ..Default::default()
+        };
+        let polygon = HaulTarget::Polygon(0);
+        let r = with_options(&m, PolyHaulMode::Split, polygon, amount, options);
+        let at = |i: u32| m.vertices[m.faces[0].vertices[(i % 4) as usize] as usize];
+        assert_eq!(counts(&r), (6, 2));
+        assert!(has(&r, at(spin + 1).lerp(at(spin), 0.6)), "{spin}");
+        assert!(has(&r, at(spin + 2).lerp(at(spin + 3), 0.6)), "{spin}");
+    }
+}
+
+/// Slide with Duplicate leaves the edge and puts a copy where it slid to.
+#[test]
+fn slide_duplicates_an_edge() {
+    let m = cube3();
+    let edge = edge_at(&m, dvec3(S, 0.5, -S), dvec3(S, 0.5, S));
+    let options = HaulOptions {
+        duplicate: true,
+        ..Default::default()
+    };
+    for (x, expected) in [(0.083, (58, 55)), (-0.083, (58, 55)), (0., (56, 54))] {
+        let amount = HaulAmount {
+            vector: dvec3(x, 0.03, 0.),
+            ..Default::default()
+        };
+        let r = with_options(&m, PolyHaulMode::Slide, edge, amount, options);
+        assert_eq!(counts(&r), expected, "{x}");
+        assert!(closed(&r) && has(&r, dvec3(S, 0.5, S)) && has(&r, dvec3(S + x, 0.5, S)));
+    }
+}

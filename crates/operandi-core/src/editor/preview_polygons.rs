@@ -99,7 +99,7 @@ impl Editor {
 
     /// Poly Haul.
     pub(super) fn preview_poly_haul(&self, scene: &mut Scene, p: &Parameters) -> Result<()> {
-        let mode = p.haul_mode();
+        let (mode, options) = (p.haul_mode(), p.poly_haul_options);
         let selected = scene.selection.faces.clone();
         let item = scene.active().ok_or("Select a mesh for Poly Haul")?;
         let local = scene.world_matrix(item.id)?.inverse();
@@ -130,14 +130,16 @@ impl Editor {
                     f,
                     side,
                     amount.position,
+                    options.spin,
                     symmetry,
                 )?,
-                None => crate::poly_haul_mode_weighted(
+                None => crate::poly_haul_mode_with(
                     &item.mesh,
                     &selected,
                     mode,
                     p.poly_haul_target,
                     amount,
+                    options,
                     weights.as_deref(),
                 )?,
             };
@@ -174,12 +176,13 @@ impl Editor {
                         .collect()
                 });
                 let weights = weights.map(|w| weights_after(&item.mesh, &w, &output.mesh));
-                output = crate::poly_haul_mode_weighted(
+                output = crate::poly_haul_mode_with(
                     &output.mesh,
                     &faces,
                     mode,
                     target,
                     mirrored,
+                    options,
                     weights.as_deref(),
                 )?;
                 if output.faces.is_none() {

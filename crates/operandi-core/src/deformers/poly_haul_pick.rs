@@ -385,40 +385,60 @@ fn tear_edge(source: &Mesh, a: u32, b: u32, vector: DVec3) -> Result<HaulOutcome
     Ok(keep(mesh))
 }
 
-fn slide_edge(source: &Mesh, a: u32, b: u32, vector: DVec3) -> Result<HaulOutcome> {
+/// Where a sliding edge goes: the polygon it slides over, and each end with
+/// the far end of its side there and how much of that side it takes.
+struct Slid {
+    face: usize,
+    ends: [(u32, u32, f64); 2],
+}
+
+/// Both ends keep to their neighbours' lines, over the polygon that best
+/// matches the drag, and stop at the far points.
+fn slid(source: &Mesh, a: u32, b: u32, vector: DVec3) -> Result<Slid> {
     if !vector.is_finite() {
         return Err("Poly Haul Slide must be finite".into());
     }
     let at = |v: u32| source.vertices[v as usize];
-    // How far each end may go on each neighbouring polygon: its side there.
+    let reach = |(from, to): (u32, u32)| (at(to) - at(from)).normalize_or_zero().dot(vector);
     let sides = source
         .faces
         .iter()
         .enumerate()
         .filter(|(f, _)| !source.is_polyline(*f))
-        .filter_map(|(_, face)| {
+        .filter_map(|(f, face)| {
             let ring = &face.vertices;
             let n = ring.len();
             let i = (0..n).find(|&i| {
                 let (x, y) = (ring[i], ring[(i + 1) % n]);
                 (x, y) == (a, b) || (x, y) == (b, a)
             })?;
-            let (from, to) = (ring[i], ring[(i + 1) % n]);
-            Some([
-                (from, at(ring[(i + n - 1) % n]) - at(from)),
-                (to, at(ring[(i + 2) % n]) - at(to)),
-            ])
+            let first = (ring[i], ring[(i + n - 1) % n]);
+            let second = (ring[(i + 1) % n], ring[(i + 2) % n]);
+            Some((f, [first, second]))
         });
-    let reach = |line: DVec3| line.normalize_or_zero().dot(vector);
-    let best = sides
-        .max_by(|x, y| {
-            let score = |s: &[(u32, DVec3); 2]| s.iter().map(|&(_, line)| reach(line)).sum::<f64>();
+    let (face, sides) = sides
+        .max_by(|(_, x), (_, y)| {
+            let score = |s: &[(u32, u32); 2]| reach(s[0]) + reach(s[1]);
             score(x).total_cmp(&score(y))
         })
         .ok_or("Poly Haul: that edge is on no polygon")?;
+    let ends = sides.map(|(from, to)| {
+        let length = at(from).distance(at(to));
+        let share = if length > 0. {
+            (reach((from, to)) / length).clamp(0., 1.)
+        } else {
+            0.
+        };
+        (from, to, share)
+    });
+    Ok(Slid { face, ends })
+}
+
+fn slide_edge(source: &Mesh, a: u32, b: u32, vector: DVec3) -> Result<HaulOutcome> {
     let mut out = source.clone();
-    for (v, line) in best {
-        out.vertices[v as usize] += line.normalize_or_zero() * reach(line).clamp(0., line.length());
+    for (v, to, share) in slid(source, a, b, vector)?.ends {
+        let (from, to) = (source.vertices[v as usize], source.vertices[to as usize]);
+        out.vertices[v as usize] = from + (to - from) * share;
     }
     for f in 0..out.faces.len() {
         if !out.is_polyline(f) && out.normal(f) == DVec3::ZERO {
@@ -427,4 +447,12 @@ fn slide_edge(source: &Mesh, a: u32, b: u32, vector: DVec3) -> Result<HaulOutcom
     }
     out.validate()?;
     Ok(keep(out))
+}
+
+/// Slide with Duplicate: the edge stays, and a copy of it cuts the polygon it
+/// slides over.
+pub(super) fn slide_copy(source: &Mesh, a: u32, b: u32, vector: DVec3) -> Result<HaulOutcome> {
+    check(source, HaulTarget::Edge(a, b))?;
+    let Slid { face, ends } = slid(source, a, b, vector)?;
+    super::poly_haul_modes::cut_across(source, face, ends).map(keep)
 }

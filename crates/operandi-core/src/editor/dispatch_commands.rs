@@ -371,6 +371,8 @@ impl Editor {
                     .ok_or("Activate Poly Haul first")?;
                 let mut p = live.params.clone();
                 p.poly_haul_offset = 0.;
+                p.poly_haul_amount = Default::default();
+                p.poly_haul_options = Default::default();
                 self.dispatch(Command::Preview(p))?;
             }
             Command::ResetSketchExtrude => {

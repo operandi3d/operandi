@@ -19,9 +19,23 @@ pub(crate) struct HaulDrag {
     pub through: DVec3,
     /// Offset and Extrude: 1 when dragging up raises the polygon, else -1.
     pub up: f64,
+    /// Add Loop: where the edge was clicked, 0..1 along it.
+    pub clicked: f64,
+    /// Add Loop: 1 when dragging right goes along the edge, else -1.
+    pub along: f64,
     pub camera: Camera,
     /// A right press: nothing happens until it moves.
     pub waits: bool,
+}
+
+impl HaulDrag {
+    /// Add Loop's place after a drag that far right, as a share of the edge.
+    fn loop_at(&self, right: f64) -> operandi_core::HaulAmount {
+        operandi_core::HaulAmount {
+            position: (self.clicked + right * self.along).clamp(0., 1.),
+            ..Default::default()
+        }
+    }
 }
 
 /// What a left drag in `mode` does with these keys held: Shift alone turns
@@ -48,7 +62,7 @@ const NORMAL_STEP: f64 = 1e-3;
 const SMALL_BEVEL: f64 = 0.375;
 
 /// How much Scale grows, and how much of the way across a polygon Split's cut
-/// moves, for each point the pointer goes sideways: 20 % for 60, at any zoom.
+/// and along an edge Add Loop's loop move, for each point the pointer goes sideways: 20 % for 60, at any zoom.
 const SIDEWAYS_GAIN: f64 = 1. / 300.;
 
 /// The normal of the plane Tear and Slide follow the pointer on: the world's
@@ -104,6 +118,7 @@ fn takes(mode: PolyHaulMode) -> &'static str {
     match mode {
         PolyHaulMode::Offset | PolyHaulMode::Extrude => "a polygon",
         PolyHaulMode::Scale => "a polygon or an edge",
+        PolyHaulMode::AddLoop => "an edge",
         PolyHaulMode::Split => "a polygon, one of its edges or one of its corners",
         PolyHaulMode::Tear | PolyHaulMode::Slide => "a point or an edge",
         PolyHaulMode::Bevel | PolyHaulMode::Remove => "a point, an edge or a polygon",
@@ -124,6 +139,7 @@ pub(crate) fn hint(mode: PolyHaulMode) -> &'static str {
         M::Split => {
             "Click a polygon, or drag left or right on it. Or click two of its corners, or an edge and then the polygon."
         }
+        M::AddLoop => "Click an edge, or drag left or right on it.",
         M::Remove => "Click a point, an edge or a polygon.",
         M::Tear | M::Slide => "Drag a point or an edge.",
     }
@@ -145,7 +161,8 @@ impl Operandi {
         let mode = l.params.poly_haul_mode;
         if button == PointerButton::Middle && mode != M::Split {
             let cuts = match mode {
-                M::Remove => false,
+                // Add Loop wasn't tried (PHW-18).
+                M::Remove | M::AddLoop => false,
                 M::Tear | M::Slide => self.pick_vertex(pos, r).is_some(),
                 _ => true,
             };
@@ -169,6 +186,8 @@ impl Operandi {
                     target,
                     through,
                     up: 1.,
+                    clicked: 0.5,
+                    along: 1.,
                     camera: self.camera.clone(),
                     waits: false,
                 };
@@ -216,6 +235,8 @@ impl Operandi {
             target,
             through,
             up: 1.,
+            clicked: 0.5,
+            along: 1.,
             camera: self.camera.clone(),
             waits,
         };
@@ -231,6 +252,15 @@ impl Operandi {
             (PolyHaulMode::Remove, _) if !waits => {
                 self.preview_haul(&drag, Default::default());
                 return input::GestureKind::Blocked;
+            }
+            (PolyHaulMode::AddLoop, HaulTarget::Edge(a, b)) => {
+                if let Some((x, _, along)) = self.pick_edge_parameter(pos, r) {
+                    drag.clicked = if x == a { along } else { 1. - along };
+                }
+                drag.along = self.edge_runs(a, b, r);
+                if !waits {
+                    self.preview_haul(&drag, drag.loop_at(0.));
+                }
             }
             (PolyHaulMode::Split, _) => {
                 if !self.split_press(&mut drag, first, pos, r) {
@@ -315,6 +345,20 @@ impl Operandi {
         }
     }
 
+    /// 1 when the edge from `a` to `b` goes right on screen, -1 when left.
+    fn edge_runs(&self, a: u32, b: u32, r: Rect) -> f64 {
+        let shown = || {
+            let item = self.editor.scene.active()?;
+            let world = self.editor.scene.world_matrix(item.id).ok()?;
+            let at = |v: u32| {
+                let p = world.transform_point3(item.mesh.vertices[v as usize]);
+                Some(self.camera.project(p, r)?.0.x)
+            };
+            Some(at(b)? < at(a)?)
+        };
+        if shown() == Some(true) { -1. } else { 1. }
+    }
+
     /// 1 when polygon `f`'s normal points up the screen, -1 when down, so
     /// the polygon follows the drag (PH3 1).
     fn haul_up(&self, f: u32, r: Rect) -> f64 {
@@ -372,8 +416,8 @@ impl Operandi {
             let has = |f: &u32| mesh.faces[*f as usize].vertices.contains(&point);
             let first = || (0..mesh.faces.len() as u32).find(has);
             return match face.filter(has).or_else(first) {
-                // Scale does nothing on a point (PH).
-                Some(polygon) if mode != M::Scale => {
+                // Scale does nothing on a point (PH), and Add Loop takes edges.
+                Some(polygon) if !matches!(mode, M::Scale | M::AddLoop) => {
                     Some((HaulTarget::Point { point, polygon }, at(point)))
                 }
                 _ => nothing,
@@ -442,6 +486,9 @@ impl Operandi {
                 let half = operandi_core::HaulAmount::default().position;
                 let moved = f64::from(pos.x - start.x) * SIDEWAYS_GAIN;
                 amount.position = (half + moved).clamp(0., 1.);
+            }
+            PolyHaulMode::AddLoop => {
+                amount = drag.loop_at(f64::from(pos.x - start.x) * SIDEWAYS_GAIN);
             }
             PolyHaulMode::Tear | PolyHaulMode::Slide => {
                 let normal = haul_plane(&drag.camera);

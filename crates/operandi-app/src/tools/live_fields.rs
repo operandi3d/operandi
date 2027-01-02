@@ -1769,7 +1769,6 @@ fn edge_extend_form(f: &mut Form) {
 
 /// Polygon Haul: Mode and Offset.
 fn poly_haul_form(p: &Parameters, f: &mut Form) {
-    // Add Loop is open (Q-PH-05), so it isn't listed.
     let modes: Vec<_> = operandi_core::PolyHaulMode::ALL
         .iter()
         .map(|&m| (m, m.label()))
@@ -1787,14 +1786,104 @@ fn poly_haul_form(p: &Parameters, f: &mut Form) {
             }
             p.poly_haul_mode = m;
         },
-    ))
-    .field(dist(
-        "poly_haul_offset",
-        "Offset",
-        |p| p.poly_haul_offset,
-        |p, v| p.poly_haul_offset = v,
-    ))
-    .note(crate::poly_haul_drag::hint(p.poly_haul_mode));
+    ));
+    poly_haul_mode_fields(p, f);
+    f.note(crate::poly_haul_drag::hint(p.poly_haul_mode));
+}
+
+/// The settings of Poly Haul's current mode (whole tool, section 7). The
+/// amounts are the last drag's; before one there is nothing for them to
+/// change, except where a mode also works on the selection.
+fn poly_haul_mode_fields(p: &Parameters, f: &mut Form) {
+    use operandi_core::PolyHaulMode as M;
+    let mode = p.poly_haul_mode;
+    let hauled = mode.uses_selection() || p.poly_haul_target != Default::default();
+    let why = "Drag something first";
+    let amount = |key, label, get: fn(&Parameters) -> f64, set: fn(&mut Parameters, f64)| {
+        let set = move |p: &mut Parameters, v: f64| {
+            set(p, v / 100.);
+            Ok(())
+        };
+        tf::percent(key, label, "%", get, set).enabled_if(hauled, why)
+    };
+    let position = amount(
+        "poly_haul_position",
+        "Position",
+        |p| p.poly_haul_amount.position,
+        |p, v| p.poly_haul_amount.position = v,
+    );
+    match mode {
+        M::Offset | M::Extrude => {
+            f.field(dist(
+                "poly_haul_offset",
+                "Offset",
+                |p| p.poly_haul_offset,
+                |p, v| p.poly_haul_offset = v,
+            ));
+        }
+        M::Bevel => {
+            let inset = dist(
+                "poly_haul_inset",
+                "Inset",
+                |p| p.poly_haul_amount.inset,
+                |p, v| p.poly_haul_amount.inset = v,
+            );
+            f.field(inset.enabled_if(hauled, why));
+        }
+        M::Scale => {
+            f.field(amount(
+                "poly_haul_scale",
+                "Scale",
+                |p| p.poly_haul_amount.scale,
+                |p, v| p.poly_haul_amount.scale = v,
+            ));
+        }
+        M::Split => {
+            f.field(position).field(whole(
+                "poly_haul_spin",
+                "Spin",
+                (0., 64.),
+                "Spin is a whole number from 0 to 64",
+                |p| f64::from(p.poly_haul_options.spin),
+                |p, v| p.poly_haul_options.spin = v,
+            ));
+        }
+        M::AddLoop => {
+            f.field(position)
+                .field(check(
+                    "poly_haul_both_sides",
+                    "Both Sides",
+                    |p| p.poly_haul_options.both_sides,
+                    |p, v| p.poly_haul_options.both_sides = v,
+                ))
+                .field(check(
+                    "poly_haul_at_middle",
+                    "Split at the Middle",
+                    |p| p.poly_haul_options.at_middle,
+                    |p, v| p.poly_haul_options.at_middle = v,
+                ));
+        }
+        M::Tear | M::Slide => {
+            vec3(
+                f,
+                "poly_haul_vector",
+                "Vector",
+                Unit::Distance,
+                "",
+                |p| p.poly_haul_amount.vector,
+                |p, axis, v| p.poly_haul_amount.vector[axis] = v,
+            );
+            if mode == M::Slide {
+                f.field(check(
+                    "poly_haul_duplicate",
+                    "Duplicate",
+                    |p| p.poly_haul_options.duplicate,
+                    |p, v| p.poly_haul_options.duplicate = v,
+                ));
+            }
+        }
+        M::Remove => {}
+    }
 }
 
 /// Edge Slide's Percent and Distance rows. Both are always shown; the one
