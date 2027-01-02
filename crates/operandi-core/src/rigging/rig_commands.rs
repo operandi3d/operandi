@@ -831,6 +831,9 @@ fn rig_user_channel_add(e: &mut Editor, a: &Args) -> Out {
         .to_ascii_lowercase();
     rig::mode_components(&mode).ok_or_else(|| format!("Unknown mode {mode}"))?;
     check_colour_mode(ty, &mode)?;
+    if ty == rig::UserType::ColorGradient && !matches!(mode.as_str(), "scalar" | "") {
+        return Err("A color gradient has only the scalar mode".into());
+    }
     let channel = rig::UserChannel {
         item,
         name: name.clone(),
@@ -849,6 +852,7 @@ fn rig_user_channel_add(e: &mut Editor, a: &Args) -> Out {
             .unwrap_or_default(),
         values: Default::default(),
         text: String::new(),
+        gradient: None,
     };
     let taken = |n: &str| {
         animation::keyable_channels(&e.scene, item)
@@ -1082,6 +1086,7 @@ fn rig_bind_user_channel(e: &mut Editor, a: &Args) -> Out {
             choices: Vec::new(),
             values: Default::default(),
             text: String::new(),
+            gradient: None,
         });
         let id = new_id(&mut e.scene)?;
         let mut p = Piece::new(id, "link", source.item, vec![target]);

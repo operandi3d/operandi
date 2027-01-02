@@ -100,5 +100,6 @@ fn converted(item: u64, name: String, old: &OldChannel) -> UserChannel {
         choices: Vec::new(),
         values: Default::default(),
         text,
+        gradient: None,
     }
 }

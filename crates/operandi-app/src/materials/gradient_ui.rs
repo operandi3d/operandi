@@ -6,6 +6,7 @@ use crate::controls::dropdown::ComboBox;
 use crate::theme::workspace as palette;
 use crate::unavailable::Gate;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
+use operandi_core::color_gradient::{self, ColorGradient};
 use operandi_core::gradient::{Curve, CurveOut, Gradient, GradientInput, Key, KeyShape, Unit};
 
 /// Draws the Gradient's settings; `color` when its effect reads the Color
@@ -254,7 +255,8 @@ pub(crate) fn along_path(ui: &mut Ui, id: &str, keys: &mut Curve<f64>) {
         let along = operandi_core::ring_shape::AlongPath::new(c);
         move |x: f64| along.at(x)
     };
-    strip_of(ui, id, keys, false, Heights::INLINE.value, read);
+    let span = keys.span();
+    strip_of(ui, id, keys, false, Heights::INLINE.value, span, None, read);
     key_list(ui, id, keys, Unit::Percent, percent_out);
 }
 
@@ -268,6 +270,29 @@ fn percent_out(ui: &mut Ui, out: &mut f64) -> bool {
             .suffix(" %"),
     );
     *out = v / 100.;
+    r.dragged() && !r.drag_started()
+}
+
+/// A key's color and alpha as fields; whether the alpha is being dragged.
+fn color_out(ui: &mut Ui, out: &mut [f64; 4]) -> bool {
+    // The shared colour field; alpha stays a separate field (A1).
+    let mut rgb = [out[0], out[1], out[2]];
+    let field = ui
+        .allocate_ui(egui::vec2(150., ui.spacing().interact_size.y), |ui| {
+            crate::colour_field::show(ui, &mut rgb, crate::colour_field::Options::scene())
+        })
+        .inner;
+    if field.changed() {
+        out[..3].copy_from_slice(&rgb);
+    }
+    let mut a = out[3] * 100.;
+    let r = ui.add(
+        crate::numeric_tab::DragValue::new(&mut a)
+            .range(0.0..=100.0)
+            .speed(0.5)
+            .suffix(" %"),
+    );
+    out[3] = a / 100.;
     r.dragged() && !r.drag_started()
 }
 
@@ -287,27 +312,7 @@ fn curves(
     ui.weak("Middle-click (Ctrl+Alt+click) adds a key; drag a key to move it");
     if color {
         dragging |= strip(ui, "gradient-color", g.1, true, heights.color);
-        dragging |= key_list(ui, "gradient-color-keys", g.1, unit, |ui, out| {
-            // The shared colour field; alpha stays a separate field (A1).
-            let mut rgb = [out[0], out[1], out[2]];
-            let field = ui
-                .allocate_ui(egui::vec2(150., ui.spacing().interact_size.y), |ui| {
-                    crate::colour_field::show(ui, &mut rgb, crate::colour_field::Options::scene())
-                })
-                .inner;
-            if field.changed() {
-                out[..3].copy_from_slice(&rgb);
-            }
-            let mut a = out[3] * 100.;
-            let r = ui.add(
-                crate::numeric_tab::DragValue::new(&mut a)
-                    .range(0.0..=100.0)
-                    .speed(0.5)
-                    .suffix(" %"),
-            );
-            out[3] = a / 100.;
-            r.dragged() && !r.drag_started()
-        });
+        dragging |= key_list(ui, "gradient-color-keys", g.1, unit, color_out);
     } else {
         dragging |= strip(ui, "gradient-value", g.0, false, heights.value);
         dragging |= key_list(ui, "gradient-value-keys", g.0, unit, percent_out);
@@ -334,9 +339,149 @@ pub(crate) fn value_curve(ui: &mut Ui, id: &str, curve: &mut Curve<f64>) -> bool
     dragging
 }
 
+/// A color gradient over 0 to 1 that isn't a Gradient layer's (a kit's row,
+/// a user channel): `label` with the strip beside it, then the settings of
+/// the chosen key, one a row. The strip always shows the whole range, and
+/// the keys stay in it. The response is the strip's, marked changed when
+/// the gradient is.
+pub(crate) fn color_row(
+    ui: &mut Ui,
+    label: &str,
+    gradient: &mut ColorGradient,
+    default: &ColorGradient,
+    tip: &str,
+) -> egui::Response {
+    use crate::form::rows;
+    let before = gradient.clone();
+    let (lo, hi) = color_gradient::SPAN;
+    let store = ui.id().with(("color-row-chosen", label));
+    let mut chosen = ui.data(|d| d.get_temp::<usize>(store)).unwrap_or(0);
+    chosen = chosen.min(gradient.keys.len().saturating_sub(1));
+    rows::status(gradient != default);
+    let strip = rows::row(ui, label, |ui| {
+        let size = Vec2::new(ui.available_width(), Heights::INLINE.color);
+        ui.allocate_ui(size, |ui| {
+            strip_of(
+                ui,
+                "color-row",
+                gradient,
+                true,
+                Heights::INLINE.color,
+                Some((lo, hi)),
+                Some(&mut chosen),
+                |c| {
+                    let c = c.clone();
+                    move |x| c.sample(x)
+                },
+            )
+        })
+        .response
+    });
+    if rows::take_reset() {
+        gradient.clone_from(default);
+    }
+    strip.response.on_hover_text(tip);
+    // The strip shows a little more than the range; the keys stay in it.
+    for key in &mut gradient.keys {
+        key.at = key.at.clamp(lo, hi);
+    }
+    chosen = chosen.min(gradient.keys.len().saturating_sub(1));
+    ui.push_id(store, |ui| {
+        rows::plain(|| chosen_key(ui, label, gradient, &mut chosen));
+    });
+    ui.data_mut(|d| d.insert_temp(store, chosen));
+    let mut response = strip.inner.on_hover_text(
+        "Click a key to set it up below, or drag it. Middle-click (Ctrl+Alt+click) adds a key",
+    );
+    if *gradient != before {
+        response.mark_changed();
+    }
+    response
+}
+
+/// The chosen key's color, position, opacity and shape, and the buttons
+/// that add a key and take this one away.
+fn chosen_key(ui: &mut Ui, label: &str, gradient: &mut ColorGradient, chosen: &mut usize) {
+    use crate::form::{Unit as FormUnit, rows};
+    let (lo, hi) = color_gradient::SPAN;
+    let Some(key) = gradient.keys.get_mut(*chosen) else {
+        return;
+    };
+    let mut rgb = [key.out[0], key.out[1], key.out[2]];
+    let field = crate::option_row::field_row(ui, "Color", |ui| {
+        crate::colour_field::show(ui, &mut rgb, crate::colour_field::Options::scene())
+    });
+    if field.inner.changed() {
+        key.out[..3].copy_from_slice(&rgb);
+    }
+    for (name, value, tip) in [
+        ("Position", &mut key.at, "Where the key sits in the range"),
+        ("Opacity", &mut key.out[3], "The key's alpha"),
+    ] {
+        let id = format!("{label} {name}");
+        let mut shown = *value * 100.;
+        let now = shown;
+        let range = lo * 100. ..=hi * 100.;
+        rows::number_keyed_d(
+            ui,
+            &id,
+            name,
+            &mut shown,
+            now,
+            FormUnit::Percent,
+            range,
+            tip,
+        );
+        if shown != now {
+            *value = (shown / 100.).clamp(lo, hi);
+        }
+    }
+    let shape = key.shape;
+    let shapes = KeyShape::ALL.map(|s| (s, s.label()));
+    let tip = "How the colors run from this key to the next";
+    rows::choice_d(ui, "Shape", &mut key.shape, &shape, &shapes, tip);
+    *chosen = sorted(gradient, *chosen);
+    let count = gradient.keys.len();
+    let (add, remove) = rows::row(ui, "", |ui| {
+        let add = add_key_button(ui, count)
+            .on_hover_text("A key in the widest gap, with the color there now");
+        let remove = ui
+            .gated(
+                crate::unavailable::unless(count > 1, "A gradient keeps at least one key"),
+                egui::Button::new("Remove Key"),
+            )
+            .on_hover_text("Remove the chosen key");
+        #[cfg(test)]
+        crate::ui_inventory::row_rect("Remove Key", remove.rect);
+        (add.clicked(), remove.clicked())
+    })
+    .inner;
+    if add {
+        let old = gradient.keys.clone();
+        color_gradient::add_key(gradient);
+        let new = gradient.keys.iter().position(|k| !old.contains(k));
+        *chosen = new.unwrap_or(*chosen);
+    } else if remove {
+        gradient.keys.remove(*chosen);
+        *chosen = chosen.saturating_sub(1);
+    }
+}
+
+/// Puts the keys in order; where key `k` is then.
+fn sorted<V: CurveOut>(curve: &mut Curve<V>, k: usize) -> usize {
+    let Some(at) = curve.keys.get(k).map(|key| key.at) else {
+        return k;
+    };
+    // The sort keeps keys at one place in their order.
+    let before = |(i, key): &(usize, &Key<V>)| key.at < at || (key.at == at && *i < k);
+    let place = curve.keys.iter().enumerate().filter(before).count();
+    curve.sort();
+    place
+}
+
 /// The span a strip shows: the keys' span, widened to at least one unit.
-fn view(curve: &Curve<impl CurveOut>) -> (f64, f64) {
-    let (lo, hi) = curve.span().unwrap_or((0., 1.));
+fn view(span: Option<(f64, f64)>) -> (f64, f64) {
+    let (lo, hi) = span.unwrap_or((0., 1.));
     if hi - lo < 1e-9 {
         (lo - 0.5, lo + 0.5)
     } else {
@@ -359,25 +504,29 @@ fn strip<V: CurveOut>(
     color: bool,
     height: f32,
 ) -> bool {
-    strip_of(ui, id, curve, color, height, |c| {
+    let span = curve.span();
+    strip_of(ui, id, curve, color, height, span, None, |c| {
         let c = c.clone();
         move |x| c.sample(x)
     })
 }
 
-/// [`strip`] drawing the values `read` gets from the keys.
+/// [`strip`] over `span`, drawing the values `read` gets from the keys.
+#[allow(clippy::too_many_arguments)]
 fn strip_of<V: CurveOut, F: Fn(f64) -> V>(
     ui: &mut Ui,
     id: &str,
     curve: &mut Curve<V>,
     color: bool,
     height: f32,
+    span: Option<(f64, f64)>,
+    mut chosen: Option<&mut usize>,
     read: impl Fn(&Curve<V>) -> F,
 ) -> bool {
     let sample = read(curve);
     let width = ui.available_width().max(120.);
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
-    let (lo, hi) = view(curve);
+    let (lo, hi) = view(span);
     let x_of = |at: f64| rect.left() + ((at - lo) / (hi - lo)) as f32 * rect.width();
     let at_of = |x: f32| lo + f64::from((x - rect.left()) / rect.width()) * (hi - lo);
     let painter = ui.painter_at(rect);
@@ -436,12 +585,23 @@ fn strip_of<V: CurveOut, F: Fn(f64) -> V>(
             },
         );
         let handle = Rect::from_center_size(centre, Vec2::splat(9.));
-        let r = ui.interact(handle, ui.id().with((id, k)), Sense::drag());
+        let sense = Sense::click_and_drag();
+        let r = ui.interact(handle, ui.id().with((id, k)), sense);
         let hot = r.hovered() || r.dragged();
+        if let Some(chosen) = chosen.as_deref_mut()
+            && (r.clicked() || r.drag_started())
+        {
+            *chosen = k;
+        }
+        let lit = chosen.as_deref() == Some(&k);
         painter.circle(
             centre,
-            if hot { 5. } else { 4. },
-            palette::list(),
+            if hot || lit { 5. } else { 4. },
+            if lit {
+                crate::theme::orange()
+            } else {
+                palette::list()
+            },
             Stroke::new(1.5_f32, palette::field_text()),
         );
         if r.dragged()
@@ -450,6 +610,8 @@ fn strip_of<V: CurveOut, F: Fn(f64) -> V>(
             let out = (!color).then(|| {
                 vlo + f64::from((rect.bottom() - 4. - p.y) / (rect.height() - 8.)) * (vhi - vlo)
             });
+            // A key dragged past another stays the one that moves.
+            let k = chosen.as_deref().copied().unwrap_or(k);
             moved = Some((k, at_of(p.x.clamp(rect.left(), rect.right())), out));
             dragging |= !r.drag_started();
         }
@@ -459,7 +621,10 @@ fn strip_of<V: CurveOut, F: Fn(f64) -> V>(
         if let Some(v) = out {
             curve.keys[k].out = V::from_fn(|_| v);
         }
-        curve.sort();
+        let place = sorted(curve, k);
+        if let Some(chosen) = chosen.as_deref_mut() {
+            *chosen = place;
+        }
     }
     // Middle-click, or Ctrl+Alt+click on a Mac trackpad, adds a key there.
     let modifiers = ui.input(|i| i.modifiers);
@@ -474,14 +639,27 @@ fn strip_of<V: CurveOut, F: Fn(f64) -> V>(
             out: sample(at),
             shape: KeyShape::Smooth,
         });
-        curve.sort();
+        let place = sorted(curve, curve.keys.len() - 1);
+        if let Some(chosen) = chosen {
+            *chosen = place;
+        }
     }
     dragging
 }
 
-/// The numeric key list: position (in the input's units), output, shape,
-/// remove; and Add Key.
-fn key_list<V: CurveOut>(
+/// How positions in `unit` are shown: their scale, suffix and drag speed.
+fn shown_in(unit: Unit) -> (f64, &'static str, f64) {
+    match unit {
+        Unit::Degrees => (1., "°", 0.5),
+        Unit::Metres => (1., " m", 0.01),
+        Unit::Percent => (100., " %", 0.5),
+        Unit::Number => (1., "", 0.01),
+    }
+}
+
+/// The numeric key list, one row a key: position (in the input's units),
+/// output, shape, remove. Whether a drag continues.
+fn key_rows<V: CurveOut>(
     ui: &mut Ui,
     id: &str,
     curve: &mut Curve<V>,
@@ -490,12 +668,7 @@ fn key_list<V: CurveOut>(
 ) -> bool {
     let mut dragging = false;
     let mut remove = None;
-    let (scale, suffix, speed) = match unit {
-        Unit::Degrees => (1., "°", 0.5),
-        Unit::Metres => (1., " m", 0.01),
-        Unit::Percent => (100., " %", 0.5),
-        Unit::Number => (1., "", 0.01),
-    };
+    let (scale, suffix, speed) = shown_in(unit);
     let count = curve.keys.len();
     for (k, key) in curve.keys.iter_mut().enumerate() {
         ui.horizontal(|ui| {
@@ -534,14 +707,29 @@ fn key_list<V: CurveOut>(
     if let Some(k) = remove {
         curve.keys.remove(k);
     }
-    if ui
-        .gated(
-            crate::unavailable::unless(
-                curve.keys.len() < operandi_core::gradient::MAX_KEYS,
-                "The gradient has the most keys it can hold (256)",
-            ),
-            egui::Button::new("Add Key"),
-        )
+    dragging
+}
+
+fn add_key_button(ui: &mut Ui, keys: usize) -> egui::Response {
+    ui.gated(
+        crate::unavailable::unless(
+            keys < operandi_core::gradient::MAX_KEYS,
+            "The gradient has the most keys it can hold (256)",
+        ),
+        egui::Button::new("Add Key"),
+    )
+}
+
+/// [`key_rows`] and Add Key.
+fn key_list<V: CurveOut>(
+    ui: &mut Ui,
+    id: &str,
+    curve: &mut Curve<V>,
+    unit: Unit,
+    out: impl FnMut(&mut Ui, &mut V) -> bool,
+) -> bool {
+    let dragging = key_rows(ui, id, curve, unit, out);
+    if add_key_button(ui, curve.keys.len())
         .on_hover_text("A key one step past the last, with its output")
         .clicked()
     {
@@ -552,7 +740,7 @@ fn key_list<V: CurveOut>(
                     + if unit == Unit::Percent {
                         0.1
                     } else {
-                        10. * speed * 2.
+                        10. * shown_in(unit).2 * 2.
                     },
                 ..last
             });

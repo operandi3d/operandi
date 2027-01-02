@@ -2558,15 +2558,20 @@ impl Operandi {
     }
 
     /// The light material's Shadow Color, with its key light. Left out
-    /// unless the picked renderer says it uses it (UIC-117: Cycles doesn't
-    /// have it yet); the light keeps its value.
+    /// unless the picked renderer uses it for this kind of light (UIC-117);
+    /// the light keeps its value.
     fn shadow_color_row(&mut self, ui: &mut Ui, id: u64, l: &LightSettings) {
-        let Some(renderer) =
-            operandi_core::kit_render::renderer(&self.editor.scene.render.renderer)
-                .filter(|r| r.uses(operandi_core::kit_render::SHADOW_COLOR))
-        else {
-            return;
+        use operandi_core::kit_render;
+        let renderer = &self.editor.scene.render.renderer;
+        let used = if operandi_core::render_settings::is_built_in_renderer(renderer) {
+            operandi_cycles::has_shadow_color(l.kind)
+        } else {
+            kit_render::renderer(renderer).is_some_and(|r| r.uses(kit_render::SHADOW_COLOR))
         };
+        if !used {
+            return;
+        }
+        let renderer = kit_render::label_of(renderer);
         self.probe_light_row(&Command::EditLight {
             item: id,
             edit: LightEdit::ShadowColor(l.stored.shadow_color),
@@ -2579,9 +2584,8 @@ impl Operandi {
             LightEdit::ShadowColor,
         )
         .on_hover_text(format!(
-            "Tints the shadows this light casts when {} renders. Black is a plain \
-             shadow. The viewport draws every shadow black",
-            renderer.label
+            "Tints the shadows this light casts when {renderer} renders. Black is a \
+             plain shadow. The viewport draws every shadow black"
         ));
     }
 

@@ -29,6 +29,7 @@ pub mod quit;
 pub mod render_card;
 pub mod render_device;
 mod section_cut;
+mod shadow_color;
 pub mod snapshot;
 pub mod snapshot_bake;
 mod snapshot_displacement;
@@ -54,6 +55,7 @@ pub use outputs::{
     output_passes, output_pictures, output_pictures_in, output_values, prepare_outputs,
     unshadowed_settings,
 };
+pub use shadow_color::{LightReach, has_shadow_color};
 use std::collections::BTreeSet;
 
 /// One mesh ready for Cycles: points and triangles in the mesh's own
@@ -1512,6 +1514,8 @@ pub struct SceneLight {
     /// Direct Caustics: this light only casts caustics through glass
     /// (a copy of a scene light at its Affect Caustics share).
     pub caustics_only: bool,
+    /// Shadow Color: a light with one is sent as copies (shadow_color.rs).
+    pub reach: LightReach,
 }
 
 /// What a surface's winning Shader asks of the lights (shader item v1):
@@ -3163,6 +3167,9 @@ pub fn scene_lights(scene: &Scene) -> Vec<SceneLight> {
 struct ItemLight {
     item: u64,
     light: SceneLight,
+    /// Shadow Color at the light's power; the light's own colour isn't in it
+    /// (SHC-02).
+    shadow_color: [f32; 3],
     /// Affect Diffuse or Specular is on; off, only the caustics copy counts.
     lights_surfaces: bool,
     /// The Affect Caustics share of the caustics-only copy; 0 = no copy.
@@ -3191,6 +3198,7 @@ fn item_light(scene: &Scene, item: &Item, links: &LinkSets) -> Option<ItemLight>
         return Some(ItemLight {
             item: item.id,
             light: portal_light(light, &frame, size),
+            shadow_color: [0.0; 3],
             lights_surfaces: true,
             caustics: 0.0,
         });
@@ -3243,7 +3251,9 @@ fn item_light(scene: &Scene, item: &Item, links: &LinkSets) -> Option<ItemLight>
             light_membership: links.membership.get(&item.id).copied(),
             shadow_membership: links.shadow.get(&item.id).copied(),
             caustics_only: false,
+            reach: LightReach::All,
         },
+        shadow_color: light.stored.shadow_color.map(|c| (c * scale) as f32),
         lights_surfaces,
         caustics,
     })
@@ -3274,6 +3284,7 @@ fn portal_light(light: &LightSettings, frame: &Frame, size: [f64; 2]) -> SceneLi
         light_membership: None,
         shadow_membership: None,
         caustics_only: false,
+        reach: LightReach::All,
     }
 }
 
@@ -3360,6 +3371,7 @@ fn with_copies(item_light: ItemLight, links: &LinkSets) -> Vec<SceneLight> {
     let ItemLight {
         item,
         light,
+        shadow_color,
         lights_surfaces,
         caustics,
     } = item_light;
@@ -3381,26 +3393,30 @@ fn with_copies(item_light: ItemLight, links: &LinkSets) -> Vec<SceneLight> {
     }
     // Shader item v1: copies for surfaces that scale direct light
     // or ignore shadows.
-    let copies: Vec<SceneLight> = links
+    let copies: Vec<(SceneLight, [f32; 3])> = links
         .variants
         .iter()
         .filter(|v| v.light == item)
-        .map(|v| SceneLight {
-            strength: light.strength.map(|c| c * v.direct as f32),
-            light_membership: Some(v.membership),
-            shadow_membership: Some(if v.receive_shadows {
-                light
-                    .shadow_membership
-                    .or(light.light_membership)
-                    .unwrap_or(u64::MAX)
-            } else {
-                0
-            }),
-            ..light.clone()
+        .map(|v| {
+            let copy = SceneLight {
+                strength: light.strength.map(|c| c * v.direct as f32),
+                light_membership: Some(v.membership),
+                shadow_membership: Some(if v.receive_shadows {
+                    light
+                        .shadow_membership
+                        .or(light.light_membership)
+                        .unwrap_or(u64::MAX)
+                } else {
+                    0
+                }),
+                ..light.clone()
+            };
+            (copy, shadow_color.map(|c| c * v.direct as f32))
         })
         .collect();
-    std::iter::once(light)
+    std::iter::once((light, shadow_color))
         .chain(copies)
+        .flat_map(|(light, shadow_color)| shadow_color::split(light, shadow_color))
         .chain(caustic)
         .collect::<Vec<_>>()
 }
@@ -3676,6 +3692,7 @@ pub fn light_notes(scene: &Scene) -> Vec<String> {
         notes
             .push("Affect Diffuse/Specular between 0 % and 100 % render as on (100 %)".to_string());
     }
+    notes.extend(shadow_color::note(&lights));
     notes
 }
 
@@ -4685,7 +4702,8 @@ mod abi {
     /// v56: OcControl.on_live hands over distances and samples.
     /// v57: OcControl.on_status, and on_live's message: Cycles' status text
     /// before the first sample.
-    pub const OC_ABI_VERSION: u32 = 57;
+    /// v58: OcLight.reach (light Shadow Color).
+    pub const OC_ABI_VERSION: u32 = 58;
 
     /// One shared struct: its name, its size here and its size in the library.
     pub struct StructSize {
@@ -5304,6 +5322,7 @@ mod ffi {
         light_membership: u64,
         shadow_membership: u64,
         caustics: u32,
+        reach: u32,
     }
 
     /// The C side's kept renderer; only ever behind a pointer.
@@ -5853,6 +5872,7 @@ mod ffi {
                             .or(l.light_membership)
                             .unwrap_or(u64::MAX),
                         caustics: if l.caustics_only { 2 } else { 0 },
+                        reach: l.reach as u32,
                     }
                 },
             )
@@ -10283,6 +10303,7 @@ mod tests {
                 light_membership: None,
                 shadow_membership: None,
                 caustics_only: false,
+                reach: LightReach::All,
             }]);
         } else {
             settings.lights = Some(Vec::new());
@@ -10497,6 +10518,8 @@ mod replica_point_maps_tests;
 #[cfg(test)]
 mod replica_render_tests;
 
+#[cfg(test)]
+mod shadow_color_tests;
 #[cfg(test)]
 mod snapshot_bake_tests;
 #[cfg(test)]

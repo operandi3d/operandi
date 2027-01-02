@@ -1,6 +1,7 @@
 //! Set User Channel (RG-53): a user channel's value from its slider, one
 //! undo step. Keys like any channel edit (Auto Key, TK-30), so an imported
 //! rig's control sliders can be driven and animated from the panel.
+use crate::rig::UserType;
 use crate::{Command, Editor};
 use serde_json::{Map, Value};
 
@@ -16,7 +17,8 @@ pub fn run(e: &mut Editor, _name: &str, a: &Args) -> Result<Option<Command>, Str
         .and_then(Value::as_str)
         .ok_or("Give name (the channel, or name.X for a component)")?
         .to_owned();
-    // A String channel takes `text`; every other type takes a number.
+    // A String or Color Gradient channel takes `text`; every other type
+    // takes a number.
     if let Some(text) = a.get("text").and_then(Value::as_str) {
         return set_text(e, item, &name, text);
     }
@@ -48,7 +50,7 @@ pub fn run(e: &mut Editor, _name: &str, a: &Args) -> Result<Option<Command>, Str
     Ok(None)
 }
 
-/// A String user channel's text, one undo step.
+/// A String user channel's text or a Color Gradient's keys, one undo step.
 fn set_text(e: &mut Editor, item: u64, name: &str, text: &str) -> Result<Option<Command>, String> {
     let channel = e
         .scene
@@ -56,19 +58,26 @@ fn set_text(e: &mut Editor, item: u64, name: &str, text: &str) -> Result<Option<
         .rig
         .user_channel(item, name)
         .ok_or_else(|| format!("No user channel {name} on item {item}"))?;
-    if channel.ty != crate::rig::UserType::String {
-        return Err(format!("{name} is not a String channel"));
-    }
-    if channel.text == text {
+    let gradient = match channel.ty {
+        UserType::String if channel.text == text => return Ok(None),
+        UserType::String => None,
+        UserType::ColorGradient => Some(crate::color_gradient::parse(text)?),
+        _ => return Err(format!("{name} is not a String channel")),
+    };
+    if gradient.is_some() && gradient == channel.color_gradient() {
         return Ok(None);
     }
     let before = e.scene.clone();
-    e.scene
+    let channel = e
+        .scene
         .animation
         .rig
         .user_channel_mut(item, name)
-        .expect("checked")
-        .text = text.to_owned();
+        .expect("checked");
+    match gradient {
+        None => channel.text = text.to_owned(),
+        keys => channel.gradient = keys,
+    }
     e.record(format!("Set {name}"), before);
     Ok(None)
 }
@@ -93,6 +102,7 @@ mod tests {
             choices: Vec::new(),
             values: Default::default(),
             text: String::new(),
+            gradient: None,
         });
         (e, id)
     }

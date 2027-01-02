@@ -6,7 +6,9 @@
 //! and shows nothing to edit (KIT-1).
 use crate::unavailable::Gate;
 use crate::*;
+use operandi_core::color_gradient;
 use operandi_core::kit_manifest::MeshOpField;
+use operandi_core::kits::kit_channel_rows::COLOR_GRADIENT;
 use operandi_core::kits::kit_items;
 use serde_json::{Value, json};
 
@@ -156,6 +158,17 @@ pub(crate) fn field_row(
                 out = Some(json!(rgb));
             }
             field.response.on_hover_text(tip.clone())
+        }
+        COLOR_GRADIENT => {
+            let read = |v: &Value| color_gradient::read(v).ok();
+            let default = read(&default).unwrap_or_else(color_gradient::new_gradient);
+            let mut gradient = read(&value).unwrap_or_else(|| default.clone());
+            let r =
+                crate::materials::gradient_ui::color_row(ui, label, &mut gradient, &default, &tip);
+            if r.changed() {
+                out = Some(color_gradient::value(&gradient));
+            }
+            r
         }
         "items" => rows::value(ui, label, &items_text(&value, items))
             .on_hover_text(format!("Set with item.channel {} <ids> (1,2,3)", f.key)),

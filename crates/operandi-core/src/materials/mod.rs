@@ -3,6 +3,7 @@
 //! `crate::<module>` paths still work.
 
 pub mod blender_principled;
+pub mod color_gradient;
 pub mod colour_math;
 pub mod cycles_noise;
 pub mod cycles_voronoi;

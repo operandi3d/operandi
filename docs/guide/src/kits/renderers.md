@@ -278,6 +278,7 @@ values it takes, never how the value travels.
 | `file` | `string` | `true` puts a **Browse…** button under the row and makes the value [a file's path](#pick-a-file). |
 | `extensions` | `file` | What **Browse…** offers, such as `["ocio"]`. Without it, every file. |
 | `folder` | `file` | `true` picks a folder instead of a file. |
+| `color_gradient` | `string` | `true` shows a strip of [color keys](forms-and-keys.md#colors-over-a-range). The value and the `default` are the keys as JSON text: `default = '[{"at": 0, "out": [0, 0, 0]}, {"at": 1, "out": [1, 1, 1]}]'`. |
 | `choices_change` | `int`, `string` | `true` lets your kit [change the choices](#choices-that-change) while it runs. |
 | `enabled_by` | all | Greys the row out until another setting allows it: `"use_fog"` while that switch is on, `"!use_fog"` while it is off, or `{"key": "mode", "is": ["path"]}` while it has one of those values. |
 | `shown_by` | all | Shows the row only while another setting allows it, written like `enabled_by`. The other setting must come before this one in your list. |

@@ -27,6 +27,7 @@ fn channel(item: u64, name: &str, display: &str, ty: UserType, mode: &str) -> Us
         choices: Vec::new(),
         values: BTreeMap::new(),
         text: String::new(),
+        gradient: None,
     }
 }
 

@@ -81,11 +81,13 @@ pub fn run(_e: &mut Editor, _name: &str, _a: &Args) -> Result<Option<Command>> {
     Ok(None)
 }
 
-/// A channel's value now: a String user channel's text, else its number
+/// A channel's value now: a String user channel's text, a Color Gradient's
+/// keys, else its number
 /// (null when it has none).
 fn value_now(s: &Scene, k: &ChannelKey) -> Value {
     match s.animation.rig.user_channel(k.item, &k.channel) {
         Some(u) if u.ty == crate::rig::UserType::String => Value::String(u.text.clone()),
+        Some(u) if u.ty == crate::rig::UserType::ColorGradient => json!(u.color_gradient()),
         _ => json!(animation::read(s, k)),
     }
 }
@@ -137,14 +139,17 @@ fn query(e: &Editor, a: &Args) -> Result<String> {
         animation::keyable_channels(s, owner)
             .iter()
             .map(|n| ChannelKey::new(owner, n))
-            // String user channels hold text and no keys, but scripts
-            // read them here too (MCP report, 2026-12-13).
+            // String and gradient user channels have no keys in time, but
+            // scripts read them here too (MCP report, 2026-12-13).
             .chain(
                 s.animation
                     .rig
                     .user
                     .iter()
-                    .filter(|u| u.item == owner && u.ty == crate::rig::UserType::String)
+                    .filter(|u| {
+                        use crate::rig::UserType::{ColorGradient, String};
+                        u.item == owner && matches!(u.ty, String | ColorGradient)
+                    })
                     .map(|u| ChannelKey::new(owner, &u.name)),
             )
             .collect()

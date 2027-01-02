@@ -76,7 +76,8 @@ fn user_type(ty: UserType) -> PortType {
     match ty {
         UserType::Boolean => PortType::Boolean,
         UserType::Integer | UserType::Choice => PortType::Integer,
-        UserType::String => PortType::Text,
+        // A gradient has no wires; its port shows what it holds.
+        UserType::String | UserType::ColorGradient => PortType::Text,
         UserType::Float
         | UserType::Distance
         | UserType::Angle

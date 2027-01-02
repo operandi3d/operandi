@@ -16,6 +16,7 @@
 //!
 //! Item pivots (RG-14) are rows of the item's transform stack
 //! (scene_items/item_pivot.rs); this file reads and writes their channels.
+use crate::color_gradient::{ColorGradient, new_gradient};
 pub use crate::scene_items::item_pivot::{Pivot, PivotRow};
 use glam::{DMat4, DQuat, DVec3};
 use serde::{Deserialize, Serialize};
@@ -101,6 +102,8 @@ pub enum UserType {
     Choice,
     String,
     Divider,
+    /// Keys of a color over 0 to 1 (`color_gradient.rs`).
+    ColorGradient,
 }
 
 impl UserType {
@@ -116,12 +119,16 @@ impl UserType {
             "choice" => UserType::Choice,
             "string" | "text" => UserType::String,
             "divider" => UserType::Divider,
+            "colorgradient" => UserType::ColorGradient,
             _ => return None,
         })
     }
     /// Holds a number (keyable, linkable).
     pub fn numeric(self) -> bool {
-        !matches!(self, UserType::String | UserType::Divider)
+        !matches!(
+            self,
+            UserType::String | UserType::Divider | UserType::ColorGradient
+        )
     }
     pub fn name(self) -> &'static str {
         match self {
@@ -135,6 +142,7 @@ impl UserType {
             UserType::Choice => "choice",
             UserType::String => "string",
             UserType::Divider => "divider",
+            UserType::ColorGradient => "colorGradient",
         }
     }
 }
@@ -180,6 +188,16 @@ pub struct UserChannel {
     /// A String channel's text.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub text: String,
+    /// A Color Gradient channel's keys; none until they change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gradient: Option<ColorGradient>,
+}
+
+/// Whether an item has a Color Gradient user channel
+/// (`scene-features/color_gradient_channels.feature`).
+pub(crate) fn has_color_gradients(scene: &crate::Scene) -> bool {
+    let mut user = scene.animation.rig.user.iter();
+    user.any(|u| u.ty == UserType::ColorGradient)
 }
 
 fn scalar() -> String {
@@ -191,7 +209,7 @@ fn is_scalar(m: &str) -> bool {
 
 impl UserChannel {
     /// The channel names it makes: `name` for a scalar, `name.X`... for
-    /// the vector modes; none for a divider or a string.
+    /// the vector modes; none for what holds no number.
     pub fn channel_names(&self) -> Vec<String> {
         if !self.ty.numeric() {
             return Vec::new();
@@ -207,6 +225,11 @@ impl UserChannel {
                 }
             })
             .collect()
+    }
+    /// A Color Gradient channel's keys; `None` on any other type.
+    pub fn color_gradient(&self) -> Option<ColorGradient> {
+        let held = || self.gradient.clone();
+        (self.ty == UserType::ColorGradient).then(|| held().unwrap_or_else(new_gradient))
     }
     /// Whether `channel` names this channel (or one of its components).
     pub fn has(&self, channel: &str) -> bool {
@@ -228,7 +251,7 @@ impl UserChannel {
     }
     pub fn set(&mut self, channel: &str, value: f64) -> Result<(), String> {
         if !self.ty.numeric() {
-            return Err(format!("{} holds text, not a number", self.name));
+            return Err(format!("{} doesn't hold a number", self.name));
         }
         let c = self.component(channel).ok_or("No such user channel")?;
         let mut v = value;

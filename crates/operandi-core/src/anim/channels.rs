@@ -467,7 +467,7 @@ pub fn get(scene: &Scene, target: Target, name: &str) -> Result<String> {
 }
 
 /// An item's user channel (RG-53, `operandi.rig.userChannelAdd`): a
-/// String channel's text, else its value now (`name.X` for one component).
+/// String channel's text, a Color Gradient's keys as text, else its value now (`name.X` for one component).
 /// `None` when the item has no user channel `name`.
 fn user_channel_get(scene: &Scene, target: Target, name: &str) -> Option<Result<String>> {
     let Target::Item(id) = target else {
@@ -476,6 +476,8 @@ fn user_channel_get(scene: &Scene, target: Target, name: &str) -> Option<Result<
     let channel = scene.animation.rig.user_channel(id, name)?;
     Some(if channel.ty == crate::rig::UserType::String {
         Ok(channel.text.clone())
+    } else if let Some(gradient) = channel.color_gradient() {
+        Ok(crate::color_gradient::text(&gradient))
     } else {
         crate::animation::read(scene, &crate::animation::ChannelKey::new(id, name))
             .map(|v| v.to_string())
