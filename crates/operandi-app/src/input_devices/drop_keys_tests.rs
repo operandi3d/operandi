@@ -481,3 +481,28 @@ fn escape_skips_an_empty_component_selection() {
         assert!(a.editor.scene == scene, "{mode:?}: nothing left to drop");
     }
 }
+
+/// #3309: the Rig tab's Skeleton and Pose tools left by Esc over a view
+/// and by Q, like every other tool, and Esc kept the selection that press.
+#[test]
+fn escape_and_q_drop_the_skeleton_and_pose_tools() {
+    for (line, key_name) in [
+        ("operandi.skel.tool", Key::Escape),
+        ("operandi.skel.tool", Key::Q),
+        ("operandi.pose.tool", Key::Escape),
+        ("operandi.pose.tool", Key::Q),
+    ] {
+        let ctx = context();
+        let mut a = selected_box(Mode::Item);
+        frame(&mut a, &ctx, vec![]);
+        a.execute(line);
+        let on = |a: &Operandi| a.skeleton_active() || a.pose_active();
+        assert!(on(&a), "{line} turned on: {}", a.status);
+        let item = a.editor.scene.selection.item;
+        let at = over_view(&a);
+        move_to(&mut a, &ctx, at);
+        tap(&mut a, &ctx, key_name);
+        assert!(!on(&a), "{key_name:?} drops {line}: {}", a.status);
+        assert_eq!(a.editor.scene.selection.item, item, "the item stays");
+    }
+}

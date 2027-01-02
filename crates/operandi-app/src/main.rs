@@ -3592,8 +3592,13 @@ impl Operandi {
         // CV-01/02/04: Q (the Drop binding) and Esc drop a Draw tool, a
         // Create utility or a sculpt brush like other tools (Space did that
         // before CV-03): the curve stays, the tool goes. Esc only over the
-        // viewport, as for Weld, so panels keep theirs.
-        if self.draw.is_some() || self.utility.is_some() || self.sculpt.brush.is_some() {
+        // viewport, as for Weld, so panels keep theirs. The Rig tab's
+        // Skeleton and Pose tools drop the same way (#3309).
+        if self.draw.is_some()
+            || self.utility.is_some()
+            || self.sculpt.brush.is_some()
+            || self.rig_tool_active()
+        {
             let drop_chord = self.bindings.get("Drop").cloned().unwrap_or_default();
             let over_view = self.escape_acts_here(ctx);
             let hit = ctx.input(|i| {
@@ -3618,8 +3623,10 @@ impl Operandi {
                     self.drop_utility();
                 } else if self.sculpt.brush.is_some() {
                     self.drop_sculpt();
-                } else {
+                } else if self.draw.is_some() {
                     self.drop_draw();
+                } else {
+                    self.drop_rig_tool();
                 }
                 ctx.request_repaint();
                 return true;
