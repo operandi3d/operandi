@@ -301,5 +301,6 @@ These keys work only where the second column says, and there they win over the s
 | tool.attr poly.haul poly-haul-mode offset | Anywhere · any mode · with Poly Haul active | **Numpad 0** |
 | tool.attr poly.haul poly-haul-mode extrude | Anywhere · any mode · with Poly Haul active | **Numpad 1** |
 | tool.attr poly.haul poly-haul-mode split | Anywhere · any mode · with Poly Haul active | **Numpad 2** |
+| tool.attr poly.haul poly-haul-mode {add loop} | Anywhere · any mode · with Poly Haul active | **Numpad 3** |
 | tool.attr poly.haul poly-haul-mode scale | Anywhere · any mode · with Poly Haul active | **Numpad 4** |
 | tool.attr poly.haul poly-haul-mode bevel | Anywhere · any mode · with Poly Haul active | **Numpad 5** |
