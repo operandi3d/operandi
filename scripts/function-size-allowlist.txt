@@ -64,7 +64,6 @@
 367 crates/operandi-core/src/nodes/graph_view.rs build
 164 crates/operandi-core/src/nodes/node_graph.rs props
 152 crates/operandi-core/src/painting/paint_geometry_brush.rs geometry_to_brush
-214 crates/operandi-core/src/polygons/bevel_weld.rs plan
 168 crates/operandi-core/src/polygons/polygon_merge.rs hole_free_pieces
 192 crates/operandi-core/src/polygons/reduction.rs reduce_planar_disk
 200 crates/operandi-core/src/polygons/smooth_shift.rs transfer
