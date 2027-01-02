@@ -561,6 +561,12 @@ fn bevel_insets_outsets_and_raises() {
     let r = with_options(&m, PolyHaulMode::Bevel, edge, amount, three);
     // The reference's 65 count eight polygons without area at the two ends.
     assert_eq!(counts(&r), (64, 57));
+    // Evenly spaced on a flat surface.
+    for row in [-1., -1. / 3., 1. / 3., 1.] {
+        for x in [-S, S] {
+            assert!(has(&r, dvec3(x, 0.5, S + row * amount.inset)), "{row} {x}");
+        }
+    }
 }
 
 /// The handle on two neighbors: one outline, and no wall between them.

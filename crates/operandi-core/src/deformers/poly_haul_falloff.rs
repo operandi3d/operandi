@@ -75,6 +75,30 @@ pub(super) fn extruded(
     })
 }
 
+/// Edge Bevel's Depth for a full round (percent).
+const ROUND: f64 = 100.;
+
+/// Cosine from which two polygons count as one plane.
+const ONE_PLANE: f64 = 1. - 1e-9;
+
+/// Whether the polygons at edge `a`-`b` lie in one plane.
+fn lies_flat(source: &Mesh, a: u32, b: u32) -> bool {
+    let has = |f: &usize| {
+        let ring = &source.faces[*f].vertices;
+        (0..ring.len()).any(|i| {
+            let side = (ring[i], ring[(i + 1) % ring.len()]);
+            side == (a, b) || side == (b, a)
+        })
+    };
+    let mut normals = (0..source.faces.len())
+        .filter(has)
+        .map(|f| source.normal(f).normalize_or_zero());
+    let Some(first) = normals.next() else {
+        return false;
+    };
+    normals.all(|n| n.dot(first) >= ONE_PLANE)
+}
+
 /// Bevel on polygon `f`: an inset.
 pub(super) fn inset(source: &Mesh, f: u32, inset: f64, weights: Option<&[f64]>) -> Result<Mesh> {
     if all_still(source, &[f], weights) {
@@ -99,8 +123,10 @@ pub(super) fn bevel_edge(
         return Ok(source.clone());
     }
     let edge = [(a, b)];
+    // Nothing to round where the surface is flat: the rows are even there.
+    let depth = if lies_flat(source, a, b) { 0. } else { ROUND };
     let (mesh, strip) = crate::edge_bevel::edge_bevel_geometry_weighted(
-        source, &edge, inset, segments, 100., true, weights,
+        source, &edge, inset, segments, depth, true, weights,
     )?;
     let Some(still) = [a, b].into_iter().find(|&v| is_still(weights, v)) else {
         return Ok(mesh);
