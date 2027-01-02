@@ -129,7 +129,7 @@ linux_result() {
     fi
     echo "merge-train: waiting for the Linux tests."
     if wait "$LINUX_PID"; then
-        tail -3 "$LINUX_LOG"
+        grep "^linux-check: " "$LINUX_LOG" | tail -5
         return 0
     fi
     grep -E '^(test .* FAILED|linux-check:|test-all:|=== FAILED|error)' "$LINUX_LOG" | tail -30 || true
