@@ -120,6 +120,27 @@ fn environment_set_loads_an_image_as_the_sky() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// Issue #3256: an HDR picture, as Load Image takes, becomes the sky too.
+#[test]
+fn environment_set_takes_an_hdr_image() {
+    let mut b = Bridge::new();
+    let dir = temp_dir("env-hdr");
+    let hdr = dir.join("sky.hdr");
+    // A 2 x 1 Radiance picture: header, size line, two flat RGBE pixels.
+    let mut bytes = b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 2\n".to_vec();
+    bytes.extend_from_slice(&[128, 64, 32, 129, 32, 64, 128, 129]);
+    std::fs::write(&hdr, bytes).unwrap();
+    let out = call(
+        &mut b,
+        "environment_set",
+        json!({"image": hdr.to_string_lossy()}),
+    )
+    .unwrap();
+    let image = out["environment"]["values"]["image"].as_str().unwrap();
+    assert!(image.ends_with("sky.hdr"), "{image}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[test]
 fn mesh_set_data_reaches_mcp_through_command_run() {
     let mut b = Bridge::new();
