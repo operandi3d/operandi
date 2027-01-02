@@ -752,6 +752,7 @@ Typing `help <command>` in the command line shows one command's help, and `comma
 | `Spike` | Starts Spike. Starts a tool. | `Spike` |
 | `Spike Reset` | Resets Spike. Undoable. | `Spike Reset` |
 | `Spike Strength value:factor` | Sets the live Spike's strength. Undoable. | `spike strength 1` |
+| `Spiral` | Starts the Spiral draw tool: a coil round a smooth line between the points you click, kept as a Spiral step in the Mesh Stack. Starts a tool. Also: `Helix`, `Spring`. | `Spiral` |
 | `Swirl` | Starts the Swirl deform preset. Starts a tool. | `Swirl` |
 | `Symmetrize` | Starts Symmetrize: deletes one side of the mesh and mirrors the other side over it. Starts a tool. | `Symmetrize` |
 | `Symmetry axis:off\|x\|y\|z` | Sets symmetry. Needs the window. | `symmetry off` |
@@ -2080,6 +2081,7 @@ Typing `help <command>` in the command line shows one command's help, and `comma
 | `operandi.help.lessons [about:text]` | Shows the lessons in the Tips window or panel; with about:, a command's name, starts the lesson on it in a practice scene. Needs the window. | `operandi.help.lessons about:{Bevel}` |
 | `operandi.help.navigation` | Shows the mouse navigation of the current preset in the status line. Needs the window. | `operandi.help.navigation` |
 | `operandi.help.reportBug [screenshot:bool=true] [toolState:bool=true] [commands:bool=true] [log:bool=true]` | Opens the bug report form on GitHub in the browser, filled in with this build and system and, as chosen, the tool and selection, recent commands and recent log; a screenshot of the window is saved in the reports folder and put on the clipboard to paste in. The form links to the idea form. Nothing is sent until you submit it there. Give all four options to skip the dialog. Needs the window. | `operandi.help.reportBug screenshot:false toolState:true commands:true log:true` |
+| `operandi.help.showWhere command:text` | Points at the button that runs a command: opens its tool bar tab and rings the button, or says its menu path. Needs the window. | `operandi.help.showWhere command:{Bevel}` |
 | `operandi.help.starOnGitHub` | Opens Operandi's page on GitHub in the browser, where you can give it a star. Needs the window. | `operandi.help.starOnGitHub` |
 | `operandi.help.tips` | Opens the Tips window with every tip in it, those not seen yet first, or brings the Tips panel to the front. Needs the window. | `operandi.help.tips` |
 | `operandi.help.whatsThis` | Help mode: the next click on any control, panel or view opens its page in the User Guide instead of using it. Esc or a right-click leaves without opening anything; run it again to leave too. Needs the window. Also: `What's This?`. | `operandi.help.whatsThis` |

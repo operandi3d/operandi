@@ -1197,6 +1197,7 @@ pub(crate) fn op_icon(id: &str) -> Option<crate::icons::Icon> {
         | "curve.diamond.item"
         | "curve.nsided.item"
         | "curve.star.item" => "bezier-curve",
+        "curve.spiral.item" => "curve-spiral",
         "curve.extrude.item" => "sketch-extrude",
         "curve.sweep" | "laceGeom" => "curve-extrude",
         "cable.grow" => "cable-grow",
@@ -2225,10 +2226,10 @@ impl Operandi {
                 // The form comes from the op's type (KIT-4: kits describe
                 // their forms, the app draws them).
                 for f in def.fields() {
-                    if f.kind == FieldKind::Hidden {
+                    let key: &str = &f.key;
+                    if f.kind == FieldKind::Hidden || def.field_replaced(key, &values) {
                         continue;
                     }
-                    let key: &str = &f.key;
                     let label: &str = &f.label;
                     let value = values.get(key).cloned().unwrap_or_default();
                     let default = defaults.get(key).cloned().unwrap_or_default();
@@ -2453,6 +2454,11 @@ impl Operandi {
             ) {
                 self.status = why;
             }
+        }
+        if def_id == operandi_core::meshop_spiral::SPIRAL_ID
+            && let Err(why) = crate::spiral_step_panel::section(ui, values, changes)
+        {
+            self.status = why;
         }
         if def_id == operandi_core::meshop_wrap::WRAP_ID
             && let Some(e) = wrap_section(ui, &self.editor.scene, values, item.id, op_id, changes)

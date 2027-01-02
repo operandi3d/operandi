@@ -79,9 +79,10 @@ const DISCLOSURE: f32 = 12.;
 const ICON: f32 = 14.;
 /// Left padding of the tree inside the Name column.
 const PAD: f32 = 3.;
-/// Width of the x at a row's right end (UIC-147), and its disc's radius.
+/// Width of the x at a row's right end (UIC-147), and how strongly it shows
+/// while the pointer is on its row but not on the x (255 = in full).
 const DELETE: f32 = 18.;
-const DELETE_DISC: f32 = 5.5;
+const DELETE_FADE: u8 = 190;
 /// Width of the editor colour bar at the Name column's left edge.
 /// The editor-colour bar at the name's left (UIC-142); N15 widened it
 /// from 3.
@@ -1990,27 +1991,19 @@ fn row_delete<K: Copy + Eq + Hash + Debug>(
         copy_id(ui.ctx(), (spec.id, "delete", row.key)),
         Sense::click(),
     );
-    paint_delete(&parts.painter, rect.center(), hit.hovered());
+    // Quiet until the pointer is on the x itself.
+    let fade = if hit.hovered() { 255 } else { DELETE_FADE };
+    let icon = Rect::from_center_size(rect.center(), Vec2::splat(ICON));
+    icons::paint_in(
+        ui,
+        icon,
+        icons::Icon::ListDelete,
+        Color32::from_white_alpha(fade),
+    );
     if hit.clicked() && !hit.double_clicked() && !hit.triple_clicked() {
         events.push(TreeEvent::Delete(row.key));
     }
     hit.on_hover_text(tip);
-}
-
-/// An x on a dark disc, the colours swapped under the pointer. A painted placeholder
-/// until the icon studio renders one.
-fn paint_delete(painter: &Painter, centre: Pos2, hovered: bool) {
-    let (disc, cross) = if hovered {
-        (theme::text(), palette::separator())
-    } else {
-        (palette::separator(), theme::text())
-    };
-    painter.circle_filled(centre, DELETE_DISC, disc);
-    let arm = DELETE_DISC * 0.45;
-    let stroke = Stroke::new(1.5_f32, cross);
-    for side in [vec2(arm, arm), vec2(arm, -arm)] {
-        painter.line_segment([centre - side, centre + side], stroke);
-    }
 }
 
 /// The height a sweep reads for a pointer at `y` over a list showing

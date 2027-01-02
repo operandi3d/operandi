@@ -37,13 +37,25 @@ lesson says so.
 
 - **Goal Only**, **Short** and **Detailed** choose how much it tells you.
   Operandi remembers your choice.
-- **Show Me** does the step once, then undoes it so you can do it. A click or a
-  key stops it early. While it plays, **Next Step** goes straight on to the next
-  step and **Show the Rest** plays the lesson to its end. All of it is undone
-  afterwards.
+- **Show Me Where** draws a ring around the button the step is about, with its
+  key. In the 3D view it rings the exact polygon, edge, point, item or handle. It
+  stays until your next click or key.
+- **Show Me** rings the button, does the step once and leaves the result up for
+  you to look at. **My Turn**, a click or a key undoes it so you can do it.
+  **Next Step** goes straight on to showing the next step and **Show the Rest**
+  plays the lesson to its end. All of it is undone afterwards.
+  For a drag, a click with a key held or a command in the menus, a large white
+  pointer shows you the move once. It isn't your own pointer, which stays free.
+- **Previous Step** goes back a step, with the scene as it was before it.
 - **Skip Step** does the step for you and goes on.
+- A click on any step in the list goes there. Going ahead does the steps in
+  between for you.
 - **Stop Lesson** closes the practice scene and goes back to yours. So does
   closing the Tips window.
+
+At the end, **Next Lesson** starts the next one you haven't done, **Do It Again**
+starts this one over and **Back to My Scene** closes the practice scene. The list
+has a tick on every lesson you have done.
 
 Esc drops the tool, as it does anywhere else. It doesn't end the lesson.
 
