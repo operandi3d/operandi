@@ -600,6 +600,41 @@ fn ng212h_arrange_takes_an_unfolded_stack_as_one_block() {
     }
 }
 
+/// #3328: Fit took an unfolded node at its folded size, so most of its
+/// frame stayed outside the panel (NG-152).
+#[test]
+fn ng152_fit_brings_an_unfolded_stacks_whole_frame_into_view() {
+    let (mut rig, id) = rig();
+    // A long stack: its frame is far larger than the folded node.
+    for _ in 0..5 {
+        rig.s
+            .a
+            .editor
+            .dispatch(Command::MeshOpCreate("prim.cube.item".into()))
+            .unwrap();
+    }
+    unfold(&mut rig, id);
+    let page = rig.s.a.schematic.page.unwrap();
+    for selected in [false, true] {
+        // Far off, so only Fit can bring the frame back.
+        rig.s.a.schematic.set_view(page, vec2(-4000., -4000.), 2.);
+        rig.frame(vec![]);
+        rig.s
+            .a
+            .execute(&format!("operandi.rig.schematicFit selected:{selected}"));
+        rig.frame(vec![]);
+        rig.frame(vec![]);
+        let t = rig.s.a.schematic.transform.unwrap();
+        let frame = rig.s.a.schematic.frames[0].rect;
+        let shown = t.rect_to_screen(frame);
+        let canvas = rig.canvas();
+        assert!(
+            canvas.contains_rect(shown),
+            "selected:{selected}: frame {shown:?} in canvas {canvas:?}"
+        );
+    }
+}
+
 /// The text shape reading `t`: where it reads and its format.
 fn text_shape(shapes: &[Shape], t: &str) -> (eframe::egui::Rect, eframe::egui::TextFormat) {
     shapes

@@ -154,6 +154,13 @@ pub(super) fn frame_of(frames: &[Frame], key: &str) -> Option<u64> {
     frames.iter().any(|f| f.item == id).then_some(id)
 }
 
+/// The rig page rect of the frame shown in place of node `key`, when its
+/// Mesh Stack is unfolded.
+pub(super) fn frame_rect(frames: &[Frame], key: &str) -> Option<Rect> {
+    let id = item_of(key)?;
+    frames.iter().find(|f| f.item == id).map(|f| f.rect)
+}
+
 /// The stack a box or wire key belongs to: a frame's own box or a key in
 /// it.
 pub(super) fn owner(frames: &[Frame], key: &str) -> Option<u64> {

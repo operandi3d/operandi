@@ -839,7 +839,14 @@ impl Operandi {
                 super::stack_frames::rig_expanded_size(scene, n, metrics)
             });
             let [x, y] = *p;
-            bounds = bounds.union(Rect::from_min_size(pos2(x, y), vec2(w, h)));
+            let corner = pos2(x, y);
+            // An unfolded Mesh Stack fills its frame, not the folded node's
+            // size (#3328). The corner stays in: the title chip's room.
+            let drawn = match super::stack_frames::frame_rect(&self.schematic.frames, k) {
+                Some(frame) => frame.union(Rect::from_min_size(corner, Vec2::ZERO)),
+                None => Rect::from_min_size(corner, vec2(w, h)),
+            };
+            bounds = bounds.union(drawn);
         }
         // Room for the port bars along the edges (NG-126).
         if let Some(g) = inside {
