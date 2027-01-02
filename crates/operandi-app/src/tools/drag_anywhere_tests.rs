@@ -696,7 +696,7 @@ fn poly_haul_tears_and_slides_on_the_views_plane() {
 /// was pressed (whole tool, Tear 1a).
 #[test]
 fn poly_haul_tears_the_polygon_the_drag_heads_into() {
-    let torn = |turn: DQuat, yaw: f64, by: Vec2| {
+    let torn = |turn: glam::DQuat, yaw: f64, by: Vec2| {
         let (mut rig, _) = haul_rig(operandi_core::PolyHaulMode::Tear);
         let mut mesh = grid();
         for p in mesh.vertices.iter_mut() {
@@ -737,11 +737,15 @@ fn poly_haul_tears_the_polygon_the_drag_heads_into() {
             (vec2(40., 30.), 1),
             (vec2(-40., 30.), 0),
         ] {
-            assert_eq!(torn(DQuat::IDENTITY, yaw, by), [polygon], "{yaw} {by}");
+            assert_eq!(
+                torn(glam::DQuat::IDENTITY, yaw, by),
+                [polygon],
+                "{yaw} {by}"
+            );
         }
     }
     // Seen from behind, left and right trade places.
-    let behind = DQuat::from_rotation_y(std::f64::consts::PI);
+    let behind = glam::DQuat::from_rotation_y(std::f64::consts::PI);
     assert_eq!(torn(behind, 0., vec2(40., -30.)), [3]);
 }
 
