@@ -162,15 +162,25 @@ impl Operandi {
     /// now.
     pub(super) fn mouse_for(&self, step: &Step, comes: f64) -> Option<Moving> {
         let mouse = step.mouse.clone()?;
-        let r = self.viewport_rect;
-        let spot = step.mark.as_ref().and_then(|mark| self.mark_spot(mark, r));
-        let from = spot.map_or(r.center(), |spot| spot.bounds().center());
         Some(Moving {
             mouse,
-            from,
+            from: self.mouse_start(step),
             comes,
             pressed: None,
         })
+    }
+
+    /// Until it presses, the spot may move: the camera comes in first.
+    pub(super) fn mouse_follows(&self, moving: &mut Moving, step: &Step) {
+        if moving.pressed.is_none() {
+            moving.from = self.mouse_start(step);
+        }
+    }
+
+    fn mouse_start(&self, step: &Step) -> Pos2 {
+        let r = self.viewport_rect;
+        let spot = step.mark.as_ref().and_then(|mark| self.mark_spot(mark, r));
+        spot.map_or(r.center(), |spot| spot.bounds().center())
     }
 }
 

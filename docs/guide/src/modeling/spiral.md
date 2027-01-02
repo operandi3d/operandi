@@ -101,7 +101,16 @@ Every value can be keyed or driven, and a key stays with its point.
 
 - For a solid wire, add **Strand Tubes** above the step and raise its
   **Width**: it starts at 1 mm, which is hard to see on a big spring.
+- For a screw thread or a bent rail, draw the profile in another mesh and add
+  **Curve Extrude** there, with the spiral's mesh as its **Path Item**. It
+  follows every later change to the spiral. **Curve Clone** places copies
+  along it the same way.
 - For an ordinary curve you can edit point by point, freeze the stack.
+
+Whatever runs along a spiral keeps the same side outward, so a thread's
+profile doesn't roll over on its way up. The spiral keeps this in a weight map
+named **outward**, which stays with the curve when you freeze it; clear that
+map to have the curve followed like any other.
 
 You can also add the step yourself: **Add Operator > Create > Curves >
 Spiral** starts with an upright spring at the mesh's origin.
