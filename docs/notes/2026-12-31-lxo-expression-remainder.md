@@ -6,7 +6,7 @@
 
 ## Build log
 
-- Expression import (branch lxo-expression-remainder).
+- Expression import (branch lxo-remainder-clean).
   `lxo/expression_text.rs` writes the file's `mod` as `fmod` and `log` as
   `ln`; Operandi's own functions don't change. Tests:
   `lxo_expression_text`, on a file the test writes itself. Not checked by
