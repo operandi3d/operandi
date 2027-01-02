@@ -29,10 +29,7 @@ fn face_weight(source: &Mesh, weights: Option<&[f64]>, f: usize) -> f64 {
 
 fn check_source(source: &Mesh, strength: f64) -> Result<()> {
     source.validate()?;
-    // Spike keeps every point and edge, so edge sets stay as they are.
-    if source.attributes.has_data_to_remap() {
-        return Err("This tool cannot yet remap typed maps/named sets; source retained".into());
-    }
+    source.attributes.require_measured_typed_maps()?;
     if !strength.is_finite() {
         return Err("Spike Strength must be finite".into());
     }
@@ -104,17 +101,31 @@ fn check_supported(source: &Mesh, selected: &BTreeSet<u32>) -> Result<()> {
     // building a candidate instead of silently filling or discarding samples.
     for &fi in selected {
         let f = &source.faces[fi as usize];
-        for map in source.attributes.point_weights.values() {
-            if !f.vertices.iter().all(|v| map.contains_key(v)) {
-                // Spec: SA-Q03
-                return Err("Spike can't handle partly assigned weight maps yet".into());
-            }
+        let mut plain = source.attributes.point_colors.values();
+        let mut typed = source.attributes.typed_maps.values();
+        let partly_plain = plain.any(|m| f.vertices.iter().any(|v| !m.contains_key(v)));
+        let partly_typed = typed.any(|m| {
+            matches!(m.kind.as_str(), "rgb3" | "rgba4")
+                && f.vertices.iter().any(|v| !m.points.contains_key(v))
+        });
+        if partly_plain || partly_typed {
+            // Spec: SA-Q03
+            return Err("Spike can't handle partly assigned color maps yet".into());
         }
-        for map in source.attributes.point_colors.values() {
-            if !f.vertices.iter().all(|v| map.contains_key(v)) {
-                // Spec: SA-Q03
-                return Err("Spike can't handle partly assigned color maps yet".into());
-            }
+        let weights = &source.attributes.corner_weights;
+        let colors = &source.attributes.corner_colors;
+        if weights
+            .values()
+            .any(|m| m[fi as usize].iter().any(Option::is_some))
+            || colors
+                .values()
+                .any(|m| m[fi as usize].iter().any(Option::is_some))
+        {
+            // Spec: EXS-Q3
+            return Err(
+                "Spike can't handle weight or color values on single polygon corners yet; nothing changed"
+                    .into(),
+            );
         }
         for map in source.attributes.corner_normals.values() {
             if map[fi as usize].iter().any(|n| n.is_none()) {
@@ -140,6 +151,12 @@ fn without_faces(source: &Mesh) -> Mesh {
         map.clear();
     }
     for map in out.attributes.corner_normals.values_mut() {
+        map.clear();
+    }
+    for map in out.attributes.corner_weights.values_mut() {
+        map.clear();
+    }
+    for map in out.attributes.corner_colors.values_mut() {
         map.clear();
     }
     out
@@ -205,12 +222,12 @@ fn add_apex(source: &Mesh, fi: usize, lift: f64, out: &mut Mesh) -> Result<u32> 
     // new free point (MRF-47, CASE-65; replaces SA-007's stored zero).
 
     for (name, map) in &source.attributes.point_weights {
-        let value = face.vertices.iter().map(|v| map[v] / n as f64).sum();
-        out.attributes
-            .point_weights
-            .get_mut(name)
-            .unwrap()
-            .insert(id, value);
+        // A corner without a value counts as 0 (EXS-24).
+        let values = face.vertices.iter().filter_map(|v| map.get(v));
+        if let Some(sum) = values.copied().reduce(|a, b| a + b) {
+            let to = out.attributes.point_weights.get_mut(name).unwrap();
+            to.insert(id, sum / n as f64);
+        }
     }
     for (name, map) in &source.attributes.point_colors {
         let value = face.vertices.iter().map(|v| map[v] / n as f64).sum();
@@ -220,7 +237,49 @@ fn add_apex(source: &Mesh, fi: usize, lift: f64, out: &mut Mesh) -> Result<u32> 
             .unwrap()
             .insert(id, value);
     }
+    tip_sets_and_typed_maps(source, face, id, out);
     Ok(id)
+}
+
+/// The tip joins a point set only when every corner is in it (EXS-20). In a
+/// typed weight or color map it gets the corners' average, one without a
+/// value counting as 0 (EXS-23, 24), and in a morph map no value (MRF-47,
+/// EXS-25).
+fn tip_sets_and_typed_maps(source: &Mesh, face: &Face, tip: u32, out: &mut Mesh) {
+    for (name, set) in &source.attributes.vertex_sets {
+        if face.vertices.iter().all(|v| set.contains(v)) {
+            let to = out.attributes.vertex_sets.get_mut(name).unwrap();
+            to.insert(tip);
+        }
+    }
+    for (name, map) in &source.attributes.typed_maps {
+        if matches!(map.kind.as_str(), "relative_morph3" | "absolute_position3") {
+            continue;
+        }
+        let mut average = vec![0.; map.dimension as usize];
+        let mut any = false;
+        for value in face.vertices.iter().filter_map(|v| map.points.get(v)) {
+            any = true;
+            for (sum, x) in average.iter_mut().zip(value) {
+                *sum += x / face.vertices.len() as f64;
+            }
+        }
+        if any {
+            let to = out.attributes.typed_maps.get_mut(name).unwrap();
+            to.points.insert(tip, average);
+        }
+    }
+}
+
+/// The new triangles are in the sets their polygon was in (EXS-21). Points
+/// and edges keep their numbers, so their sets need nothing (EXS-22).
+fn remap_polygon_sets(source: &Mesh, descendants: &[Vec<u32>], out: &mut Mesh) {
+    for (name, set) in &source.attributes.polygon_sets {
+        let faces = set.iter().flat_map(|&f| &descendants[f as usize]);
+        out.attributes
+            .polygon_sets
+            .insert(name.clone(), faces.copied().collect());
+    }
 }
 
 /// The UV record identity of face `fi`'s apex corner in each map (none for
@@ -250,6 +309,12 @@ fn apex_uv_ids(
             Ok((name.clone(), id))
         })
         .collect()
+}
+
+/// A result face's corner values: the old row, or for the triangle on
+/// corners `side` those two and an empty one at the tip.
+fn corner_row<T: Copy>(old: &[Option<T>], side: Option<(usize, usize)>) -> Vec<Option<T>> {
+    side.map_or_else(|| old.to_vec(), |(i, j)| vec![old[i], old[j], None])
 }
 
 /// Adds face `fi`'s result faces with their corner data: a fan around
@@ -342,6 +407,16 @@ fn add_faces(
                     map[fi].clone()
                 });
         }
+        // The corner at the tip has no value of its own: the point's counts.
+        let (from, to) = (&source.attributes, &mut out.attributes);
+        for (name, map) in &from.corner_weights {
+            let row = corner_row(&map[fi], apex.is_some().then_some((i, j)));
+            to.corner_weights.get_mut(name).unwrap().push(row);
+        }
+        for (name, map) in &from.corner_colors {
+            let row = corner_row(&map[fi], apex.is_some().then_some((i, j)));
+            to.corner_colors.get_mut(name).unwrap().push(row);
+        }
         for (name, map) in &source.attributes.corner_normals {
             let values = if apex.is_some() {
                 [map[fi][i], map[fi][j], normal_means[name].into()]
@@ -404,6 +479,8 @@ pub fn spike_geometry_weighted(
         add_faces(source, fi, apex, &ids, &mut out, &mut descendants);
     }
     remap_edge_uses(&mut out, &descendants)?;
+    remap_polygon_sets(source, &descendants, &mut out);
+    out.attributes.resize_empty_typed_corners(&out.faces);
     out.validate()?;
     Ok(SpikeResult {
         mesh: out,

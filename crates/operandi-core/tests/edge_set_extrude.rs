@@ -102,16 +102,22 @@ fn a_set_keeps_its_edges_and_takes_no_new_ones() {
     for mode in [ExtrudeMode::Shift, ExtrudeMode::Thick, ExtrudeMode::Auto] {
         for sides in [1, 3] {
             let out = extrude(&m, &[0], sides, mode);
-            assert_eq!(out.attributes.edge_sets, m.attributes.edge_sets);
+            let mut sets = out.attributes.edge_sets.clone();
+            // In-between rings join a selection set (EXS-09), never a mark.
+            let mine = sets["Mine"].len();
+            assert_eq!(mine, marked.len() * sides as usize);
+            sets.insert("Mine".into(), marked.clone());
+            assert!(out.attributes.edge_sets["Mine"].is_superset(&marked));
+            assert_eq!(sets, m.attributes.edge_sets);
             same_shape(&out, &extrude(&bare, &[0], sides, mode));
         }
     }
 }
 
-/// The edge between two polygons extruded together moves with them, and
-/// stays marked.
+/// The edge between two polygons extruded together goes up with them: it
+/// leaves a selection set (EXS-08), and stays a seam or a hard edge.
 #[test]
-fn an_edge_that_moves_with_its_polygons_stays_in_its_set() {
+fn an_edge_that_moves_leaves_a_set_and_stays_a_seam() {
     let mut m = cube();
     let (a, b, shared) = (1..6)
         .find_map(|b| {
@@ -119,13 +125,14 @@ fn an_edge_that_moves_with_its_polygons_stays_in_its_set() {
             (!shared.is_empty()).then(|| (0, b, shared[0]))
         })
         .unwrap();
-    m.attributes
-        .edge_sets
-        .insert("Mine".into(), [shared].into());
+    for name in ["Mine", "#hardedge"] {
+        m.attributes.edge_sets.insert(name.into(), [shared].into());
+    }
     let out = extrude(&m, &[a, b], 1, ExtrudeMode::Shift);
     let moved: Edges = rim(&out, a).intersection(&rim(&out, b)).copied().collect();
     assert_ne!(moved, [shared].into());
-    assert_eq!(out.attributes.edge_sets["Mine"], moved);
+    assert_eq!(out.attributes.edge_sets["#hardedge"], moved);
+    assert!(out.attributes.edge_sets["Mine"].is_empty());
 }
 
 #[test]
@@ -155,18 +162,4 @@ fn spike_works_after_a_boolean_and_keeps_edge_sets() {
     let out = spike_geometry(&m, &[], 1.).unwrap().mesh;
     assert_eq!(out.attributes.edge_sets, m.attributes.edge_sets);
     same_shape(&out, &spike_geometry(&bare, &[], 1.).unwrap().mesh);
-}
-
-/// What the other kinds of set and map do on new geometry isn't measured
-/// (SET-Q07), so those still refuse, with an edge set or without.
-#[test]
-fn other_sets_still_refuse() {
-    let mut m = cube();
-    let marked = rim(&m, 0);
-    m.attributes.edge_sets.insert("Mine".into(), marked);
-    m.attributes.vertex_sets.insert("Points".into(), [0].into());
-    let extent = m.normal(0);
-    let (mode, none) = (ExtrudeMode::Shift, ExtrudeUvs::None);
-    assert!(extrude_geometry(&m, &[0], extent, 1, mode, none, None, None).is_err());
-    assert!(spike_geometry(&m, &[0], 1.).is_err());
 }

@@ -159,21 +159,20 @@ fn known_cap_uv_ids_survive_and_owner_membership_is_separate() {
     );
 }
 #[test]
-fn known_selected_owner_assignment_split_is_deferred_without_stripping() {
+fn known_selected_owner_assignment_split_takes_the_ordinary_path() {
     let s = persistence::decode(&file("pair-known-split-deferred.opscene")).unwrap();
     let before = s.clone();
-    let err = extrude_geometry(
-        &s.items[0].mesh,
-        &[0],
-        DVec3::Z * 0.5,
-        1,
-        ExtrudeMode::Shift,
-        ExtrudeUvs::None,
-        None,
-        None,
-    )
-    .unwrap_err();
-    assert!(err.contains("I1-D01"));
+    let (mode, none) = (ExtrudeMode::Shift, ExtrudeUvs::None);
+    let extent = DVec3::Z * 0.5;
+    let run = |m: &Mesh| extrude_geometry(m, &[0], extent, 1, mode, none, None, None).unwrap();
+    let out = run(&s.items[0].mesh).mesh;
+    out.validate().unwrap();
+    // Apart from the sets, the same as a mesh that has none.
+    let mut bare = s.items[0].mesh.to_owned_value();
+    bare.attributes.polygon_sets.clear();
+    let mut stripped = out;
+    stripped.attributes.polygon_sets.clear();
+    assert_eq!(stripped, run(&bare).mesh);
     assert_eq!(s, before);
 }
 #[test]
@@ -289,7 +288,7 @@ fn branch_reservations_stale_requests_and_cross_document_handles() {
     assert_eq!(opened.scene, e.scene);
 }
 #[test]
-fn unsupported_new_set_profiles_and_bad_numbers_refuse_atomically() {
+fn a_mesh_with_polygon_sets_extrudes_every_way_and_bad_numbers_refuse_atomically() {
     for p in [
         Parameters {
             extrude_mode: ExtrudeMode::Thick,
@@ -307,16 +306,23 @@ fn unsupported_new_set_profiles_and_bad_numbers_refuse_atomically() {
             extrude_uvs: ExtrudeUvs::U,
             ..parameters(0.5)
         },
-        parameters(f64::NAN),
-        parameters(f64::INFINITY),
     ] {
         let mut e = armed("cube");
-        e.dispatch(Command::ConfigureExtrude(p)).ok();
+        let before = e.scene.clone();
+        e.dispatch(Command::ConfigureExtrude(p)).unwrap();
+        e.dispatch(Command::Apply).unwrap();
+        e.scene.validate().unwrap();
+        e.identities.current.validate(&e.scene).unwrap();
+        e.dispatch(Command::Undo).unwrap();
+        assert_eq!(e.scene, before);
+    }
+    for p in [parameters(f64::NAN), parameters(f64::INFINITY)] {
+        let mut e = armed("cube");
         let before = e.scene.clone();
         let ids = e.identities.current.clone();
         let history = e.history.undo.clone();
         let token = e.identities.publication;
-        assert!(e.dispatch(Command::Apply).is_err());
+        assert!(e.dispatch(Command::ConfigureExtrude(p)).is_err());
         assert_eq!(e.scene, before);
         assert_eq!(e.identities.current, ids);
         assert!(e.history.undo == history);

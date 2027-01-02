@@ -148,13 +148,37 @@ impl MeshAttributes {
             || !self.edge_sets.is_empty()
     }
 
-    /// Typed maps, and point and polygon sets: what new geometry should
-    /// take from them isn't known for every tool (SET-Q07). Edge sets are
-    /// left out: an edge either is still there or it isn't. They also hold
-    /// Boolean seams, UV seam maps and hard edges, so a tool that refuses
-    /// them refuses an ordinary mesh.
-    pub(crate) fn has_data_to_remap(&self) -> bool {
-        !self.typed_maps.is_empty() || !self.vertex_sets.is_empty() || !self.polygon_sets.is_empty()
+    /// Refuses the typed maps Extrude and Spike have no measured rule for.
+    /// Weight, color and morph maps are measured (EXS-11, EXS-23 to 25) as
+    /// long as every value is a point's.
+    pub(crate) fn require_measured_typed_maps(&self) -> Result<()> {
+        for (name, m) in &self.typed_maps {
+            if !matches!(
+                m.kind.as_str(),
+                "weight1" | "rgb3" | "rgba4" | "relative_morph3" | "absolute_position3"
+            ) {
+                // Spec: EXS-Q3
+                return Err(format!(
+                    "This tool can't carry the map {name} yet; nothing changed"
+                ));
+            }
+            if m.corners.iter().flatten().any(Option::is_some) {
+                // Spec: EX-Q03
+                return Err(format!(
+                    "This tool can't carry values the map {name} has on single polygon corners yet; nothing changed"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Empty typed map corners, for as many polygons as the mesh has now.
+    pub(crate) fn resize_empty_typed_corners(&mut self, faces: &[crate::Face]) {
+        for map in self.typed_maps.values_mut() {
+            if !map.corners.is_empty() {
+                map.corners = faces.iter().map(|f| vec![None; f.vertices.len()]).collect();
+            }
+        }
     }
 
     /// Every check `Mesh::validate` makes of a mesh's attributes, in this

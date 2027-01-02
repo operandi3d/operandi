@@ -1,5 +1,6 @@
 //! Reviewed EX-001..014 numerical extrusion. Pure candidate construction;
 //! scene/history and live-stage policies belong to Editor. No renderer ownership.
+use crate::selection_sets::is_reserved_edge_key;
 use crate::topology::edge_key;
 use crate::*;
 use glam::{DVec2, DVec3};
@@ -72,7 +73,8 @@ impl Mesh {
         Ok(())
     }
 }
-/// The input checks; whether the mesh has polygon sets to carry over.
+/// The input checks; whether the extrude keeps the UV record identities of
+/// a mesh with polygon sets (`set_profile_supported`).
 fn check_input(
     source: &Mesh,
     selected: &[u32],
@@ -83,12 +85,9 @@ fn check_input(
     map: Option<&str>,
 ) -> Result<bool> {
     source.validate_extrude_selection(selected)?;
-    let set_profile = !source.attributes.polygon_sets.is_empty();
-    if source.attributes.has_data_to_remap()
-        && (!set_profile || !set_profile_supported(source, selected, extent, sides, mode, uvs)?)
-    {
-        return Err("This tool cannot yet remap typed maps/named sets; source retained".into());
-    }
+    source.attributes.require_measured_typed_maps()?;
+    let set_profile = !source.attributes.polygon_sets.is_empty()
+        && set_profile_supported(source, selected, extent, sides, mode, uvs);
     if source
         .attributes
         .corner_weights
@@ -172,7 +171,7 @@ struct Extrusion<'a> {
     sides: u32,
     uvs: ExtrudeUvs,
     map: Option<&'a str>,
-    /// The mesh has polygon sets to carry over.
+    /// Keep UV record identities (`set_profile_supported`).
     set_profile: bool,
     /// The selection keeps its base and gets a second cap.
     thick: bool,
@@ -235,6 +234,7 @@ impl Extrusion<'_> {
             + source.attributes.corner_weights.len()
             + source.attributes.corner_colors.len()
             + source.attributes.uv_records.len()
+            + source.attributes.typed_maps.len()
             + 1;
         if generated > 1_000_000
             || walls > 1_000_000
@@ -317,9 +317,30 @@ impl Extrusion<'_> {
                     }
                 }
             }
+            self.raised_sets_and_maps(&row, out);
             rows.push(row);
         }
         rows
+    }
+
+    /// A raised point joins its base point's sets and has its values in the
+    /// typed maps, in every row (EXS-01, EXS-11). Old points keep theirs
+    /// (EXS-02, EXS-12).
+    fn raised_sets_and_maps(&self, row: &BTreeMap<u32, u32>, out: &mut Mesh) {
+        let from = &self.source.attributes;
+        for (name, set) in &from.vertex_sets {
+            let raised = row.iter().filter(|(v, _)| set.contains(v));
+            let to = out.attributes.vertex_sets.get_mut(name).unwrap();
+            to.extend(raised.map(|(_, &id)| id));
+        }
+        for (name, map) in &from.typed_maps {
+            let to = out.attributes.typed_maps.get_mut(name).unwrap();
+            for (v, &id) in row {
+                if let Some(value) = map.points.get(v) {
+                    to.points.insert(id, value.clone());
+                }
+            }
+        }
     }
 
     /// The selected polygons' corner UVs, by map and tip point.
@@ -407,6 +428,7 @@ impl Extrusion<'_> {
                 caps.push(fi as u32);
                 let id = out.faces.len();
                 append_slots(source, out, fi);
+                join_polygon_sets(source, out, fi, id);
                 correspondence.face_sources.push(fi);
                 cap_payload(source, out, fi, id, tip, !positive)?;
                 caps.push(id as u32);
@@ -466,8 +488,11 @@ impl Extrusion<'_> {
             owner,
             corners: &corners,
         };
+        // EXS-04, 05: the owner is the polygon across the edge, or the
+        // extruded one where there is none.
+        join_polygon_sets(source, out, owner, id);
         if set_profile {
-            self.wall_sets(&w, out);
+            self.wall_records(&w, out);
         }
         self.wall_uvs(&w, out);
         self.wall_corner_maps(&w, out);
@@ -476,21 +501,12 @@ impl Extrusion<'_> {
         }
     }
 
-    /// A wall's polygon sets and UV records.
-    fn wall_sets(&self, w: &Wall, out: &mut Mesh) {
+    /// A wall's UV records.
+    fn wall_records(&self, w: &Wall, out: &mut Mesh) {
         let source = self.source;
         let id = w.id;
         let owner = w.owner;
         let corners = w.corners;
-        for (name, members) in &source.attributes.polygon_sets {
-            if members.contains(&(owner as u32)) {
-                out.attributes
-                    .polygon_sets
-                    .get_mut(name)
-                    .unwrap()
-                    .insert(id as u32);
-            }
-        }
         for (name, records) in &source.attributes.uv_records {
             out.attributes.uv_records.get_mut(name).unwrap()[id] = corners
                 .iter()
@@ -775,9 +791,11 @@ impl Extrusion<'_> {
             .collect();
     }
 
-    /// An edge keeps its sets where it is, or where it went when it moved
-    /// with its polygons. Edges that are new or copies join none (SET-Q07).
-    fn edge_sets(&self, tip: &BTreeMap<u32, u32>, out: &mut Mesh) {
+    /// Selection sets: old edges stay in them while they exist, and the
+    /// border's edges on the rows between base and tip join too (EXS-08, 09).
+    /// Our own marks (seams, hard edges) aren't selection sets: a mark goes
+    /// along with an edge that moved with its polygons.
+    fn edge_sets(&self, rows: &Rows, tip: &BTreeMap<u32, u32>, out: &mut Mesh) {
         if out.attributes.edge_sets.is_empty() {
             return;
         }
@@ -789,8 +807,19 @@ impl Extrusion<'_> {
             let moved = edge_key(*tip.get(&a)?, *tip.get(&b)?);
             actual.contains(&moved).then_some(moved)
         };
-        for set in out.attributes.edge_sets.values_mut() {
-            *set = set.iter().filter_map(place).collect();
+        let between = rows.get(1..rows.len() - 1).unwrap_or_default();
+        for (name, set) in &mut out.attributes.edge_sets {
+            if is_reserved_edge_key(name) {
+                *set = set.iter().filter_map(place).collect();
+                continue;
+            }
+            let old = std::mem::take(set);
+            for &(_, _, a, b, _) in &self.boundary {
+                if old.contains(&edge_key(a, b)) {
+                    set.extend(between.iter().map(|row| edge_key(row[&a], row[&b])));
+                }
+            }
+            set.extend(old.into_iter().filter(|e| actual.contains(e)));
         }
     }
 }
@@ -877,7 +906,8 @@ pub fn extrude_geometry(
     e.promote_and_bake(&moved, &promoted, &mut out);
     e.uv_identities(&mut out)?;
     e.creases(&rows, &mut out);
-    e.edge_sets(&tip, &mut out);
+    e.edge_sets(&rows, &tip, &mut out);
+    out.attributes.resize_empty_typed_corners(&out.faces);
     record_edge_uses(&mut out);
     out.validate()?;
     correspondence.validate(source, &out)?;
@@ -901,6 +931,16 @@ pub(crate) fn auto_extrude_is_thick(source: &Mesh, selected: &[u32]) -> bool {
         .iter()
         .enumerate()
         .any(|(fi, f)| !set.contains(&fi) && f.vertices.iter().any(|v| used.contains(v)))
+}
+
+/// New polygon `id` joins the polygon sets `owner` is in.
+fn join_polygon_sets(source: &Mesh, out: &mut Mesh, owner: usize, id: usize) {
+    for (name, members) in &source.attributes.polygon_sets {
+        if members.contains(&(owner as u32)) {
+            let set = out.attributes.polygon_sets.get_mut(name).unwrap();
+            set.insert(id as u32);
+        }
+    }
 }
 
 fn append_slots(source: &Mesh, out: &mut Mesh, owner: usize) {
@@ -1033,7 +1073,7 @@ fn set_profile_supported(
     sides: u32,
     mode: ExtrudeMode,
     uvs: ExtrudeUvs,
-) -> Result<bool> {
+) -> bool {
     let a = &source.attributes;
     let allowed = crate::MeshAttributes {
         polygon_sets: a.polygon_sets.clone(),
@@ -1049,15 +1089,17 @@ fn set_profile_supported(
         || uvs != ExtrudeUvs::None
         || source.faces.iter().any(|f| f.uv.is_some())
     {
-        return Ok(false);
+        return false;
     }
     let fi = selected[0] as usize;
     if source.faces[fi].vertices.len() != 4 {
-        return Ok(false);
+        return false;
     }
-    source.triangles(fi)?;
+    if source.triangles(fi).is_err() {
+        return false;
+    }
     if !set_profile_extent_supported(source, fi, extent) {
-        return Ok(false);
+        return false;
     }
     let normal = first_normal(source, fi);
     let q = &source.faces[fi].vertices;
@@ -1066,7 +1108,7 @@ fn set_profile_supported(
         let b = source.vertices[q[(c + 1) % 4] as usize];
         let d = source.vertices[q[(c + 2) % 4] as usize];
         if (b - a).cross(d - b).dot(normal) <= 0. {
-            return Ok(false);
+            return false;
         }
     }
     let mut uses: BTreeMap<_, Vec<usize>> = BTreeMap::new();
@@ -1079,8 +1121,8 @@ fn set_profile_supported(
             .or_default()
             .push(f);
         }
-        if !a.degenerate_faces.contains(&(f as u32)) {
-            source.triangles(f)?;
+        if !a.degenerate_faces.contains(&(f as u32)) && source.triangles(f).is_err() {
+            return false;
         }
     }
     let face = &source.faces[fi];
@@ -1089,17 +1131,17 @@ fn set_profile_supported(
         let vb = face.vertices[(c + 1) % 4];
         let incident = &uses[&edge_key(va, vb)];
         if incident.len() > 2 {
-            return Ok(false);
+            return false;
         }
         if incident.len() == 1 {
             for records in a.uv_records.values() {
                 if records[fi][c].is_some() || records[fi][(c + 1) % 4].is_some() {
-                    return Err("I1-D01: known UV source/tip assignment splitting needs a reviewed policy; source retained".into());
+                    return false;
                 }
             }
         }
     }
-    Ok(true)
+    true
 }
 
 /// PolyHaul's last-used values (preset_store.rs).
