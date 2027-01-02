@@ -20,19 +20,26 @@ pub(crate) fn add_cloths(
     out: &mut SolverSetup,
 ) -> Result<()> {
     let mut moving = Vec::new();
+    let mut follows = Vec::new();
     for item in start.cloths() {
         let c = item.cloth().expect("filtered");
         if !c.enabled || start.solver_of_cloth(item) != Some(solver_id) {
             continue;
         }
-        let frames = (out.setup.settings.frame_start, out.setup.settings.frame_end);
-        let ridden = cloth_desc(start, item, c, &out.setup.settings).and_then(|mut d| {
+        let range = (out.setup.settings.frame_start, out.setup.settings.frame_end);
+        let desc = cloth_desc(start, item, c, &out.setup.settings).and_then(|mut d| {
             if let Some(surface) = c.ride_on {
-                crate::physics_cloth_surface::add_surface_track(scene, &mut d, surface, frames)?;
+                crate::physics_cloth_surface::add_surface_track(scene, &mut d, surface, range)?;
+            }
+            if c.follow.on {
+                crate::physics_cloth_follow::add_follow(scene, item.id, &c.follow, &mut d, range)?;
+                if c.follow.surface != 0 {
+                    follows.push((item.id, c.follow.surface));
+                }
             }
             Ok(d)
         });
-        match ridden {
+        match desc {
             Ok(desc) => {
                 if !desc.pinned.is_empty() && desc.surface.is_none() {
                     moving.push(item.id);
@@ -42,6 +49,9 @@ pub(crate) fn add_cloths(
             Err(e) => out.problems.push(format!("{}: {e}", item.name)),
         }
     }
+    let problems =
+        crate::physics_cloth_follow::follow_surfaces(start, &mut out.setup.cloths, &follows);
+    out.problems.extend(problems);
     add_pin_tracks(scene, out, &moving)
 }
 

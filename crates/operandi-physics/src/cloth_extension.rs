@@ -38,8 +38,9 @@ use parry3d::math::Matrix;
 use rapier3d::math::Vector;
 use serde::{Deserialize, Serialize};
 
-use crate::cloth::{ClothDesc, ClothId};
+use crate::cloth::{ClothDesc, ClothFrame, ClothId};
 use crate::error::{PhysicsError, Result};
+use crate::packed_frames::PackedFrames;
 
 /// One extension of a cloth: its kind and the kind's own settings.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -47,6 +48,10 @@ pub struct ClothExtensionDesc {
     pub kind: String,
     #[serde(default)]
     pub desc: serde_json::Value,
+    /// The moving points the settings name, kept packed and out of the
+    /// JSON (packed_frames.rs).
+    #[serde(skip)]
+    pub frames: Vec<PackedFrames>,
 }
 
 impl ClothExtensionDesc {
@@ -54,7 +59,16 @@ impl ClothExtensionDesc {
         ClothExtensionDesc {
             kind: kind.to_string(),
             desc: serde_json::to_value(settings).unwrap_or_default(),
+            frames: Vec::new(),
         }
+    }
+
+    /// This entry with the packed motion its settings hold: the JSON has
+    /// only its fingerprint, and the kind takes the points back with
+    /// [`PackedFrames::unpack`] after [`read`](Self::read).
+    pub fn with_frames(mut self, frames: Vec<PackedFrames>) -> ClothExtensionDesc {
+        self.frames = frames;
+        self
     }
 
     /// The settings as the kind's own type.
@@ -147,6 +161,26 @@ pub trait ClothExtension: Send + Sync {
 
     /// The scratch for one frame, from the points where the frame starts.
     fn frame(&self, x: &[Vector]) -> Box<dyn ClothExtensionFrame + '_>;
+
+    /// The other cloth whose points this extension reads each frame (a
+    /// skin layer on a simulated body), if any.
+    fn reads_cloth(&self) -> Option<ClothId> {
+        None
+    }
+
+    /// [`frame`](Self::frame) with where the cloth of
+    /// [`reads_cloth`](Self::reads_cloth) was when the frame started (its
+    /// positions and velocities), when it is in the same world, and where
+    /// it ended the frame when it has already stepped it (it comes before
+    /// this cloth).
+    fn frame_reading(
+        &self,
+        x: &[Vector],
+        _start: Option<&ClothFrame>,
+        _end: Option<&ClothFrame>,
+    ) -> Box<dyn ClothExtensionFrame + '_> {
+        self.frame(x)
+    }
 }
 
 /// A point carried on others ([`ClothExtension::carried`]): it is at
@@ -222,6 +256,10 @@ pub struct Kind {
 /// Every registered kind. One line per kind.
 pub static KINDS: &[Kind] = &[
     Kind {
+        name: crate::follow_extension::KIND,
+        make: crate::follow_extension::make,
+    },
+    Kind {
         name: crate::solid_extension::KIND,
         make: crate::solid_extension::make,
     },
@@ -251,8 +289,29 @@ pub(crate) type Extensions = Vec<Arc<dyn ClothExtension>>;
 /// The frames of a cloth's extensions for one frame.
 pub(crate) type Frames<'a> = Vec<Box<dyn ClothExtensionFrame + 'a>>;
 
-pub(crate) fn frames<'a>(extensions: &'a Extensions, x: &[Vector]) -> Frames<'a> {
-    extensions.iter().map(|e| e.frame(x)).collect()
+/// The frames of `extensions`, each that reads another cloth given its
+/// state from `cloths`: every cloth where the frame started and the ones
+/// already stepped where they ended it (when one is read at all).
+pub(crate) fn frames<'a>(
+    extensions: &'a Extensions,
+    x: &[Vector],
+    cloths: Option<(&[ClothFrame], &[ClothFrame])>,
+) -> Frames<'a> {
+    (extensions.iter())
+        .map(|e| match (e.reads_cloth(), cloths) {
+            (Some(id), Some((start, ended))) => {
+                let a = start.iter().find(|c| c.cloth == id);
+                let b = ended.iter().find(|c| c.cloth == id);
+                e.frame_reading(x, a, b)
+            }
+            _ => e.frame(x),
+        })
+        .collect()
+}
+
+/// Whether any of `extensions` reads another cloth each frame.
+pub(crate) fn reads_cloths(extensions: &Extensions) -> bool {
+    extensions.iter().any(|e| e.reads_cloth().is_some())
 }
 
 pub(crate) fn replace_springs(extensions: &Extensions) -> bool {

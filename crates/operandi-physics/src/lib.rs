@@ -79,6 +79,12 @@ mod flip_values;
 mod flip_viscosity;
 mod flip_world;
 pub mod foam_field;
+mod follow_bones;
+mod follow_extension;
+mod follow_fibres;
+mod follow_surface;
+#[cfg(test)]
+mod follow_tests;
 mod forces;
 mod hits;
 pub mod hooks;
@@ -100,6 +106,9 @@ mod mpm_world;
 pub mod ocean;
 pub mod opsim;
 mod opsim_read;
+mod packed_frames;
+#[cfg(test)]
+mod packed_frames_tests;
 mod particle_cohesion;
 #[cfg(feature = "gpu")]
 mod particle_gpu;
@@ -200,6 +209,10 @@ pub use flip::{
     MAX_FLIP_VISCOSITY, MAX_FLIP_VOXELS, MAX_LIQUID_DENSITY, MAX_NARROW_BAND, MIN_LIQUID_DENSITY,
     WATER_DENSITY,
 };
+pub use follow_bones::FollowBone;
+pub use follow_extension::{FollowDesc, KIND as FOLLOW_KIND};
+pub use follow_fibres::FollowFibre;
+pub use follow_surface::FollowSurface;
 pub use forces::{
     FalloffCurve, FalloffRegion, ForceDesc, ForceFalloff, ForceId, ForceKind, ForceSurface,
     ForceTrack, GoalDesc,
@@ -211,6 +224,7 @@ pub use mpm::{
     MpmFrame, MpmId, MpmMaterial, MpmSolver, MpmSource,
 };
 pub use mpm_melt::MpmMelting;
+pub use packed_frames::PackedFrames;
 pub use particles::{
     EmitterDesc, EmitterId, EmitterSource, ParticleFrame, ParticleSystemDesc, ParticleSystemId,
 };

@@ -78,6 +78,10 @@ struct Outside<'a> {
     grains: Option<&'a Grains>,
     /// The other cloths (`cloth_cloth.rs`).
     cloths: Option<&'a Others>,
+    /// Every cloth where the frame started, and the cloths already
+    /// stepped this frame where they ended it, for an extension that
+    /// reads another cloth (`ClothExtension::reads_cloth`).
+    read: Option<(&'a [ClothFrame], &'a [ClothFrame])>,
 }
 use crate::cloth_liquid::{LiquidField, LiquidOf, Sheet, wet_cloth};
 use couple::{Press, Reaction};
@@ -402,6 +406,10 @@ pub(crate) struct ClothWorld {
     /// And how much of the pushing cloth leant on each point, kg.
     /// The most in any one substep.
     between_mass: Mutex<BTreeMap<(ClothId, u32), f32>>,
+    /// The order the cloths step in: by id, except that a cloth an
+    /// extension reads steps before the cloth that reads it
+    /// (`step_order`).
+    order: Vec<usize>,
 }
 
 impl ClothWorld {
@@ -521,6 +529,7 @@ impl ClothWorld {
                 spans
             })
             .collect();
+        let order = step_order(&cloths);
         Ok(Some(ClothWorld {
             cloths,
             attached,
@@ -545,6 +554,7 @@ impl ClothWorld {
             sheets: crate::flip_cloth::ClothSheet::meeting(&setup.cloths),
             strands: crate::cloth_strands::Strand::of(&setup.cloths),
             between: Mutex::new(Vec::new()),
+            order,
             between_mass: Mutex::new(BTreeMap::new()),
         }))
     }
@@ -629,8 +639,17 @@ impl ClothWorld {
         let field = (!self.liquids.is_empty()).then(|| LiquidField::new(&self.liquids, &now));
         // Where the frame before left every cloth (`cloth_cloth.rs`).
         let start = self.cloths_meet().then(|| state.to_vec());
-        let cloths = self.cloths.iter().zip(&self.attached).zip(&self.spans);
-        for (((run, attached), spans), cloth) in cloths.zip(state.iter_mut()) {
+        // Where every cloth started, for extensions that read another.
+        let read = (self.cloths.iter())
+            .any(|r| extension::reads_cloths(&r.extensions))
+            .then(|| state.to_vec());
+        // The cloths stepped so far this frame, as they ended it.
+        let mut stepped: Vec<ClothFrame> = Vec::new();
+        for &i in &self.order {
+            let (run, attached, spans) = (&self.cloths[i], &self.attached[i], &self.spans[i]);
+            let Some(cloth) = state.get_mut(i) else {
+                continue;
+            };
             let removed = cloth.removed();
             let whole = removed.is_empty() && cloth.torn.is_empty();
             let cut = (!whole).then(|| run.cut(&removed, &cloth.torn));
@@ -679,6 +698,7 @@ impl ClothWorld {
                     .map(|f| (f, pressed.as_slice())),
                 grains: grains.as_ref(),
                 cloths: others.as_ref(),
+                read: read.as_deref().map(|r| (r, stepped.as_slice())),
             };
             // The card can't tell a body how hard the cloth pushed it, feel
             // a liquid, sand or another cloth or hold points on bodies, so
@@ -713,6 +733,9 @@ impl ClothWorld {
             }
             if !abort.asked() {
                 cloth_tear::tear(&run.edges, cloth);
+            }
+            if read.is_some() {
+                stepped.push(cloth.clone());
             }
             let pushed = carry::pushes(&afloat.carried, &movers, |m| self.wakes_at(m));
             if !pushed.is_empty() {
@@ -768,7 +791,7 @@ impl ClothWorld {
         // far enough (`cloth_self::Near`).
         let mut near = crate::cloth_self::Near::default();
         let holding = cloth.values.get(crate::values::HOLDING);
-        let mut more = extension::frames(&run.extensions, &x);
+        let mut more = extension::frames(&run.extensions, &x, outside.read);
         // The ropes' turns (XPBD only: VBD ropes of light hair shook
         // without them already, and the rods' projections after the VBD
         // solve shook a resting curl apart).
@@ -2341,4 +2364,37 @@ mod tests {
         // Points no burnt triangle touched keep their mass exactly.
         assert_eq!(cut.mass[15], whole.mass[15]);
     }
+}
+
+/// The order `cloths` (sorted by id) step in: each cloth after the ones
+/// its extensions read (`ClothExtension::reads_cloth`), so a layer reads
+/// its body where the body ends the frame, whichever was made first;
+/// otherwise by id. Cloths in a loop of reading each other stop moving
+/// back once the depth passes the cloths' count.
+fn step_order(cloths: &[ClothRun]) -> Vec<usize> {
+    let index = |id: ClothId| cloths.iter().position(|c| c.desc.id == id);
+    let reads = |i: usize| -> Vec<usize> {
+        (cloths[i].extensions.iter())
+            .filter_map(|e| e.reads_cloth().and_then(index))
+            .filter(|&j| j != i)
+            .collect()
+    };
+    let n = cloths.len();
+    let mut depth = vec![0usize; n];
+    for _ in 0..n {
+        let mut changed = false;
+        for i in 0..n {
+            let d = reads(i).iter().map(|&j| depth[j] + 1).max().unwrap_or(0);
+            if d > depth[i] && d <= n {
+                depth[i] = d;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by_key(|&i| depth[i]);
+    order
 }

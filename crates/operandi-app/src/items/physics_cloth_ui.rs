@@ -62,6 +62,15 @@ impl Operandi {
         crate::form::rows::section(ui, "Solid", false, |ui| {
             crate::physics_cloth_solid_ui::solid_rows(ui, &mut next, &light);
         });
+        crate::form::rows::section(ui, "Follow Animation", false, |ui| {
+            use crate::physics_cloth_follow_ui as follow;
+            let choices = follow::FollowChoices {
+                maps: follow::weight_maps(&item.mesh),
+                meshes: follow::bone_meshes(&self.editor.scene, item.id),
+                cloths: follow::other_cloths(&self.editor.scene, item.id),
+            };
+            follow::follow_rows(ui, &mut next, &choices, &light);
+        });
         crate::form::rows::section(ui, "Strands", false, |ui| {
             crate::physics_strand_ui::strand_rows(ui, &mut next.strands, &light);
         });
@@ -481,6 +490,7 @@ fn cloth_change(old: &ClothSettings, new: &ClothSettings) -> Option<ClothEdit> {
     ];
     (edits.into_iter().flatten().next())
         .or_else(|| crate::physics_cloth_solid_ui::solid_change(&old.solid, &new.solid))
+        .or_else(|| crate::physics_cloth_follow_ui::follow_change(&old.follow, &new.follow))
 }
 
 impl Operandi {
