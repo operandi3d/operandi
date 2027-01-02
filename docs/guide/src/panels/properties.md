@@ -41,7 +41,7 @@ Lists and pictures, such as a mesh's vertex maps, aren't searched.
 | **Surface** | Smoothing and other surface settings. |
 | **Display** | How the item draws in the 3D view. |
 | **Assembly** | Settings for the item's place in an assembly. |
-| **User Channels** | Channels you add yourself (**Add User Channel...**). They are the same channels the **Channels** panel lists, so you can key and link them; **✕** deletes one. |
+| **User Channels** | Channels you add yourself (**Add User Channel...**). They are the same channels the **Channels** panel lists, so you can key and link them; **✕** deletes one. A **Color Gradient** channel holds colors from 0 to 100 %: middle-click its strip to add a key, and click a key to set it up. It can't be keyed or linked. |
 | **Tags** | Tags on the item. |
 
 An item imported from a USD file shows where it came from as a grey line

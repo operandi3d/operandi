@@ -274,10 +274,8 @@ fn bevel_fields_show_their_own_drag() {
         own_drag_slots(Owner::Tool(Tool::EdgeBevel), "chamfer_offset"),
         left(Axis::Sideways)
     );
-    assert_eq!(
-        own_drag_slots(Owner::Tool(Tool::EdgeBevel), "ebc_mitering"),
-        left(Axis::Up)
-    );
+    // MRD-01: Mitering Offset is the table's right drag, not the left one.
+    assert!(own_drag_slots(Owner::Tool(Tool::EdgeBevel), "ebc_mitering").is_empty());
     assert_eq!(
         own_drag_slots(Owner::Tool(Tool::SmoothShift), "sst_offset"),
         left(Axis::Sideways)

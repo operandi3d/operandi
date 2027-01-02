@@ -26,8 +26,8 @@
 - **Offset** (Edge Chamfer): one arrow pointing out of the shape. Pull it away from the shape for a wider chamfer, push it back for a narrower one.
 - **Inset** (Edge Bevel): the arrow along the selection's average normal. Drag it to widen the bevel.
 - **Mitering Offset** (Edge Bevel): the second arrow, across the strip. Drag it to add an edge around the bevel: along each side and across each end.
-- A left drag away from the handles changes **Inset** sideways and (Edge Bevel) **Mitering Offset** up or down, at about a quarter of the pointer's distance; a slanted drag changes both. **Control**+drag is ten times finer.
-- A right-drag anywhere in the view changes **Segments** by one every 20 pixels, sideways only: right for more, left for fewer. A middle drag changes **Depth** of the current bevel, 32 % per 100 pixels. With **Edge Shape** Round it does so at any **Segments**, even 1, where **Depth** stays greyed and takes effect once **Segments** goes up.
+- A left drag away from the handles changes **Inset**, sideways only, at about a quarter of the pointer's distance. **Control**+drag is ten times finer.
+- A right-drag anywhere in the view changes **Segments** by one every 20 pixels sideways: right for more, left for fewer. With Edge Bevel, a right-drag up or down changes **Mitering Offset**: up for more, down for less. Each drag changes only one of the two, the one you start towards. A middle drag changes **Depth** of the current bevel, 32 % per 100 pixels. With **Edge Shape** Round it does so at any **Segments**, even 1, where **Depth** stays greyed and takes effect once **Segments** goes up.
 
 ## Properties
 

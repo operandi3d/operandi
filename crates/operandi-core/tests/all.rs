@@ -218,6 +218,8 @@ mod bridge_falloff;
 mod bridge_kind;
 #[path = "bridge_parity_spec.rs"]
 mod bridge_parity_spec;
+#[path = "bridge_profile.rs"]
+mod bridge_profile;
 #[path = "bridge_s1.rs"]
 mod bridge_s1;
 #[path = "cage_deformer.rs"]
@@ -332,6 +334,8 @@ mod deform_presets;
 mod deformer_influence;
 #[path = "delete_orphan_points.rs"]
 mod delete_orphan_points;
+#[path = "delete_points.rs"]
+mod delete_points;
 #[path = "diagonal_redirect_spec.rs"]
 mod diagonal_redirect_spec;
 #[path = "dicer.rs"]
@@ -1593,6 +1597,8 @@ mod section_cut_geometry;
 mod section_cut_items;
 #[path = "select_between_click.rs"]
 mod select_between_click;
+#[path = "select_loop_measured.rs"]
+mod select_loop_measured;
 #[path = "select_more_walk.rs"]
 mod select_more_walk;
 #[path = "select_ops_keep_tool.rs"]
@@ -1875,6 +1881,8 @@ mod uv_measured_rules;
 mod uv_ops;
 #[path = "uv_project_relax.rs"]
 mod uv_project_relax;
+#[path = "uv_relax_selection.rs"]
+mod uv_relax_selection;
 #[path = "uv_seams_symmetry.rs"]
 mod uv_seams_symmetry;
 #[path = "uv_several_meshes.rs"]

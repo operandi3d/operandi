@@ -1569,9 +1569,9 @@ pub fn available(action: &str, mode: operandi_core::Mode, live: bool) -> bool {
 
 /// What Delete / Backspace run over a viewport in `mode`: one app-wide
 /// rule, whichever tool or panel is showing (Jason, 2026-11-21). In
-/// Vertex, Edge and Polygon mode both keys run `delete`: the selected
-/// elements go with every point left unused (a deleted point takes its
-/// polygons). Removing polygons or edges but keeping their points is
+/// Vertex, Edge and Polygon mode both keys run `delete`: selected points
+/// leave their polygons (DEL-01, DEL-05), edges and polygons go with every
+/// point left unused. Removing polygons or edges but keeping their points is
 /// Shift+Backspace (Remove, Edge Remove, Vertex Remove). In Item mode they
 /// delete the selected items, asking first before the scene's only mesh
 /// item goes (`Operandi::request_delete`); "Delete Mesh" is Delete Item

@@ -39,6 +39,8 @@ const ARROW_ROOM: f32 = 14.;
 const LOCKED: &str = "Locked";
 /// An empty string's placeholder (CHL-222).
 const EMPTY: &str = "(empty)";
+/// Where a gradient's keys are edited: a list cell has no room for them.
+pub(crate) const EDIT_GRADIENT: &str = "Edit the gradient in Properties > User Channels";
 /// The label for "no item" in a link's drop list (CHL-56).
 const NONE: &str = "(none)";
 
@@ -51,6 +53,8 @@ pub(crate) enum ValueKind {
     Choice(Vec<String>),
     Text,
     ItemRef,
+    /// Color keys, edited in Properties.
+    Gradient,
     Divider,
 }
 
@@ -105,6 +109,7 @@ pub(crate) fn value_kind(scene: &operandi_core::Scene, key: &ChannelKey) -> Valu
         return match u.ty {
             UserType::Divider => ValueKind::Divider,
             UserType::String => ValueKind::Text,
+            UserType::ColorGradient => ValueKind::Gradient,
             UserType::Boolean => ValueKind::Bool,
             UserType::Choice => ValueKind::Choice(u.choices.clone()),
             _ => ValueKind::Number,
@@ -174,6 +179,10 @@ pub(crate) fn shown_text(scene: &operandi_core::Scene, key: &ChannelKey) -> Opti
     let user = scene.animation.rig.user_channel(key.item, &key.channel);
     match kind {
         ValueKind::Divider => Some("Divider".into()),
+        ValueKind::Gradient => {
+            let keys = user?.color_gradient()?.keys.len();
+            Some(format!("{keys} {}", if keys == 1 { "key" } else { "keys" }))
+        }
         ValueKind::Number => animation::read(scene, key).map(|v| format!("{v}")),
         ValueKind::Bool => {
             animation::read(scene, key).map(|v| if v >= 0.5 { "True" } else { "False" }.to_string())
@@ -494,6 +503,11 @@ impl Operandi {
                 });
                 r.inner
                     .map(|p| Edit::Item(p.checked_sub(1).map(|i| others[i].0)))
+            }
+            ValueKind::Gradient => {
+                ui.add(Label::new(RichText::new(&shown).color(colour)))
+                    .on_hover_text(EDIT_GRADIENT);
+                None
             }
             ValueKind::Divider => None,
         };

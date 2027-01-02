@@ -1,4 +1,5 @@
 //! Selection-only operations. Topological connectivity never uses spatial proximity.
+use super::edge_loop::EdgeLoopRule;
 use crate::selection_continuation as continuation;
 use crate::{Mode, Result, Scene};
 use std::collections::BTreeSet;
@@ -134,6 +135,17 @@ impl Scene {
     /// edge, only the clicked edge is selected (or added) and this returns
     /// `Ok(false)`; `Ok(true)` means the loop reached further edges.
     pub fn select_edge_loop(&mut self, item: u64, edge: (u32, u32), add: bool) -> Result<bool> {
+        self.select_edge_loop_by(EdgeLoopRule::Measured, item, edge, add)
+    }
+
+    /// [`Self::select_edge_loop`] by either rule.
+    pub(crate) fn select_edge_loop_by(
+        &mut self,
+        rule: EdgeLoopRule,
+        item: u64,
+        edge: (u32, u32),
+        add: bool,
+    ) -> Result<bool> {
         // Another active mesh's edge: its loop goes to that mesh's
         // selection (a plain double-click clears every active mesh first).
         if self.is_other_active_mesh(item) {
@@ -141,7 +153,8 @@ impl Scene {
             if !add {
                 probe.clear_active_components(Mode::Edge);
             }
-            let grew = probe.as_sole_mesh(item, |s| s.select_edge_loop(item, edge, true))?;
+            let grew =
+                probe.as_sole_mesh(item, |s| s.select_edge_loop_by(rule, item, edge, true))?;
             *self = probe;
             return Ok(grew);
         }
@@ -164,7 +177,7 @@ impl Scene {
             return Ok(grew);
         }
         let kept = std::mem::replace(&mut self.selection.edges, vec![edge].into());
-        if self.selection_operation(SelectionOperation::Loop).is_err() {
+        if self.run_operation(SelectionOperation::Loop, rule).is_err() {
             self.selection.edges = kept;
             return Ok(false);
         }
@@ -215,6 +228,10 @@ impl Scene {
         Ok(count)
     }
     pub fn selection_operation(&mut self, operation: SelectionOperation) -> Result<()> {
+        self.run_operation(operation, EdgeLoopRule::Measured)
+    }
+
+    fn run_operation(&mut self, operation: SelectionOperation, rule: EdgeLoopRule) -> Result<()> {
         self.validate()?;
         let item = self.active().ok_or("Select a visible mesh")?;
         if !self.shows_to_edit(item) {
@@ -320,7 +337,7 @@ impl Scene {
             SelectionOperation::CloseLoop => self.close_loop(&p)?,
             SelectionOperation::Grow | SelectionOperation::Shrink => grow_or_shrink(&p, operation)?,
             SelectionOperation::Loop | SelectionOperation::Ring => {
-                self.loop_or_ring(&p, operation)?
+                self.loop_or_ring(&p, operation, rule)?
             }
             SelectionOperation::All
             | SelectionOperation::Invert
@@ -388,7 +405,7 @@ impl Scene {
                 neighbour::EdgeStep::Loop(seed) => {
                     let mut probe = self.clone();
                     probe.selection.edges = vec![seed].into();
-                    probe.selection_operation(SelectionOperation::Loop)?;
+                    probe.run_operation(SelectionOperation::Loop, EdgeLoopRule::Before)?;
                     let result = probe
                         .selection
                         .edges
@@ -468,7 +485,12 @@ impl Scene {
     }
 
     /// Loop and Ring, by selection mode.
-    fn loop_or_ring(&self, p: &Picked, operation: SelectionOperation) -> Result<Picks> {
+    fn loop_or_ring(
+        &self,
+        p: &Picked,
+        operation: SelectionOperation,
+        rule: EdgeLoopRule,
+    ) -> Result<Picks> {
         let mode = p.mode;
         // Incidence is built once (linear in the mesh), so each walk
         // step only reads its own neighbourhood: no size limit.
@@ -483,7 +505,7 @@ impl Scene {
         } else if mode == Mode::Vertex {
             self.vertex_loop(p)
         } else if mode == Mode::Edge {
-            edge_loop(p, &incidence)
+            edge_loop(p, &incidence, rule)
         } else {
             Err("Vertex Loop directional continuation is not yet implemented; use edge or polygon seeds".into())
         }
@@ -503,7 +525,7 @@ impl Scene {
         let mut probe = self.clone();
         probe.selection.mode = Mode::Edge;
         probe.selection.edges = vec![(a.min(b), a.max(b))].into();
-        probe.selection_operation(SelectionOperation::Loop)?;
+        probe.run_operation(SelectionOperation::Loop, EdgeLoopRule::Before)?;
         let mut vertices = BTreeSet::new();
         for (a, b) in probe.selection.edges {
             vertices.extend([a, b]);
@@ -743,7 +765,7 @@ pub(crate) fn ring_of(incidence: &LoopIncidence, seed: usize) -> Result<Vec<usiz
 }
 
 /// Edge Loop: the loop of each selected edge.
-fn edge_loop(p: &Picked, incidence: &LoopIncidence) -> Result<Picks> {
+fn edge_loop(p: &Picked, incidence: &LoopIncidence, rule: EdgeLoopRule) -> Result<Picks> {
     let (mode, edges) = (p.mode, &p.edges);
     let (selected, ordered) = (&p.selected, &p.ordered);
     if selected.is_empty() {
@@ -751,8 +773,17 @@ fn edge_loop(p: &Picked, incidence: &LoopIncidence) -> Result<Picks> {
         return Err("Edge Loop needs a selected edge".into());
     }
     let walk = |seed| incidence.walk_edge(edges, seed);
+    if rule == EdgeLoopRule::Measured
+        && let Some(result) = incidence.two_cube_loops(edges, ordered)
+    {
+        return Ok((mode, result));
+    }
     Ok(if selected.len() == 1 {
-        let Some(reached) = walk(ordered[0]) else {
+        let reached = match rule {
+            EdgeLoopRule::Measured => incidence.measured_loop(edges, ordered[0]),
+            EdgeLoopRule::Before => walk(ordered[0]),
+        };
+        let Some(reached) = reached else {
             // Spec: SEL-U05
             return Err(
                 "Loop reached a point where the direction is ambiguous; nothing changed".into(),
@@ -810,10 +841,18 @@ fn edge_loop(p: &Picked, incidence: &LoopIncidence) -> Result<Picks> {
     })
 }
 
+/// Where a walk goes at a point: on to an edge (with the polygon whose
+/// perimeter it follows from there, LOOP-NGON-01), or nowhere.
+pub(super) enum Step {
+    To(usize, Option<usize>),
+    Stop,
+    Ambiguous,
+}
+
 /// Walks an edge loop from a seed edge.
-struct LoopWalk<'a> {
-    incidence: &'a LoopIncidence,
-    edges: &'a [(u32, u32)],
+pub(super) struct LoopWalk<'a> {
+    pub(super) incidence: &'a LoopIncidence,
+    pub(super) edges: &'a [(u32, u32)],
 }
 
 impl LoopWalk<'_> {
@@ -897,111 +936,91 @@ impl LoopWalk<'_> {
     /// Walk one seed's loop. `None` means the walk met a point where the
     /// direction is ambiguous.
     fn walk(&self, seed: usize) -> Option<BTreeSet<usize>> {
-        let (incidence, edges) = (self.incidence, self.edges);
-        let faces = &incidence.faces;
-        let incident = |edge: usize| -> &[usize] { &incidence.edge_faces[edge] };
-        let perimeter_step = |edge: usize, vertex: u32, around: Option<usize>| {
-            self.perimeter_step(edge, vertex, around)
-        };
         let mut reached = BTreeSet::from([seed]);
         // Each edge to walk on from, with the polygon whose
         // perimeter brought the walk there (LOOP-NGON-01).
         let mut pending: Vec<(usize, Option<usize>)> = vec![(seed, None)];
         while let Some((edge, around)) = pending.pop() {
-            for vertex in [edges[edge].0, edges[edge].1] {
-                if around.is_some() {
-                    // Already going around an n-gon: keep
-                    // to its perimeter (LOOP-NGON-01).
-                    if let Some((next, polygon)) = perimeter_step(edge, vertex, around)
-                        && reached.insert(next)
-                    {
-                        pending.push((next, Some(polygon)));
-                    }
-                    continue;
-                }
-                let at_vertex = &incidence.vertex_edges[vertex as usize];
-                if !incidence.fan_connected(vertex) {
-                    // Polygons around this point don't join
-                    // up (a non-manifold point): the loop
-                    // stops here.
-                    continue;
-                }
-                if at_vertex.len() != 4 && !at_vertex.iter().any(|&e| incident(e).len() == 1) {
-                    // Continue through a closed, even triangle fan
-                    // (#1772). Other poles keep the stopping rule
-                    // unless the loop follows an n-gon perimeter.
-                    if let Some(next) = self.opposite_triangle_spoke(edge, vertex) {
+            for vertex in [self.edges[edge].0, self.edges[edge].1] {
+                match self.step(edge, vertex, around) {
+                    Step::To(next, polygon) => {
                         if reached.insert(next) {
-                            pending.push((next, None));
+                            pending.push((next, polygon));
                         }
-                    } else if let Some((next, polygon)) = perimeter_step(edge, vertex, around)
-                        && reached.insert(next)
-                    {
-                        pending.push((next, Some(polygon)));
                     }
-                    continue;
-                }
-                let candidates: Vec<usize> = at_vertex
-                    .iter()
-                    .copied()
-                    .filter(|&i| {
-                        i != edge && !incident(edge).iter().any(|&f| faces[f].contains(&i))
-                    })
-                    .collect();
-                // N02 (provisional): a border edge that
-                // reaches a corner of a hole (two spokes
-                // and the next border edge) follows the
-                // border, as the grid's outer border does
-                // in SEL-LP-03, instead of giving up.
-                let candidates = if candidates.len() > 1 && incident(edge).len() == 1 {
-                    let border: Vec<usize> = candidates
-                        .iter()
-                        .copied()
-                        .filter(|&i| incident(i).len() == 1)
-                        .collect();
-                    if border.len() == 1 {
-                        border
-                    } else {
-                        candidates
-                    }
-                } else {
-                    candidates
-                };
-                // PF-03: a border edge at a corner of the
-                // open border (only two border edges meet
-                // there) turns the corner and goes on
-                // along the border.
-                let candidates = if candidates.is_empty() && incident(edge).len() == 1 {
-                    let border: Vec<usize> = at_vertex
-                        .iter()
-                        .copied()
-                        .filter(|&i| i != edge && incident(i).len() == 1)
-                        .collect();
-                    if border.len() == 1 {
-                        border
-                    } else {
-                        candidates
-                    }
-                } else {
-                    candidates
-                };
-                if candidates.len() > 1 {
-                    return None;
-                }
-                if let Some(&next) = candidates.first() {
-                    if reached.insert(next) {
-                        pending.push((next, None));
-                    }
-                } else if let Some((next, polygon)) = perimeter_step(edge, vertex, around)
-                    && reached.insert(next)
-                {
-                    // Nowhere straight to go: around a
-                    // non-quad polygon (LOOP-NGON-01).
-                    pending.push((next, Some(polygon)));
+                    Step::Stop => {}
+                    Step::Ambiguous => return None,
                 }
             }
         }
         Some(reached)
+    }
+
+    /// Where the walk goes from `edge` at `vertex`.
+    pub(super) fn step(&self, edge: usize, vertex: u32, around: Option<usize>) -> Step {
+        let incidence = self.incidence;
+        let faces = &incidence.faces;
+        let incident = |edge: usize| -> &[usize] { &incidence.edge_faces[edge] };
+        let perimeter = || match self.perimeter_step(edge, vertex, around) {
+            Some((next, polygon)) => Step::To(next, Some(polygon)),
+            None => Step::Stop,
+        };
+        if around.is_some() {
+            // Already going around an n-gon: keep
+            // to its perimeter (LOOP-NGON-01).
+            return perimeter();
+        }
+        let at_vertex = &incidence.vertex_edges[vertex as usize];
+        if !incidence.fan_connected(vertex) {
+            // Polygons around this point don't join
+            // up (a non-manifold point): the loop
+            // stops here.
+            return Step::Stop;
+        }
+        if at_vertex.len() != 4 && !at_vertex.iter().any(|&e| incident(e).len() == 1) {
+            // Continue through a closed, even triangle fan
+            // (#1772). Other poles keep the stopping rule
+            // unless the loop follows an n-gon perimeter.
+            return match self.opposite_triangle_spoke(edge, vertex) {
+                Some(next) => Step::To(next, None),
+                None => perimeter(),
+            };
+        }
+        let candidates: Vec<usize> = at_vertex
+            .iter()
+            .copied()
+            .filter(|&i| i != edge && !incident(edge).iter().any(|&f| faces[f].contains(&i)))
+            .collect();
+        // N02 (provisional): a border edge that
+        // reaches a corner of a hole (two spokes
+        // and the next border edge) follows the
+        // border, as the grid's outer border does
+        // in SEL-LP-03, instead of giving up.
+        // PF-03: a border edge at a corner of the
+        // open border (only two border edges meet
+        // there) turns the corner and goes on
+        // along the border.
+        if candidates.len() != 1 && incident(edge).len() == 1 {
+            let pool = if candidates.is_empty() {
+                at_vertex
+            } else {
+                &candidates
+            };
+            let mut border = pool
+                .iter()
+                .copied()
+                .filter(|&i| i != edge && incident(i).len() == 1);
+            if let (Some(next), None) = (border.next(), border.next()) {
+                return Step::To(next, None);
+            }
+        }
+        match candidates[..] {
+            [next] => Step::To(next, None),
+            // Nowhere straight to go: around a
+            // non-quad polygon (LOOP-NGON-01).
+            [] => perimeter(),
+            _ => Step::Ambiguous,
+        }
     }
 }
 
@@ -1188,7 +1207,7 @@ impl Scene {
         let mut probe = self.clone();
         probe.selection.mode = Mode::Edge;
         probe.selection.edges = vec![(c.min(d), c.max(d))].into();
-        probe.selection_operation(SelectionOperation::Loop)?;
+        probe.run_operation(SelectionOperation::Loop, EdgeLoopRule::Before)?;
         let mut out = BTreeSet::new();
         for (p, q) in &probe.selection.edges {
             out.insert(*p as usize);
@@ -1281,9 +1300,9 @@ pub(crate) struct LoopIncidence {
     /// Each polygon's edges (indices into the sorted edge list), in winding order.
     pub(crate) faces: Vec<Vec<usize>>,
     /// The polygons using each edge.
-    edge_faces: Vec<Vec<usize>>,
+    pub(super) edge_faces: Vec<Vec<usize>>,
     /// The edges at each point.
-    vertex_edges: Vec<Vec<usize>>,
+    pub(super) vertex_edges: Vec<Vec<usize>>,
 }
 impl LoopIncidence {
     pub(crate) fn new(mesh: &crate::Mesh, edges: &[(u32, u32)]) -> Self {
@@ -1339,7 +1358,7 @@ impl LoopIncidence {
 
     /// Whether the polygons around `vertex` form one fan joined through
     /// their edges at the point (false for a non-manifold "bow tie" point).
-    fn fan_connected(&self, vertex: u32) -> bool {
+    pub(super) fn fan_connected(&self, vertex: u32) -> bool {
         let at = &self.vertex_edges[vertex as usize];
         let fan: Vec<usize> = {
             let mut fan: Vec<usize> = at

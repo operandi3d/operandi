@@ -471,7 +471,7 @@ impl Operandi {
 
     /// Runs the lines of one change of a channel row; a drag is one undo
     /// step (SAFE-13), and so are the lines of one change.
-    pub(super) fn run_kit_channel_lines(
+    pub(crate) fn run_kit_channel_lines(
         &mut self,
         ui: &Ui,
         item: u64,

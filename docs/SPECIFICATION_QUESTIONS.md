@@ -1667,7 +1667,8 @@ Values in `camera_light_defaults.rs`.
   rectangle or ellipse. Falloff None / Inverse Distance render as inverse
   square; the render's status line says so.
 - CL-Q15 Affect Diffuse/Specular between 0 % and 100 % render as 100 % (0 %
-  turns that ray type off), with a status note. Shadow Color is not built.
+  turns that ray type off), with a status note. Shadow Color:
+  [questions/light-shadow-color.md](questions/light-shadow-color.md).
 - CL-Q09 shapes (CL-2): point = three-axis star with a diagonal cross, plus
   three Radius circles when Radius > 0; spot = cone lines to a ring 1 m out
   with the inner full-strength ring; area = its rectangle or ellipse with a
@@ -3929,7 +3930,9 @@ item transform kept. Only a transform with no inverse is refused.
   out so the existing fan behaviour (stop at the pole) stays.
   Update (2026-12-24): confirmed for Select Loop on 5-, 6- and 8-sided rims.
   Select More no longer uses this rule but SMR-03 (`selection_walk.rs`).
-  Still unknown: Select Loop's rule where an odd number of edges meet.
+  Update (2027-01-02, #3319): replaced for Select Loop from one edge by
+  LOOP-01..03, which also answer where an odd number of edges meet. Still
+  used where nothing is measured (`docs/questions/select-loop.md`).
 
 ## Corner Pan/Rotate/Zoom drag feel (Jason, 2026-11-07)
 
@@ -5131,7 +5134,9 @@ untouched outer ring (eight-sided around a quad-grid point, no triangles;
 Jason, 2026-11-10, not Vertex Remove's diamond). Deleted polygons go and
 so do the points only they used. Edges run Edge Remove; Item mode runs
 Delete Item (supersedes PAR-012's Items-list-only
-reading). The `delete` line still has to reach
+reading). **Replaced for points on 2027-01-02** (the maintainer, issue
+#3306): a deleted point now leaves its polygons, which keep their other
+corners (DEL-01 to DEL-07; [questions/delete-points.md](questions/delete-points.md)). The `delete` line still has to reach
 `specifications/command-names/MODO-NAMES-SUBSET.txt` through the spec path.
 
 - **Delete vs Backspace** (Jason, 2026-11-10, later the same day): forward
@@ -11446,7 +11451,7 @@ Emboss press (SF-25). 75 of the 146 reference cases match
 
 ## Drag-tool parity v0.2 (spec v0.2 DT-03..15, branch drag-tool-parity-v02)
 
-- Built: DT-03 (Polygon and Edge Bevel haul 0.28 of the pointer), DT-04 vertical ignored on Edge Bevel/Chamfer right drags, DT-05 (Edge Bevel middle drag = Depth of the current step; a click still repeats), DT-07 (Bevel middle drag adds to Inset or Shift at 0.64), DT-09 (Ctrl off the handles = 1/10), DT-10 (Shift off the handles on Bevel = new step at 10×), DT-11 (Edge mode Ctrl+Shift Move = Edge Extend, Move comes back), DT-12 (Edge Bevel vertical = Mitering Offset), DT-13 (Cube right drag), DT-15 (Pen Merge, 5 px). DT-14 needed nothing. Research questions DT-Q1..Q5 stay with Research.
+- Built: DT-03 (Polygon and Edge Bevel haul 0.28 of the pointer), DT-04 vertical ignored on Edge Bevel/Chamfer right drags, DT-05 (Edge Bevel middle drag = Depth of the current step; a click still repeats), DT-07 (Bevel middle drag adds to Inset or Shift at 0.64), DT-09 (Ctrl off the handles = 1/10), DT-10 (Shift off the handles on Bevel = new step at 10×), DT-11 (Edge mode Ctrl+Shift Move = Edge Extend, Move comes back), DT-12 (Edge Bevel vertical = Mitering Offset; since 2027-01-02 on the right drag, MRD-01 in docs/questions/edge-bevel-miter-right-drag.md), DT-13 (Cube right drag), DT-15 (Pen Merge, 5 px). DT-14 needed nothing. Research questions DT-Q1..Q5 stay with Research.
 - **DT-Q12** (answered, Jason 2026-12-04: keep our rule; revisit only if someone complains) DT-06's Bevel "zero step, then a driven step" isn't built: a fresh Bevel's middle drag still acts as a plain left drag, and a middle click still does nothing (MR-06).
 - **DT-Q13** (answered by DT-17, see DT-Q6) DT-01's one-value lock covers Polygon Bevel and Edge Bevel only; the other two-value drags wait for DT-Q6.
 - **DT-Q14** (answered by v0.3 DT-22, built 2026-12-05: Ctrl slows right drags to 1/10 too; middle, Edge Slide and Edge Extend ignore it; Bevel middle rate stays 0.64, DT-Q2) DT-09's Ctrl slows left drags off the handles only, and not on Edge/Vertex Slide, Edge Extend or Vertex Tear (their Ctrl already means something). Right and middle hauls ignore Ctrl. DT-07's 0.64 and DT-10's 10× rest on one case each (DT-Q2). *Provisional.*

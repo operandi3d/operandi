@@ -7,7 +7,9 @@ use crate::items::kit_item_ui::field_row;
 use crate::unavailable::Gate;
 use crate::*;
 use operandi_core::channels::{self, Target};
-use operandi_core::kits::kit_channel_rows::{COLOR, set_lines, user_channel, user_value};
+use operandi_core::kits::kit_channel_rows::{
+    COLOR, COLOR_GRADIENT, set_lines, user_channel, user_value,
+};
 use operandi_core::kits::kit_properties::FieldDecl;
 use serde_json::Value;
 
@@ -27,6 +29,13 @@ impl Operandi {
                 None => Ok(None),
                 Some(Some(Value::Array(rgb))) if rgb.len() == 3 => Ok(Some(rgb.into())),
                 Some(_) => Err(wrong()),
+            };
+        }
+        if row.kind == COLOR_GRADIENT {
+            return match user.map(|u| u.color_gradient()) {
+                None => Ok(None),
+                Some(Some(held)) => Ok(Some(operandi_core::color_gradient::value(&held))),
+                Some(None) => Err(wrong()),
             };
         }
         match channels::get(scene, Target::Item(id), name) {

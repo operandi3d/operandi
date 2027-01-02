@@ -4,6 +4,7 @@
 
 pub mod borrowed_selection;
 pub mod click_select;
+pub(crate) mod edge_loop;
 pub mod element_state;
 pub(crate) mod grow_pattern;
 pub mod instance_select;

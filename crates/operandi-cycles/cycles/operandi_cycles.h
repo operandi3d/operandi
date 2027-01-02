@@ -91,7 +91,9 @@ extern "C" {
 /* v57 (kernel count): OcControl.on_status at its end, and on_live's message
  * carries Cycles' own status text while OC_LIVE_RENDERING. Pictures are as
  * before. */
-#define OC_ABI_VERSION 57
+/* v58 (light Shadow Color): OcLight.reach at its end. A light with reach 0
+ * renders as in v57. */
+#define OC_ABI_VERSION 58
 
 /* v36 (Cycles-only Render item rows, RS-C list): OcSettings
  * max_volume_bounces through guiding_training_samples. */
@@ -544,6 +546,17 @@ typedef struct OcMesh {
  * area-light portal sized by `size`/`ellipse`; it makes no light and guides
  * world-light sampling, strength ignored). The light travels along
  * `direction` (its -Z); `right` and `up` complete its frame. */
+/* What a light reaches (OcLight.reach). A light with a Shadow Color is sent
+ * as copies that add up to it on surfaces, and as itself to the rest. */
+enum {
+  OC_LIGHT_REACHES_ALL = 0,
+  /* Surfaces only: smoke, beams and cloudy glass don't see it. */
+  OC_LIGHT_REACHES_SURFACES = 1,
+  /* Everything but surfaces: volumes, and the camera when it is visible to
+   * it. Left out when there is neither. */
+  OC_LIGHT_REACHES_REST = 2,
+};
+
 typedef struct OcLight {
   uint32_t kind;
   float position[3];
@@ -588,6 +601,8 @@ typedef struct OcLight {
    * also casts shadow caustics (MNEE) through glass, 2 = it lights nothing
    * else, it only casts caustics (Cycles patch caustics-only-lights). */
   uint32_t caustics;
+  /* What the light reaches (OC_LIGHT_REACHES_*). */
+  uint32_t reach;
 } OcLight;
 
 /* Environment Type (OcEnvironment.kind). */

@@ -283,7 +283,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         .example("operandi.rig.relationshipKeyRemove piece:7 driver:10"),
     script("operandi.rig.userChannelAdd", Items, "Add User Channel (RG-53).")
         .on_editor(
-            "Add a user channel to item (default the active item), one undo step. type float, distance, angle, percentage, time, integer, boolean, choice, string or divider; mode scalar, xy, xyz, rgb, rgba, uv or uvw (name.X... channels); default (the starting value; there is no value: argument), min, max; choices for a choice.",
+            "Add a user channel to item (default the active item), one undo step. type float, distance, angle, percentage, time, integer, boolean, choice, string, divider or colorGradient; mode scalar, xy, xyz, rgb, rgba, uv or uvw (name.X... channels); default (the starting value; there is no value: argument), min, max; choices for a choice.",
             &[
             jopt("item", "integer", "Item id (default the active item)."),
             jreq("name", "string", "Channel name (no spaces)."),
@@ -339,7 +339,7 @@ pub(super) const COMMANDS: &[Entry] = &[
             jopt("item", "integer", "Item id (default the active item)."),
             jreq("name", "string", "Channel name."),
             jopt("value", "number", "The value: percents 0–1, angles radians, true/false for a boolean."),
-            jopt("text", "string", "A String channel's text (instead of value)."),
+            jopt("text", "string", "A String channel's text, or a Color Gradient channel's keys as JSON (instead of value)."),
         ],
             crate::rig_user_set::run,
         )

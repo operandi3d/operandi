@@ -8,6 +8,7 @@
 //! Provisional readings (TPQ-1..7, docs/SPECIFICATION_QUESTIONS.md,
 //! "Topology Pen v2 (TP-xx) 2026-11-20") are marked where they apply.
 use crate::edge_commands::{OutFace, rebuild};
+use crate::selections::edge_loop::EdgeLoopRule;
 use crate::{Editor, Mesh, Mode, Result, TweakElement};
 use glam::DVec3;
 use std::collections::{BTreeMap, BTreeSet};
@@ -208,12 +209,13 @@ pub enum PenEdit {
 
 // ------------------------------------------------------------ loops
 
-/// The edge loop through `a`–`b`, by the Select Loop rule (stops at a
-/// triangle, n-gon, pole or border). At least the edge itself.
+/// The edge loop through `a`–`b` (stops at a triangle, n-gon, pole or
+/// border). At least the edge itself. Not Select Loop's rule for a cube
+/// edge (#3319): that was measured for selecting only.
 pub fn pen_edge_loop(scene: &crate::Scene, item: u64, a: u32, b: u32) -> Vec<(u32, u32)> {
     let mut probe = scene.clone();
     probe.selection.mode = Mode::Edge;
-    match probe.select_edge_loop(item, (a, b), false) {
+    match probe.select_edge_loop_by(EdgeLoopRule::Before, item, (a, b), false) {
         Ok(_) => {
             let mut edges: Vec<(u32, u32)> = probe
                 .selection

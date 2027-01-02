@@ -240,7 +240,10 @@ fn each_line_uses_its_own_two_weights_after_twisting() {
             mode: BridgeMode::Linear,
             ..Default::default()
         };
-        let (plain, moved) = (new_points(&e, None, p), new_points(&e, Some(slanted), p));
+        let (plain, moved) = (
+            new_points(&e, None, p.clone()),
+            new_points(&e, Some(slanted), p),
+        );
         assert_eq!((plain.len(), moved.len()), (12, 12));
         for column in 0..4 {
             // The line's ends, from its plain first and last ring.

@@ -246,11 +246,7 @@ pub(super) const OFF_HANDLE_REPEAT: usize = 31;
 pub(super) fn is_off_handle(axis: usize) -> bool {
     matches!(axis, OFF_HANDLE | OFF_HANDLE_NEW_STEP | OFF_HANDLE_REPEAT)
 }
-/// DT-03 (measured): the bevel family's distance hauls (Polygon Bevel
-/// Inset and Shift, Edge Bevel Width and Mitering Offset) move 0.28 of the
-/// pointer's travel at the view's scale: exact at a fitted framing, about
-/// 25 % high far zoomed out (DT-Q1).
-pub(super) const BEVEL_HAUL_RATE: f64 = 0.28;
+pub(super) use operandi_core::haul::feel::BEVEL_HAUL_RATE;
 /// DT-20 (measured, one case; DT-Q18): Rotate's free drag (off the handles
 /// or its centre) turns 30 degrees per 100 px.
 pub(super) const FREE_ROTATE_DEG_PER_PX: f64 = 0.3;

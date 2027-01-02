@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod bridge_curve;
 pub(crate) mod bridge_falloff;
+pub(crate) mod bridge_profile;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum BridgeMode {
@@ -22,7 +23,7 @@ pub enum BridgeMode {
     Curve,
     Smooth,
 }
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct BridgeParameters {
     pub segments: u32,
@@ -42,6 +43,11 @@ pub struct BridgeParameters {
     /// edges inside one surface, so it is kept as a setting only
     /// (provisional).
     pub connect: bool,
+    /// The profile the bridge follows, and its switches (BRP-01..11). With
+    /// one, Mode and Tension have no effect (BRP-08).
+    pub profile: crate::ProfilePick,
+    /// The profile's depth with Keep Aspect off (BRP-05).
+    pub inset: f64,
 }
 impl Default for BridgeParameters {
     fn default() -> Self {
@@ -56,10 +62,17 @@ impl Default for BridgeParameters {
             continuous: true,
             close: false,
             connect: true,
+            profile: crate::ProfilePick::default(),
+            inset: 0.,
         }
     }
 }
 impl BridgeParameters {
+    /// Whether Bridge can use `profile`: only one whose two ends are level
+    /// is measured (BRP-Q01).
+    pub fn takes_profile(profile: &crate::Profile) -> bool {
+        bridge_profile::ends_level(profile)
+    }
     pub fn segments_field(v: f64) -> Result<u32> {
         if !v.is_finite() || v > u32::MAX as f64 {
             return Err("Bridge Segments expression overflows the integer field".into());
@@ -412,7 +425,10 @@ fn plan_spans(m: &Mesh, sections: &[Section], p: &BridgeParameters) -> Result<Ve
             Facing::Free => {
                 // Compared untwisted, so Twist never changes the direction.
                 // The legacy default (the second loop reversed) wins a tie.
-                let untwisted = BridgeParameters { twist: 0, ..*p };
+                let untwisted = BridgeParameters {
+                    twist: 0,
+                    ..p.clone()
+                };
                 let rev = reversed(&sections[y].cycle);
                 let r = pair_ends(&pos, &a_seq, &rev, true, &untwisted)?;
                 let o = pair_ends(&pos, &a_seq, &sections[y].cycle, true, &untwisted)?;
@@ -509,6 +525,31 @@ pub(crate) enum RingPoint {
     At(u32),
 }
 
+/// One column's inner points without a profile, by Mode and Tension.
+fn curve_points(
+    source: &Mesh,
+    (a, av): (&Section, u32),
+    (b, bv): (&Section, u32),
+    p: &BridgeParameters,
+    weights: Option<&[f64]>,
+) -> Result<Vec<RingPoint>> {
+    let rows = p.segments.max(1) as usize;
+    let tangents = column_tangents(source, a, b, av, bv, p.mode)?;
+    let (x, y) = (source.vertices[av as usize], source.vertices[bv as usize]);
+    (1..rows)
+        .map(|k| {
+            let even = k as f64 / rows as f64;
+            Ok(
+                match bridge_falloff::ring_fraction(even, (av, bv), weights) {
+                    t if t <= 0. => RingPoint::At(av),
+                    t if t >= 1. => RingPoint::At(bv),
+                    t => RingPoint::New(hermite_point(x, y, tangents, p.tension, t)?),
+                },
+            )
+        })
+        .collect()
+}
+
 /// Add one bridge's inner rings to `out` (ring by ring, each in column
 /// order) and return its columns of points.
 fn span_grid(
@@ -519,29 +560,27 @@ fn span_grid(
     p: &BridgeParameters,
     weights: Option<&[f64]>,
 ) -> Result<Vec<Vec<u32>>> {
-    let rows = p.segments.max(1) as usize;
     let (a, b) = (&sections[plan.a], &sections[plan.b]);
-    let mut grid = Vec::with_capacity(plan.columns.len());
-    let mut inner = Vec::with_capacity(plan.columns.len());
-    for &(i, j) in &plan.columns {
-        let (av, bv) = (plan.a_seq[i], plan.b_seq[j]);
-        let tangents = column_tangents(source, a, b, av, bv, p.mode)?;
-        let (x, y) = (source.vertices[av as usize], source.vertices[bv as usize]);
-        let ring: Vec<RingPoint> = (1..rows)
-            .map(|k| {
-                let even = k as f64 / rows as f64;
-                Ok(
-                    match bridge_falloff::ring_fraction(even, (av, bv), weights) {
-                        t if t <= 0. => RingPoint::At(av),
-                        t if t >= 1. => RingPoint::At(bv),
-                        t => RingPoint::New(hermite_point(x, y, tangents, p.tension, t)?),
-                    },
-                )
-            })
-            .collect::<Result<_>>()?;
-        inner.push(ring);
-        grid.push(vec![av]);
-    }
+    let ends = (plan.columns.iter()).map(|&(i, j)| (plan.a_seq[i], plan.b_seq[j]));
+    let inner = match bridge_profile::rings(p, weights.is_some())? {
+        Some(rings) => {
+            if plan.a_seq.len() != plan.b_seq.len() {
+                return Err(
+                    "Bridge with a profile needs the same number of points on both sides".into(),
+                );
+            }
+            let at = |v: u32| source.vertices[v as usize];
+            let ends: Vec<_> = ends.map(|(av, bv)| (at(av), at(bv))).collect();
+            bridge_profile::loop_points(&ends, &rings, p)
+        }
+        None => ends
+            .map(|(av, bv)| curve_points(source, (a, av), (b, bv), p, weights))
+            .collect::<Result<_>>()?,
+    };
+    let rows = inner.first().map_or(0, Vec::len) + 1;
+    let mut grid: Vec<Vec<u32>> = (plan.columns.iter())
+        .map(|&(i, _)| vec![plan.a_seq[i]])
+        .collect();
     for k in 0..rows - 1 {
         for (column, ring) in grid.iter_mut().zip(&inner) {
             column.push(match ring[k] {
@@ -561,7 +600,10 @@ fn span_grid(
 
 /// Refuse a chain that would pass the implementation budgets.
 fn check_budget(source: &Mesh, plans: &[Plan], p: &BridgeParameters) -> Result<()> {
-    let rows = p.segments.max(1) as usize;
+    let rows = match bridge_profile::rings(p, false)? {
+        Some(rings) => rings.len() + 1,
+        None => p.segments.max(1) as usize,
+    };
     let columns: usize = plans.iter().map(|q| q.columns.len()).sum();
     let polygons = columns.saturating_mul(rows);
     let points = columns.saturating_mul(rows - 1);
@@ -625,6 +667,9 @@ pub(crate) fn bridge_geometry_weighted(
     }
     // CM-07: a selected curve becomes one end of the bridge.
     if selected.len() >= 2 && !source.curves_in(selected).is_empty() {
+        if p.profile.active() {
+            return Err("Bridge can't use a profile with a curve yet: pick no profile".into());
+        }
         return bridge_curve::bridge_face_to_curve(source, selected, p);
     }
     let edges = edge_uses_of(source);

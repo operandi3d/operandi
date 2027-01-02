@@ -178,6 +178,7 @@ pub fn ensure_channel(scene: &mut Scene, item: u64, c: Channel) {
             choices: Vec::new(),
             values: Default::default(),
             text: String::new(),
+            gradient: None,
         }),
     }
 }

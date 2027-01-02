@@ -68,7 +68,7 @@ pub const LIGHT_FIELDS: &[(&str, &str)] = &[
     ("shadow", "None, Ray Traced"),
     (
         "shadow_color",
-        "[r, g, b] linear, 0–1: tints the light's shadows in renderers that read it; Cycles draws them black",
+        "[r, g, b] linear, 0–1: tints the light's shadows in Cycles (not Cylinder, Dome or Mesh Lights) and in kit renderers that read it",
     ),
     ("visible_to_camera", "bool"),
     ("dissolve", "0–1"),

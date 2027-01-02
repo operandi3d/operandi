@@ -26,7 +26,7 @@ pub(crate) const ADD_ROW_LABEL: &str = "(add user channel)";
 
 /// Types the Create dialog offers: the v1 minimum plus Time (CHL-71),
 /// with the command's word for each.
-const TYPES: [(&str, &str); 9] = [
+const TYPES: [(&str, &str); 10] = [
     ("Float", "float"),
     ("Distance", "distance"),
     ("Angle", "angle"),
@@ -36,6 +36,7 @@ const TYPES: [(&str, &str); 9] = [
     ("Boolean", "boolean"),
     ("String", "string"),
     ("Divider", "divider"),
+    ("Color Gradient", "colorGradient"),
 ];
 /// How many of `TYPES` hold a number (a channel can change among these,
 /// CHL-76): everything before String.
@@ -199,7 +200,7 @@ pub(crate) fn retype_line(item: u64, name: &str, v: &form::Values) -> String {
     )
 }
 
-/// The String and Divider user channels of `id`, which the key-based
+/// The String, Divider and Color Gradient user channels of `id`, which the key-based
 /// channel lists leave out: the panel lists them too (CHL-74).
 pub(crate) fn text_user_channels(scene: &operandi_core::Scene, id: u64) -> Vec<String> {
     scene

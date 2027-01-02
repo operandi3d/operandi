@@ -12,6 +12,7 @@
 //! When two sides face opposite ways the only valid bridge would cross
 //! itself, so it is refused with a reason instead.
 use crate::bridge::bridge_falloff::ring_fraction;
+use crate::bridge::bridge_profile::{self, RunColumn};
 use crate::bridge::{
     Facing, RingPoint, bridged_kind, chain_spans, derivatives, hermite_point, pair_ends,
     set_new_kind, span_corners,
@@ -230,7 +231,10 @@ fn plan_spans(mesh: &Mesh, runs: &[EdgeRun], p: &BridgeParameters) -> Result<Vec
             // "Along" is never built between polygon borders (it can't be
             // wound validly); it is only measured, to catch sides that
             // face opposite ways.
-            let untwisted = BridgeParameters { twist: 0, ..*p };
+            let untwisted = BridgeParameters {
+                twist: 0,
+                ..p.clone()
+            };
             let ag = pair_ends(&pos, &a_seq, &against, ra.closed, &untwisted)?;
             let al = pair_ends(&pos, &a_seq, &along, ra.closed, &untwisted)?;
             let crosses = al.cost < ag.cost * (1. - 1e-6);
@@ -338,6 +342,85 @@ fn plan_tangents(
 /// that run's own polygons).
 type Grid = (Vec<Vec<u32>>, Vec<Vec<Option<CornerBlend>>>);
 
+/// Each column's inner points without a profile, by Mode and Tension.
+fn curve_points(
+    mesh: &Mesh,
+    runs: &[EdgeRun],
+    plan: &Plan,
+    p: &BridgeParameters,
+    weights: Option<&[f64]>,
+) -> Result<Vec<Vec<RingPoint>>> {
+    let rows = p.segments.max(1) as usize;
+    let tangents = plan_tangents(mesh, runs, plan, p.mode);
+    (plan.columns.iter().zip(&tangents))
+        .map(|(&(i, j), &t)| {
+            let (from, to) = (plan.a_seq[i], plan.b_seq[j]);
+            let (x, y) = (mesh.vertices[from as usize], mesh.vertices[to as usize]);
+            (1..rows)
+                .map(|r| {
+                    let at = ring_fraction(r as f64 / rows as f64, (from, to), weights);
+                    Ok(match at {
+                        at if at <= 0. => RingPoint::At(from),
+                        at if at >= 1. => RingPoint::At(to),
+                        at => RingPoint::New(hermite_point(x, y, t, p.tension, at)?),
+                    })
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// Runs bend by less than this (the sine) at a point of a straight run.
+const STRAIGHT: f64 = 1e-6;
+
+/// Each column's inner points with a profile (BRP-10). Measured on open,
+/// straight runs with polygons beside them; the rest is refused.
+fn profile_points(
+    mesh: &Mesh,
+    runs: &[EdgeRun],
+    plan: &Plan,
+    rings: &[glam::DVec2],
+    p: &BridgeParameters,
+) -> Result<Vec<Vec<RingPoint>>> {
+    let pair = [&runs[plan.a], &runs[plan.b]];
+    if pair.iter().any(|r| r.closed || r.line) {
+        return Err(
+            "Bridge can use a profile between open edge runs of polygons only, not loops or lines yet; select the polygons instead"
+                .into(),
+        );
+    }
+    if plan.a_seq.len() != plan.b_seq.len() {
+        return Err("Bridge with a profile needs the same number of points on both sides".into());
+    }
+    let at = |v: u32| mesh.vertices[v as usize];
+    let way = |run: &[u32]| (at(run[run.len() - 1]) - at(run[0])).normalize_or_zero();
+    for run in [&plan.a_seq, &plan.b_seq] {
+        let along = way(run);
+        let bends = run.windows(2).any(|w| {
+            let step = (at(w[1]) - at(w[0])).normalize_or_zero();
+            step.dot(along) < 0. || step.cross(along).length() > STRAIGHT
+        });
+        if bends {
+            return Err("Bridge can't use a profile on an edge run that bends yet".into());
+        }
+    }
+    let beside: Vec<DVec3> = (pair.iter())
+        .map(|r| {
+            let middle = r.points.iter().map(|&v| at(v)).sum::<DVec3>() / r.points.len() as f64;
+            r.faces.iter().map(|&f| mesh.center(f) - middle).sum()
+        })
+        .collect();
+    let along = (way(&plan.a_seq) + way(&plan.b_seq)).normalize_or_zero();
+    let columns: Vec<RunColumn> = (plan.columns.iter())
+        .map(|&(i, j)| RunColumn {
+            from: at(plan.a_seq[i]),
+            to: at(plan.b_seq[j]),
+            along,
+        })
+        .collect();
+    bridge_profile::run_points(&columns, &beside, rings, p)
+}
+
 fn plan_grid(
     mesh: &Mesh,
     runs: &[EdgeRun],
@@ -346,31 +429,25 @@ fn plan_grid(
     weights: Option<&[f64]>,
     vertices: &mut Vec<DVec3>,
 ) -> Result<Grid> {
-    let rows = p.segments.max(1) as usize;
     let (ra, rb) = (&runs[plan.a], &runs[plan.b]);
-    let tangents = plan_tangents(mesh, runs, plan, p.mode);
+    let profile = bridge_profile::rings(p, weights.is_some())?;
+    let inner = match &profile {
+        Some(rings) => profile_points(mesh, runs, plan, rings, p)?,
+        None => curve_points(mesh, runs, plan, p, weights)?,
+    };
+    let rows = inner.first().map_or(0, Vec::len) + 1;
     let mut grid = Vec::with_capacity(plan.columns.len());
     let mut uv_grid = Vec::with_capacity(plan.columns.len());
-    let mut inner = Vec::with_capacity(plan.columns.len());
-    for (&(i, j), &t) in plan.columns.iter().zip(&tangents) {
+    for &(i, j) in &plan.columns {
         let (from, to) = (plan.a_seq[i], plan.b_seq[j]);
-        let (x, y) = (mesh.vertices[from as usize], mesh.vertices[to as usize]);
-        let fraction = |r: usize| ring_fraction(r as f64 / rows as f64, (from, to), weights);
-        let ring: Vec<RingPoint> = (1..rows)
-            .map(|r| {
-                Ok(match fraction(r) {
-                    at if at <= 0. => RingPoint::At(from),
-                    at if at >= 1. => RingPoint::At(to),
-                    at => RingPoint::New(hermite_point(x, y, t, p.tension, at)?),
-                })
-            })
-            .collect::<Result<_>>()?;
-        inner.push(ring);
         let ua = corner_among(mesh, &ra.faces, from, mesh.normal(ra.faces[0]));
         let ub = corner_among(mesh, &rb.faces, to, mesh.normal(rb.faces[0]));
         let mut uv_column = vec![ua.map(|c| vec![(c, 1.)])];
         for r in 1..rows {
-            let t = fraction(r);
+            let t = match &profile {
+                Some(rings) => rings[r - 1].x.clamp(0., 1.),
+                None => ring_fraction(r as f64 / rows as f64, (from, to), weights),
+            };
             uv_column.push(ua.zip(ub).map(|(c0, c1)| vec![(c0, 1. - t), (c1, t)]));
         }
         uv_column.push(ub.map(|c| vec![(c, 1.)]));

@@ -70,7 +70,7 @@ Changes you make after saving last until you quit, unless you save again.
 An operation picked in the **Mesh Stack** works the same way, with no tool on:
 
 1. Click the operation's row in the **Mesh Stack**, or add one.
-2. Drag anywhere in a 3D view, on the mesh or beside it. On a **Cube**, a left drag sideways changes its three sizes, a middle drag its **Radius**, and a right drag its **Segments**. On a **Polygon Bevel**, a left drag sideways changes **Inset** and up and down changes **Shift**.
+2. Drag anywhere in a 3D view, on the mesh or beside it. On a **Cube**, a left drag sideways changes its three sizes, a middle drag its **Radius**, and a right drag its **Segments**. On a **Polygon Bevel**, a left drag sideways changes **Inset** and up and down changes **Shift**. On an **Edge Chamfer**, a left drag sideways changes **Offset**, and a right drag changes **Segments** sideways and **Mitering** up and down.
 
 The operation's handles, if it has any, still come first. Each drag changes the numbers of one direction only, as one undo step, and the strip at the bottom of the view shows them.
 

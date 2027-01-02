@@ -1,6 +1,6 @@
 //! Drag-tool parity v0.2 (spec drag-tool-parity-2026-12-04, DT-03..15):
 //! bevel haul rate, Ctrl fine drags, Shift new steps, middle drags after a
-//! step, Edge Bevel's vertical Mitering drag, Edge-mode Ctrl+Shift
+//! step, Edge Bevel's Mitering drag, Edge-mode Ctrl+Shift
 //! extrude, the Cube's right drag and Pen Merge. Original test scenes.
 use crate::tests::pointer;
 use crate::tools::drag_anywhere_tests::{ONE, Rig, TWO, counts};
@@ -41,26 +41,54 @@ fn dt03_bevel_inset_hauls_at_028_of_the_pointer() {
     );
 }
 
-/// DT-03 and DT-12 (measured): Edge Bevel's Width sideways and Mitering
-/// Offset up/down, at the bevel rate (both together, DT-Q19).
+/// MRD-01 (Jason 2027-01-02, departs from DT-12): Edge Bevel's left drag is
+/// Width only, however far it strays up or down.
 #[test]
-fn dt12_edge_bevel_up_drives_mitering() {
-    let mut rig = Rig::new(Mode::Edge);
-    rig.activate(Tool::EdgeBevel);
-    let corner = rig.corner();
-    rig.drag(corner, vec2(0., -100.));
-    let want = BEVEL_HAUL_RATE * 100. * per_px(&rig);
-    let p = rig.params();
-    assert!(
-        close(p.edge_bevel.support, want),
-        "{}",
-        p.edge_bevel.support
-    );
-    assert_eq!(p.chamfer.offset, 0.);
-    rig.drag(corner, vec2(100., 0.));
-    let p = rig.params();
-    assert!(close(p.chamfer.offset, want), "{}", p.chamfer.offset);
-    assert!(close(p.edge_bevel.support, want), "up/down kept");
+fn mrd01_edge_bevel_left_drag_never_miters() {
+    for by in [vec2(0., -100.), vec2(0., 100.), vec2(100., -100.)] {
+        let mut rig = Rig::new(Mode::Edge);
+        rig.activate(Tool::EdgeBevel);
+        let corner = rig.corner();
+        rig.drag(corner, by);
+        let want = BEVEL_HAUL_RATE * by.x as f64 * per_px(&rig);
+        let p = rig.params();
+        assert_eq!(p.edge_bevel.support, 0., "{by:?}");
+        assert!(
+            close(p.chamfer.offset, want),
+            "{by:?}: {}",
+            p.chamfer.offset
+        );
+    }
+}
+
+/// MRD-01: a right drag up or down is Mitering Offset, at the bevel rate
+/// (DT-03) in the mesh's own units; it stops at 0. Sideways stays Segments
+/// (DT-04), and one drag changes only one of the two.
+#[test]
+fn mrd01_edge_bevel_right_drag_up_miters() {
+    for scale in [1., 2.] {
+        let mut rig = Rig::new(Mode::Edge);
+        rig.a.editor.scene.active_mut().unwrap().transform.scale = DVec3::splat(scale);
+        rig.activate(Tool::EdgeBevel);
+        let corner = rig.corner();
+        rig.drag(corner, vec2(100., 0.));
+        let before = rig.params();
+        right_drag(&mut rig, corner, vec2(30., -100.));
+        let want = BEVEL_HAUL_RATE * 100. * per_px(&rig) / scale;
+        let p = rig.params();
+        let got = p.edge_bevel.support;
+        assert!(close(got, want), "{got} vs {want}: {}", rig.a.status);
+        assert_eq!(p.chamfer.offset, before.chamfer.offset);
+        assert_eq!(p.chamfer.segments, before.chamfer.segments);
+
+        right_drag(&mut rig, corner, vec2(61., -30.));
+        let p = rig.params();
+        assert_eq!(p.chamfer.segments, before.chamfer.segments + 3);
+        assert!(close(p.edge_bevel.support, want), "sideways keeps it");
+
+        right_drag(&mut rig, corner, vec2(0., 250.));
+        assert_eq!(rig.params().edge_bevel.support, 0., "{}", rig.a.status);
+    }
 }
 
 /// DT-17 (measured): Smooth Shift and Thicken drive one value, Shift,

@@ -34,18 +34,24 @@ Ids are the whole-tool spec's (2027-01-01, v2). Older entries: Q-PH in
   right drag act like a left one (here it does)? How does the loop follow a drag on an
   edge that goes up the screen (only sideways was tried)? A click on an upright edge of a
   six-sided prism gave no loop in the reference; ours goes round the six sides.
-- **PHW-19 (open).** Slide with Duplicate on a point gives one more point and three more
-  polygons: which polygon is cut, and how? Only edges are copied here.
+- **PHW-19 (answered 2027-01-02, whole-tool spec v7, Duplicate).** Slide with Duplicate on
+  a point: the polygon the drag heads into on screen becomes one triangle from each of its
+  sides to the copy, wherever the copy ends up. On a six-sided prism the reference once took
+  a side seen edge-on, which reads as a fault; ours takes one that faces the view. On an edge
+  the reference gives the copy's end to only one of the two polygons beside it, which leaves
+  three open edges. Ours gives it to both: a deliberate difference, so the mesh stays closed.
 - **PHW-26 (open).** Bevel with Segments on an edge was measured on a flat surface only: the
   rows are evenly spaced. Where the surface bends at the edge ours rounds it, as Edge
   Bevel does.
 - **PHW-20 (open).** Scale's two handles scale a polygon along one direction: which
   directions on a polygon that doesn't face straight up? Not built.
-- **PHW-21 (open).** Joining, other than one polygon pushed through a closed solid. A wall
-  pulled into another part, or out through its own open back, joins in the reference, but
-  which polygons go and where the new edges run wasn't recorded. Nor were several polygons
-  pushed through at once, a tilted one, or a falloff. These leave the polygons passing
-  through each other, as before (`poly_haul_join.rs`).
+- **PHW-21 (partly answered 2027-01-02, whole-tool spec v5.4).** Joining two walls that
+  face each other across a gap: pulled into the other, exactly touching it, and pushed back
+  into its own block. Exactly touching leaves two loose points in the reference (12 points,
+  ours 10): a deliberate difference, they belong to no polygon. Open, and not joined here: a
+  wall out through its own open back, a separate block, several polygons at once, a leaning
+  polygon in the way, a falloff. Extrude pushed into a plain box, with no gap beside it, also
+  stays as it was (`poly_haul_join.rs`).
 - **PHW-2 (open).** The setting for Push Angle Limit waits for why 45 degrees slides the
   corners and 15 doesn't; it is fixed at 1 degree, the default.
 - **PHW-4 (open).** Falloff Mode waits for how Group and Polygon differ on several

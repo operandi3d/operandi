@@ -183,3 +183,21 @@ fn the_key_toggles_preference_turns_it_off() {
     r.release(Key::Q);
     assert_eq!(r.tool(), None, "off: Q only drops");
 }
+
+/// #3313: Q down and up within one frame is a tap. A later click must not
+/// bring the dropped tool back.
+#[test]
+fn a_tap_within_one_frame_leaves_the_tool_dropped() {
+    let mut r = Rig::new();
+    let at = r.corner();
+    r.frame(vec![
+        Event::PointerMoved(at),
+        key_event(Key::Q, true, false),
+        key_event(Key::Q, false, false),
+    ]);
+    assert_eq!(r.tool(), None, "{}", r.a.status);
+    r.click_corner();
+    r.frame(vec![Event::WindowFocused(false)]);
+    r.frame(vec![]);
+    assert_eq!(r.tool(), None, "the tap dropped it for good");
+}

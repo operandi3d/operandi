@@ -448,7 +448,7 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `seam` (integer|string): 0 selectedEdges, 1 seamMap, 2 selectionSet.
   - `seamName` (string): Seam map name (default the one the Seams buttons use, UV Seam at first).
   - `pickName` (string): Edge selection set name.
-- **`uv.relax`** — UV Relax of the active mesh's UV map on its visible polygons, one undo step. A polygon selection doesn't limit it; with noEdge false, islands holding a selected edge stay still. Unnamed attributes take the tool's Reset values; iter 0 (the Reset value) changes nothing.
+- **`uv.relax`** — UV Relax of the active mesh's UV map, one undo step. Selected polygons (Polygons mode) or points (Vertices mode) limit it; with none selected it relaxes all visible, unlocked polygons. With noEdge false, islands holding a selected edge stay still. Unnamed attributes take the tool's Reset values; iter 0 (the Reset value) changes nothing.
   - `mode` (integer|string): 0 spring, 1 conformal (default), 2 angleBased, 3 adaptive.
   - `iter` (integer): Iterations, the amount of relaxing (default 0: no change).
   - `seal` (boolean): Seal Holes (Conformal and Angle Based only; default false).
@@ -849,7 +849,7 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`vert.collapse`** — Collapse the selected vertices. No arguments.
 - **`vert.remove`** — Remove the selected vertices from their polygons; a polygon left with fewer than three corners is deleted, and unselected points stay. No arguments.
 - **`vert.removeEdge`** — Remove the selected vertices, keeping polygons. No arguments.
-- **`delete`** — Delete the selection of the current mode: points take their polygons, edges dissolve, polygons go; unused points go too; items are deleted (the Delete and Backspace keys). No arguments.
+- **`delete`** — Delete the selection of the current mode: points leave their polygons (one left with fewer than three corners goes), edges dissolve, polygons go with the points only they used; items are deleted (the Delete and Backspace keys). No arguments.
 - **`vert.weld`** — Weld vertices onto a target vertex.
   - `sources` (array of integers, required): Vertex indices to weld.
   - `target` (integer, required): Vertex index they move to.
@@ -1487,7 +1487,7 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.rig.relationshipKeyRemove`** — Delete the relationship key at driver (default the driver's current value), one undo step.
   - `piece` (integer, required): The relationship link id.
   - `driver` (number): Driver value of the key.
-- **`operandi.rig.userChannelAdd`** — Add a user channel to item (default the active item), one undo step. type float, distance, angle, percentage, time, integer, boolean, choice, string or divider; mode scalar, xy, xyz, rgb, rgba, uv or uvw (name.X... channels); default (the starting value; there is no value: argument), min, max; choices for a choice.
+- **`operandi.rig.userChannelAdd`** — Add a user channel to item (default the active item), one undo step. type float, distance, angle, percentage, time, integer, boolean, choice, string, divider or colorGradient; mode scalar, xy, xyz, rgb, rgba, uv or uvw (name.X... channels); default (the starting value; there is no value: argument), min, max; choices for a choice.
   - `item` (integer): Item id (default the active item).
   - `name` (string, required): Channel name (no spaces).
   - `display` (string): Display name.
@@ -1515,7 +1515,7 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `item` (integer): Item id (default the active item).
   - `name` (string, required): Channel name.
   - `value` (number): The value: percents 0–1, angles radians, true/false for a boolean.
-  - `text` (string): A String channel's text (instead of value).
+  - `text` (string): A String channel's text, or a Color Gradient channel's keys as JSON (instead of value).
 - **`operandi.channelSet.create`** — Create a channel set from the named or selected channels, one undo step; it becomes the current set and its panel shows over the 3D view.
   - `name` (string): Its name (default Channel Set).
   - `channels` (string): item:name,... (default the channel selection, UIC-119).

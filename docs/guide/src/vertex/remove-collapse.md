@@ -11,6 +11,10 @@ Three ways to get rid of points.
 | **Remove** | **Shift+Backspace** | Takes the selected points out of their polygons, which keep their other corners (a quad becomes a triangle). A polygon left with fewer than three corners goes, leaving a hole (so removing a whole loop of points deletes the polygons on both sides). Points you didn't select always stay. |
 | **Remove Edge** |  | Removes the selected points and the edges through them. |
 
+**Delete** and **Backspace** take out only the selected points too: a
+point inside a grid leaves triangles around an open hole. This works the
+same on subdivision surfaces, which stay subdivision surfaces.
+
 ## Collapse on a corner
 
 Collapse works on the point's neighborhood, not just the point. On a

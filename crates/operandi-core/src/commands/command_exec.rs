@@ -1263,10 +1263,10 @@ fn built_in_vertices(
         "vert.collapse" => Command::VertexCommand(VertexCommand::Collapse),
         "vert.remove" => Command::VertexCommand(VertexCommand::Remove),
         "vert.removeEdge" => Command::VertexCommand(VertexCommand::RemoveEdge),
-        // The Delete key's command (name map `delete`, Jason 2026-11-10):
-        // removes what is selected in the current mode and every point left
-        // unused: points with the polygons using them (a hole), edges
-        // dissolved with their leftover points, polygons; items deleted.
+        // The Delete key's command (name map `delete`): removes what is
+        // selected in the current mode: points from their polygons
+        // (DEL-01), edges dissolved with their leftover points, polygons
+        // with the points only they used; items deleted.
         "delete" => match e.scene.selection.mode {
             Mode::Vertex | Mode::Edge | Mode::Polygon => Command::DeleteComponents,
             // N10: every selected item (children move to the root).

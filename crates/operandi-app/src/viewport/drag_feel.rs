@@ -11,8 +11,8 @@
 //!   stays inside a cone of `slip_deg` around the main direction (at least
 //!   `slip_px` near the press), and counts from the cone's edge after
 //!   that (no jump). The cone grows with the drag, so the drift of a long
-//!   sweep doesn't add Inset or Mitering by accident (Jason 2026-12-14: a
-//!   fixed 60 px still let long sideways drags miter at the end).
+//!   sweep doesn't add Inset or Shift by accident (Jason 2026-12-14: a
+//!   fixed 60 px was still too little for long sideways drags).
 //!
 //! All three are Preferences > Display > Tool Handles > Tool Drags
 //! (`HandlePreferences`); defaults 1.75×, 40 px, 20° (Jason's picks after
@@ -41,9 +41,7 @@ pub(crate) enum FeelUse {
 /// named here is `OneValue`, so a new tool gets the feel by default.
 pub(crate) fn feel_use(tool: Tool) -> FeelUse {
     match tool {
-        Tool::Bevel | Tool::EdgeBevel | Tool::EdgeExtrude | Tool::VertexExtrude => {
-            FeelUse::TwoValues
-        }
+        Tool::Bevel | Tool::EdgeExtrude | Tool::VertexExtrude => FeelUse::TwoValues,
         Tool::EdgeExtend | Tool::VertexTear => FeelUse::FollowsPointer,
         _ => FeelUse::OneValue,
     }
@@ -131,7 +129,7 @@ mod tests {
     #[test]
     fn two_value_tools_take_the_slip_and_remember_the_direction() {
         let mut main = None;
-        let d = shape_with(Tool::EdgeBevel, vec2(400., -100.), &mut main, &FEEL);
+        let d = shape_with(Tool::Bevel, vec2(400., -100.), &mut main, &FEEL);
         assert_eq!(d, Some(vec2(400., 0.)));
         assert_eq!(main, Some(DVec3::X));
     }

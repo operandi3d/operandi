@@ -218,7 +218,7 @@ fn a_drag_bridges_once_its_segments_allow_it() {
         DVec3::new(0., 4., 0.),
     ];
     m.faces[1].vertices = vec![4, 5, 6, 7];
-    let mut p = a.editor.session.bridge.as_ref().unwrap().requested;
+    let mut p = a.editor.session.bridge.as_ref().unwrap().requested.clone();
     p.mode = operandi_core::BridgeMode::Curve;
     p.segments = 0;
     p.tension = 1.;

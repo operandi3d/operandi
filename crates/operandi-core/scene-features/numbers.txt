@@ -86,3 +86,4 @@
 286 edge_bevel_step_even_width
 287 text_quads
 288 spacing_selection
+289 color_gradient_channels

@@ -366,7 +366,7 @@ pub fn context(action: &str) -> String {
         text.push_str(", acts on the viewport under the pointer");
     } else if action.starts_with("Delete Item") {
         text.push_str(
-            ", Items list focused (over a viewport: deletes the selected points, edges or polygons with the points left unused, or the items)",
+            ", Items list focused (over a viewport: deletes the selected points, or the edges or polygons with the points left unused, or the items)",
         );
     } else if action == hold_keys::SUSPEND {
         text = "While you hold the key, with a tool on".into();

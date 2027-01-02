@@ -87,7 +87,7 @@ fn a_bezier_anchor_goes_with_its_handles() {
 }
 
 #[test]
-fn a_surface_polygon_still_goes_with_its_point() {
+fn a_surface_polygon_keeps_its_other_corners() {
     let mut e = Editor::default();
     e.dispatch(Command::NewMesh).unwrap();
     e.scene.active_mut().unwrap().mesh = Mesh::box_mesh(DVec3::ZERO, DVec3::ONE, 0).unwrap().into();
@@ -99,8 +99,10 @@ fn a_surface_polygon_still_goes_with_its_point() {
     .unwrap();
     delete_points(&mut e, &[0, 9]).unwrap();
     let m = mesh(&e);
-    assert_eq!(m.faces.len(), 3 + 1, "three box sides and the curve");
-    assert_eq!(m.faces[3].vertices.len(), 2);
+    assert_eq!(m.faces.len(), 6 + 1, "every box side and the curve");
+    assert_eq!(m.faces[6].vertices.len(), 2);
+    let triangles = m.faces.iter().filter(|f| f.vertices.len() == 3).count();
+    assert_eq!(triangles, 3, "the sides at the deleted corner (DEL-01)");
     m.validate().unwrap();
 }
 

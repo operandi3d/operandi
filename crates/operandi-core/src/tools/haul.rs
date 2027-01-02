@@ -43,6 +43,11 @@ pub mod feel {
     /// DT-05 (measured): Edge Bevel's middle-drag Depth goes 100 % to
     /// 132 % over a 100 px drag.
     pub const DEPTH_PERCENT_PER_PX: f64 = 0.32;
+    /// DT-03 (measured): the bevel family's distance hauls (Polygon Bevel
+    /// Inset and Shift, Edge Bevel Width and Mitering Offset) move 0.28 of the
+    /// pointer's travel at the view's scale: exact at a fitted framing, about
+    /// 25 % high far zoomed out (DT-Q1).
+    pub const BEVEL_HAUL_RATE: f64 = 0.28;
     pub const DEGREES_PER_PX: f64 = 0.5;
     pub const SCALAR_PER_PX: f64 = 0.01;
 }

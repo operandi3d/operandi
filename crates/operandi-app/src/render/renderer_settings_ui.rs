@@ -10,6 +10,7 @@ use crate::form::rows::{
 use crate::render_item_ui::TABS;
 use crate::unavailable::Gate;
 use crate::*;
+use operandi_core::color_gradient;
 use operandi_core::command_record::quote_text;
 use operandi_core::kit_render::{
     self, KitRenderer, RendererButton, RendererSetting, SettingKind, SettingSection, SettingValue,
@@ -362,13 +363,16 @@ fn setting_row(
     let current = kit_render::setting_value(s, &renderer.id, setting);
     let label = title_case(&setting.label);
     let help = setting.hint.as_deref().unwrap_or(&setting.label);
-    let tip = format!(
-        "{}. {} setting {}; default {}",
+    let mut tip = format!(
+        "{}. {} setting {}",
         help.trim_end_matches('.'),
         renderer.label,
-        setting.key,
-        setting.text(&setting.default)
+        setting.key
     );
+    // A gradient's default is a list of keys: Reset shows it better.
+    if !setting.color_gradient {
+        tip += &format!("; default {}", setting.text(&setting.default));
+    }
     let mut value = current.clone();
     // Its own id: labels may repeat between sections.
     let response = ui
@@ -400,6 +404,9 @@ fn setting_row(
                 SettingKind::Int | SettingKind::Float => {
                     number_row(ui, setting, &label, &mut value, &tip)
                 }
+                SettingKind::String if setting.color_gradient => {
+                    gradient_row(ui, setting, (&label, &tip), &mut value)
+                }
                 SettingKind::String => {
                     let mut text = current.to_string();
                     let r = text_d(ui, &label, &mut text, &setting.default.to_string(), &tip);
@@ -412,6 +419,24 @@ fn setting_row(
     if response.changed() {
         // The fields only make values the setting takes.
         let _ = kit_render::set_setting_value(s, &renderer.id, setting, &value);
+    }
+    response
+}
+
+/// A color gradient's strip and keys (`color_gradient`).
+fn gradient_row(
+    ui: &mut Ui,
+    setting: &RendererSetting,
+    (label, tip): (&str, &str),
+    value: &mut SettingValue,
+) -> Response {
+    let read = |v: &SettingValue| color_gradient::parse(&v.to_string());
+    let default = read(&setting.default).unwrap_or_else(|_| color_gradient::new_gradient());
+    let mut gradient = read(value).unwrap_or_else(|_| default.clone());
+    let response =
+        crate::materials::gradient_ui::color_row(ui, label, &mut gradient, &default, tip);
+    if response.changed() {
+        *value = SettingValue::Text(color_gradient::text(&gradient));
     }
     response
 }

@@ -118,12 +118,14 @@ fn invalid_edges_are_refused_without_changes() {
 }
 
 #[test]
-fn a_cube_edge_stops_at_its_corners() {
+fn a_cube_edge_goes_round_one_side() {
+    // LOOP-03, #3319: it used to stop at once.
     let (mut e, item) = grid4();
     *e.scene.active_mut().unwrap().mesh = Mesh::box_mesh(DVec3::ZERO, DVec3::splat(2.), 0).unwrap();
     let edge = e.scene.active().unwrap().mesh.edges()[0];
-    assert!(!e.scene.select_edge_loop(item, edge, false).unwrap());
-    assert_eq!(e.scene.selection.edges, vec![edge]);
+    assert!(e.scene.select_edge_loop(item, edge, false).unwrap());
+    assert_eq!(e.scene.selection.edges.len(), 4);
+    assert_eq!(e.scene.selection.edges[0], edge);
 }
 
 // Jason, 2026-11-06: with a loop selected, Shift+click another edge, then

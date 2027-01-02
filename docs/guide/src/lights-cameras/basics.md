@@ -81,13 +81,24 @@ point or spot light. For a directional light, raise **Spread Angle**.
 
 ## Tint the shadows
 
-Some renderer kits can tint a light's shadows. Pick one as the **Renderer** on
-the **Render** item, and the light's **Properties** get a **Shadow Color** under
-**Light Material**. Black gives a plain shadow. Each light has its own, and you
-can key it like **Affect Diffuse**.
+In the light's **Properties**, under **Light Material**, set **Shadow Color**.
+Black gives a plain shadow. The color replaces the light that the shadow takes
+away, so a soft edge fades into it and the lit parts stay as they were. Each
+light has its own, and you can key it like **Affect Diffuse**.
 
-With Cycles, or a kit that doesn't use it, the row isn't there. The light keeps
-its color for when you switch back. The 3D view draws every shadow black.
+- The light's own **Color** isn't mixed in: blue shadows stay blue under an
+  orange light.
+- Shadows need **Shadow Type** set to **Ray Traced**.
+- Cycles can't tint the shadows of a **Cylinder Light**, **Dome Light** or
+  **Mesh Light**, so the row isn't there for them. A spot with an image keeps
+  black shadows.
+- Use more **Samples** if the picture gets grainy. That happens with a
+  **Shadow Color** brighter than the light, or a light that is **Visible to
+  Reflection** or **Visible to Refraction**.
+
+The 3D view draws every shadow black. Some renderer kits tint shadows too. With
+one that doesn't, the row isn't there, and the light keeps its color for when
+you switch back.
 
 ## Aim a light
 

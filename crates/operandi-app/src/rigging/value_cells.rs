@@ -124,6 +124,7 @@ fn cell_kind(scene: &Scene, key: &ChannelKey) -> Option<(CellKind, Option<&'stat
         }
         ValueKind::Text => (CellKind::Text, None),
         ValueKind::ItemRef => (CellKind::Text, Some("Pick the item in Properties")),
+        ValueKind::Gradient => (CellKind::Text, Some(editors::EDIT_GRADIENT)),
         ValueKind::Divider => return None,
     })
 }

@@ -186,6 +186,7 @@ pub(crate) fn driver(action: u64, name: String) -> UserChannel {
         choices: Vec::new(),
         values: BTreeMap::new(),
         text: String::new(),
+        gradient: None,
     }
 }
 

@@ -1241,7 +1241,7 @@ impl crate::Editor {
         {
             return Err(format!("The mesh has no UV map to relax named {name}"));
         }
-        let out = crate::uv_relax::relax_mesh(&self.scene, &options, None)?;
+        let out = crate::uv_relax::relax_selection(&self.scene, &options, None)?;
         if *self.scene.active().ok_or("Select a mesh")?.mesh == out {
             return Ok(());
         }

@@ -114,7 +114,7 @@ pub const TRANSPARENT_BACKGROUND: &str = "transparent_background";
 /// A light's Shadow Color, as a renderer names it in `uses`.
 pub const SHADOW_COLOR: &str = "shadow_color";
 /// Rows a renderer may say it uses (`uses`): Cycles' own ones on the Render
-/// item, and light rows Cycles has no use for. The snapshot carries each
+/// item, and light rows not every renderer has. The snapshot carries each
 /// one's value whether or not it does.
 pub const USABLE_ROWS: &[&str] = &[SHADOW_COLOR, TRANSPARENT_BACKGROUND];
 

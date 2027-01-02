@@ -45,11 +45,11 @@ right = { sideways = "extrude_sides" }
 
 [[tool]]
 tool = "EdgeBevel"
-# Edge Bevel's Segments. DT-04 (measured): a right drag changes them
-# sideways only; up/down does nothing (the tester's up/down request of
-# 2026-11-25 is set aside: the research wins).
+# Right sideways is Segments (DT-04, measured). Right up/down is Mitering
+# Offset: measured on the left drag (DT-12), moved here so that widening a
+# bevel can't add a miter by accident (Jason 2027-01-02, MRD-01).
 middle = { sideways = "chamfer_depth" }
-right = { sideways = "chamfer_segments" }
+right = { sideways = "chamfer_segments", up = "ebc_mitering" }
 
 [[tool]]
 tool = "EdgeChamfer"
@@ -136,8 +136,8 @@ right = { sideways = ["spiral_turns", "spiral_spacing"], up = "spiral_bias" }
 # tool on, a drag in the view changes the op's own values (`tool` is the op
 # type, the values are its value names, a deformer's its effector's). They
 # follow the starting assignments of MESH-STACK-HAUL (MSH-10, MSH-24),
-# except the right button on the seven solid shapes: that is the create
-# tools' own (#26). An op that isn't here starts without any.
+# except the right button on the seven solid shapes, which is the create
+# tools' own (#26), and Edge Chamfer's Mitering (MRD-02). An op that isn't here starts without any.
 
 [[meshop]]
 tool = "prim.capsule.item"
@@ -276,9 +276,10 @@ right = { sideways = "segments" }
 
 [[meshop]]
 tool = "edge.chamfer.item"
-left = { sideways = "offset", up = "mitering" }
+# Mitering is on the right button, as on the Edge Bevel tool (MRD-02).
+left = { sideways = "offset" }
 middle = { sideways = "depth" }
-right = { sideways = "segments" }
+right = { sideways = "segments", up = "mitering" }
 
 [[meshop]]
 tool = "edge.extrude.item"
@@ -410,7 +411,6 @@ left = { sideways = "dist" }
 #   Bevel, Vertex Extrude and Smooth Shift: their left drag anywhere already
 #   drives the same values (Jason 2026-11-04, DRAG-Q01) without an axis lock.
 #   Moving them here changes a drag in daily use, so it waits for Jason.
-# - Edge Bevel Mitering: no such option yet.
 # - Add Loop Gap: Add Loop is an Edge panel click tool, not a live tool.
 # - Cube: its right-drag Segments X/Y/Z already exists (primitive_input.rs).
 # - Helix, curve shapes, Linear clone, Smooth, Sketch

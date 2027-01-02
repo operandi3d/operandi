@@ -118,6 +118,30 @@ fn one_beveled_edge_comes_back_from_the_edges_along_it() {
     }
 }
 
+/// UNB-13, UNB-20: what Edge Bevel leaves selected. With three rows or more
+/// the cube's four sides used to go instead of the bevel, as a success.
+#[test]
+fn every_edge_of_a_bevel_changes_nothing() {
+    let c = cube();
+    let top = pick(&c, |p, q| p.y > 0. && q.y > 0.);
+    for rows in 1..=6 {
+        let (one, middle) = one_edge(rows);
+        let strip = pick(&one, |p, q| on_bevel(p, middle) && on_bevel(q, middle));
+        assert_eq!(strip.len(), 3 * rows as usize + 1);
+        refused(&one, &strip, &format!("one edge, {rows} rows"));
+        let ring = beveled(&top, rows);
+        let on_ring = |p: DVec3| p.y > 0.39;
+        let strips = pick(&ring, |p, q| on_ring(p) && on_ring(q));
+        refused(&ring, &strips, &format!("a ring, {rows} rows"));
+        let whole = beveled(&c.edges(), rows);
+        refused(
+            &whole,
+            &whole.edges().to_vec(),
+            &format!("cube, {rows} rows"),
+        );
+    }
+}
+
 #[test]
 fn four_upright_beveled_edges_come_back() {
     // The flat sides look like rows here: quads between two long edges.

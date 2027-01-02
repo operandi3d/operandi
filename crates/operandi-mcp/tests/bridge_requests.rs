@@ -1393,8 +1393,8 @@ fn uv_relax_runs_with_the_panel_options() {
     }
 }
 
-/// BRQ-110: a polygon selection doesn't limit Relax; with Ignore Edge
-/// Selection off, islands holding a selected edge stay still (UVS-1 §3).
+/// BRQ-110: a polygon selection limits Relax (URS-01, #3325; it replaces
+/// the older UVS-1 §3 line that said otherwise); with Ignore Edge Selection off, islands holding a selected edge stay still (UVS-1 §3).
 #[test]
 fn uv_relax_selection_rules() {
     let mut b = Bridge::new();
@@ -1403,8 +1403,8 @@ fn uv_relax_selection_rules() {
     call(&mut b, "select", json!({"mode": "polygon", "faces": [0]})).unwrap();
     command(&mut b, "uv.relax", json!({"mode": "spring", "iter": 5})).unwrap();
     let after = uvs(&mut b, "Texture");
-    let moved = (0..6).filter(|&f| after[f] != before[f]).count();
-    assert_eq!(moved, 6, "every island relaxes, not only the selected one");
+    let moved: Vec<usize> = (0..6).filter(|&f| after[f] != before[f]).collect();
+    assert_eq!(moved, [0], "only the selected polygon relaxes");
     call(&mut b, "undo", json!({})).unwrap();
     // One edge of face 0: it and its neighbour across the edge hold still.
     let face0: Vec<u64> = mesh(&mut b)["faces"][0]["vertices"]
