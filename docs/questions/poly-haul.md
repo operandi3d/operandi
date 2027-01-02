@@ -34,6 +34,11 @@ Ids are the whole-tool spec's (2027-01-01, v2). Older entries: Q-PH in
   polygons: which polygon is cut, and how? Only edges are copied here.
 - **PHW-20 (open).** Scale's two handles scale a polygon along one direction: which
   directions on a polygon that doesn't face straight up? Not built.
+- **PHW-21 (open).** Joining, other than one polygon pushed through a closed solid. A wall
+  pulled into another part, or out through its own open back, joins in the reference, but
+  which polygons go and where the new edges run wasn't recorded. Nor were several polygons
+  pushed through at once, a tilted one, or a falloff. These leave the polygons passing
+  through each other, as before (`poly_haul_join.rs`).
 - **PHW-2 (open).** The setting for Push Angle Limit waits for why 45 degrees slides the
   corners and 15 doesn't; it is fixed at 1 degree, the default.
 - **PHW-4 (open).** Falloff Mode waits for how Group and Polygon differ on several

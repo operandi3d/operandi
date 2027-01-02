@@ -124,7 +124,7 @@ fn hauled(source: &Mesh, selected: &[u32], f: u32, mesh: Mesh) -> HaulOutcome {
 
 /// The `selected` polygons of `source` that are in `after` with the same
 /// corners in the same places.
-fn still_there(source: &Mesh, selected: &[u32], after: &Mesh) -> Vec<u32> {
+pub(super) fn still_there(source: &Mesh, selected: &[u32], after: &Mesh) -> Vec<u32> {
     if selected.is_empty() {
         return Vec::new();
     }
@@ -160,6 +160,9 @@ fn extrude(source: &Mesh, f: u32, distance: f64, weights: Option<&[f64]>) -> Res
         return Ok(source.clone());
     }
     let offset = normal(source, f)? * distance;
+    if let Some(holed) = super::poly_haul_join::hole_through(source, &[f], offset, weights) {
+        return Ok(holed);
+    }
     super::poly_haul_falloff::extruded(source, &[f], offset, weights).map(|r| r.mesh)
 }
 
@@ -212,7 +215,26 @@ fn offset(
             ..keep(mesh)
         });
     }
-    Ok(hauled(source, selected, f, mesh))
+    let holed = offset_through(source, &[f], distance, weights, &mesh);
+    Ok(hauled(source, selected, f, holed.unwrap_or(mesh)))
+}
+
+/// Offset pushed right through: `walled` is the result with the polygons left
+/// passing through each other. Only with walls on every side is there a hole.
+fn offset_through(
+    source: &Mesh,
+    faces: &[u32],
+    distance: f64,
+    weights: Option<&[f64]>,
+    walled: &Mesh,
+) -> Option<Mesh> {
+    let &[f] = faces else { return None };
+    let sides = source.faces[f as usize].vertices.len();
+    if walled.faces.len() != source.faces.len() + sides {
+        return None;
+    }
+    let push = normal(source, f).ok()? * distance;
+    super::poly_haul_join::hole_through(source, faces, push, weights)
 }
 
 /// Offset on the selected polygons: each connected piece moves along its own
@@ -233,6 +255,12 @@ pub(super) fn offset_selection(
     let mut pieces = pieces(source, selected);
     if let [piece] = pieces.as_slice() {
         let (mesh, caps) = offset_piece(source, piece, distance, weights)?;
+        if let Some(holed) = offset_through(source, piece, distance, weights, &mesh) {
+            return Ok(HaulOutcome {
+                faces: Some(Vec::new()),
+                ..keep(holed)
+            });
+        }
         return Ok(HaulOutcome {
             faces: Some(caps),
             ..keep(mesh)

@@ -610,3 +610,49 @@ fn a_selection_hauls_together() {
     assert!(has(&r.mesh, dvec3(S, 0.6, S)) && has(&r.mesh, dvec3(S, S, 0.6)));
     assert_eq!(r.faces.map(|f| f.len()), Some(2));
 }
+
+/// Pushed out through the far side of a solid, a polygon leaves a clean hole;
+/// stopped inside, a pocket.
+#[test]
+fn pushing_through_leaves_a_hole() {
+    let mut m = cube3();
+    let top = face_at(&m, dvec3(0., 0.5, 0.));
+    m.faces[top as usize].material = "painted".into();
+    let amount = |offset| HaulAmount {
+        offset,
+        ..Default::default()
+    };
+    for mode in [PolyHaulMode::Offset, PolyHaulMode::Extrude] {
+        for target in [HaulTarget::Polygon(top), HaulTarget::Selection] {
+            let run = |by| {
+                let r = poly_haul_mode_geometry(&m, &[top], mode, target, amount(by)).unwrap();
+                r.mesh.validate().unwrap();
+                r
+            };
+            let r = run(-1.23);
+            assert_eq!(counts(&r.mesh), (56, 56), "{mode:?} {target:?}");
+            assert!(closed(&r.mesh));
+            assert!(r.mesh.vertices.iter().all(|p| p.y.abs() < 0.5 + 1e-9));
+            let walls = r
+                .mesh
+                .faces
+                .iter()
+                .filter(|f| f.material == "painted".into());
+            assert_eq!(walls.count(), 4);
+            assert_eq!(r.faces, Some(vec![]));
+            assert_eq!(counts(&run(-0.5).mesh), (60, 58), "{mode:?} {target:?}");
+        }
+    }
+}
+
+/// Without a solid to cut, the polygons stay as they are (PHW-21).
+#[test]
+fn pushing_through_an_open_mesh_joins_nothing() {
+    let mut m = cube3();
+    let side = face_at(&m, dvec3(0.5, 0., 0.)) as usize;
+    let mut faces = m.faces.to_vec();
+    faces.remove(side);
+    m.faces = faces.into();
+    let r = offset(&m, dvec3(0., 0.5, 0.), -1.23);
+    assert_eq!(counts(&r), (60, 57));
+}
