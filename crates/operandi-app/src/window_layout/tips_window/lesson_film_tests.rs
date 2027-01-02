@@ -393,6 +393,52 @@ fn stop_and_esc_go_back_to_the_first_step() {
     }
 }
 
+/// Watched from inside a lesson it is a preview: their own scene, undo steps
+/// and view are back after it, at the step they were at.
+#[test]
+fn watch_inside_a_lesson_goes_back_to_the_persons_own_step() {
+    for (at, stop) in [(0, false), (2, false), (2, true)] {
+        let mut t = Test::new();
+        t.click("start");
+        for _ in 0..at {
+            t.click("Skip Step");
+        }
+        // Something of their own, and a view the camera left for a moment.
+        t.a.execute("item.name name:{Mine} item:1");
+        t.a.camera.pitch = -0.6;
+        t.frames(2);
+        let home = t.a.camera.pose();
+        t.click("Show Me Where");
+        t.frames(5);
+        let scene = t.a.editor.scene.clone();
+        let undo = t.a.editor.history.undo.len();
+        let tab = |t: &Test| (t.a.layouts.tool_set, t.a.category, t.a.layouts.uv_tab);
+        let tools = tab(&t);
+        t.click("Watch");
+        assert!(t.on().film.is_some() && t.on().step() == 0);
+        assert!(t.a.editor.scene != scene, "the lesson's own scene plays");
+        // As the ring does for a button on another tab.
+        t.a.layouts.uv_tab = !t.a.layouts.uv_tab;
+        if stop {
+            t.play_to_drag();
+            t.click("Stop");
+        } else {
+            t.play_to_end();
+        }
+        t.frames(3);
+        let on = t.on();
+        assert!(on.film.is_none() && !on.watched && !on.showing());
+        assert_eq!((on.done, t.a.camera.pose()), (at, home));
+        assert!(t.a.editor.scene == scene, "step {at}");
+        assert!(tab(&t) == tools, "step {at}");
+        assert_eq!(t.a.editor.history.undo.len(), undo);
+        assert_eq!(on.note.is_empty(), stop, "says whose turn it is");
+        assert!(t.a.completed_lessons().is_empty());
+        t.click("Skip Step");
+        assert_eq!(t.on().done, at + 1);
+    }
+}
+
 #[test]
 fn closing_the_panel_or_the_window_brings_the_users_scene_back() {
     let mut t = Test::new();

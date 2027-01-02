@@ -249,6 +249,9 @@ impl Operandi {
                 add(ui, "Show Me Where", tip, true, Play::ShowWhere);
                 let tip = "Does this step once for you to see, then undoes it";
                 add(ui, "Show Me", tip, true, Play::ShowMe);
+                let tip = "Plays the whole lesson once, then puts your scene back as it is now";
+                let watch = Play::Film(lesson_film::Did::Preview);
+                add(ui, "Watch", tip, true, watch);
                 let tip = "Goes back to how the scene was before the step you did last";
                 let back = Play::GoTo(on.done.saturating_sub(1));
                 add(ui, "Previous Step", tip, on.done > 0, back);

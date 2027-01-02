@@ -1367,6 +1367,9 @@ Added 2026-11-14, the maintainer's OK.
   so does going to another scene. A click on a step goes there. Esc (exception to
   the above) and Stop end the film, and the lesson waits at step 1. At its end:
   "Now you try", **Start Lesson**, **Watch Again** and **Back to My Scene**.
+  **Watch** is in a lesson too, beside Show Me: the whole lesson plays from step
+  1, and at its end, or with Stop, the user's own practice scene, step and view
+  are back as they were.
   Watching gives no ticks and no burst.
 - **UIC-182** **Changes in a popover apply live**, as you make them. No OK,
   Cancel or Apply. Each change is one undo step (a whole drag counts as one).

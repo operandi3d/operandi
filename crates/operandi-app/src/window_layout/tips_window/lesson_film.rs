@@ -10,13 +10,15 @@
 //!   practice scene or its view is put back. The 3D views lie under a
 //!   [`shield`], so a drag there never starts.
 //! - Watching isn't doing either: no ticks and no burst. At its end, or when it
-//!   is stopped, the lesson waits at step 1.
+//!   is stopped, the lesson waits at step 1. Watched from inside a lesson, it
+//!   waits where the person was, with their scene as they had it.
 use super::lesson::{Detail, Lesson};
 use super::lesson_play::{Demo, Did as Play, Playing};
 use super::lesson_ui::{PRACTICE, SMALL, TEXT_SIZE, text};
 use super::ui::record;
 use crate::camera::ViewPose;
 use crate::controls::dropdown::ComboBox;
+use crate::toolbox::{Category, ToolSet};
 use crate::window_layout::panel_registry::PanelKind;
 use crate::window_layout::show_where::ShowWhere;
 use crate::*;
@@ -31,6 +33,8 @@ const BAR_BUTTON: f32 = 34.;
 const BAR_PAD: f32 = 8.;
 const SPEED: f32 = 56.;
 const STOP: f32 = 48.;
+
+const YOUR_TURN: &str = "Now you try.";
 
 /// How fast a film runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,6 +69,8 @@ impl Speed {
 pub(super) enum Did {
     /// The film of the lesson at this place in `Lesson::all()`.
     Watch(usize),
+    /// The film of the lesson that is on, from inside it.
+    Preview,
     /// The film of the lesson that is on.
     Again,
     Pause,
@@ -93,6 +99,10 @@ pub(super) struct Film {
     view: u32,
     pose: ViewPose,
     home: ViewPose,
+    /// The person's own practice scene, when they watch from inside a lesson.
+    own: Option<Box<Editor>>,
+    /// The tool bar's tab before the ring went to others.
+    tab: (ToolSet, Category, bool),
     /// The ring, while another scene is open.
     ring: Option<ShowWhere>,
 }
@@ -230,12 +240,13 @@ impl Operandi {
                 let lesson = &Lesson::all()[place];
                 let on = self.tips.lessons.on.as_ref();
                 if on.is_some_and(|on| std::sync::Arc::ptr_eq(&on.lesson, lesson)) {
-                    self.begin_film(ctx);
+                    self.begin_film(ctx, false);
                 }
             }
+            Did::Preview => self.begin_film(ctx, true),
             Did::Again => {
                 self.do_lesson(ctx, Play::Again);
-                self.begin_film(ctx);
+                self.begin_film(ctx, false);
             }
             Did::Try => {
                 if let Some(on) = &mut self.tips.lessons.on {
@@ -266,13 +277,24 @@ impl Operandi {
         }
     }
 
-    /// Plays the lesson that is on, from its first step.
-    fn begin_film(&mut self, ctx: &Context) {
+    /// Plays the lesson that is on, from its first step. `inside`: the person
+    /// is doing it, and goes on from where they are afterwards.
+    fn begin_film(&mut self, ctx: &Context, inside: bool) {
         let Some(mut on) = self.tips.lessons.on.take() else {
             return;
         };
-        if self.in_lesson(&on) && on.done == 0 && on.film.is_none() {
+        let ready = if inside {
+            !on.finished() && !on.showing()
+        } else {
+            on.done == 0
+        };
+        if self.in_lesson(&on) && ready && on.film.is_none() {
             let time = ctx.input(|i| i.time);
+            let own = inside.then(|| Box::new(self.editor.clone()));
+            if inside {
+                self.camera_home(&mut on);
+                self.put_scene(on.takes[0].clone());
+            }
             let pose = self.camera.pose();
             let film = Film {
                 now: time,
@@ -285,6 +307,8 @@ impl Operandi {
                 view: self.active_view,
                 pose,
                 home: pose,
+                own,
+                tab: (self.layouts.tool_set, self.category, self.layouts.uv_tab),
                 ring: None,
             };
             film.tell(ctx);
@@ -316,7 +340,7 @@ impl Operandi {
     }
 
     /// The film is over: the practice scene and its view are as before it, and
-    /// the lesson waits at step 1.
+    /// the lesson waits at the step it was at.
     fn end_film(&mut self, ctx: &Context, on: &mut Playing) {
         let Some(film) = on.film.take() else {
             return;
@@ -325,15 +349,21 @@ impl Operandi {
         on.away = None;
         ctx.data_mut(|d| d.remove_temp::<Clock>(clock_id()));
         self.end_show_where();
-        self.put_scene(on.takes[0].clone());
+        self.put_scene(film.own.map_or_else(|| on.takes[0].clone(), |own| *own));
         self.camera.restore_pose(film.home);
+        (self.layouts.tool_set, self.category, self.layouts.uv_tab) = film.tab;
         ctx.request_repaint();
     }
 
     /// The last result was up long enough.
     pub(super) fn film_is_over(&mut self, ctx: &Context, on: &mut Playing) {
+        let inside = on.film.as_ref().is_some_and(|film| film.own.is_some());
         self.end_film(ctx, on);
-        on.watched = true;
+        if inside {
+            on.note = YOUR_TURN;
+        } else {
+            on.watched = true;
+        }
     }
 
     /// Before the lesson's frame: what was pressed, and the clock. `asked`:
@@ -429,7 +459,7 @@ impl Operandi {
     pub(super) fn film_page(&mut self, ui: &mut Ui, on: &Playing, steps: Rect) -> Option<Play> {
         let mut did = None;
         let Some(film) = &on.film else {
-            text(ui, "Now you try.", TEXT_SIZE, theme::text());
+            text(ui, YOUR_TURN, TEXT_SIZE, theme::text());
             let buttons = ui.horizontal_wrapped(|ui| {
                 let tip = "Starts the lesson at its first step";
                 button(ui, &mut did, "Start Lesson", tip, Play::Film(Did::Try));
@@ -559,7 +589,11 @@ fn player_bar(ui: &mut Ui, film: &Film, did: &mut Option<Play>) -> (Rect, Option
     menu.response.on_hover_text("How fast the film plays");
     let stop = ui.add(Button::new("Stop").min_size(vec2(STOP, BAR_BUTTON)));
     record("Stop", stop.rect);
-    let tip = "Ends the film. The lesson then waits at its first step";
+    let tip = if film.own.is_some() {
+        "Ends the film. Your practice scene comes back as you left it"
+    } else {
+        "Ends the film. The lesson then waits at its first step"
+    };
     if stop.on_hover_text(tip).clicked() {
         *did = Some(Play::Film(Did::Stop));
     }

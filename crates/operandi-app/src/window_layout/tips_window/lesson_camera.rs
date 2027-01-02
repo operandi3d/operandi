@@ -96,6 +96,14 @@ impl Operandi {
         WAY
     }
 
+    /// Back to the person's own view at once, if the camera is away from it.
+    pub(super) fn camera_home(&mut self, on: &mut Playing) {
+        let here = self.camera.pose();
+        if let Some(away) = on.away.take().filter(|away| away.put == here) {
+            self.camera.restore_pose(away.home);
+        }
+    }
+
     /// Each frame of a lesson: the next bit of the way, or the way back once
     /// another step is on.
     pub(super) fn camera_frame(&mut self, ctx: &Context, on: &mut Playing) {

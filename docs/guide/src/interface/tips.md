@@ -75,6 +75,10 @@ At the end, **Start Lesson** lets you do it yourself, **Watch Again** plays it o
 more and **Back to My Scene** closes the practice scene. Watching doesn't tick the
 lesson off: only doing it does.
 
+**Watch** is there inside a lesson too, beside **Show Me**. It plays the whole lesson
+from the first step. Afterwards, or when you stop it, you are back at the step you
+were at, with your practice scene and view as you left them.
+
 ### When you are done
 
 At the end of a lesson, **Next Lesson** starts the next one you haven't done. **Try It Without
