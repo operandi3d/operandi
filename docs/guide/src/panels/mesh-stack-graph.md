@@ -229,7 +229,8 @@ nodes:item:<id>` (add `on:true` or `on:false`; without it, it toggles).
   press **Tab** with the pointer over the graph. The **Add Mesh
   Operation** browser opens, the same list as the Mesh Stack's **Add
   Operator**, with its search field ready: type part of a name and pick
-  one. The new step appears where you clicked, **unplugged**: wire it in
+  one, or press **Down** and **Up** to select a match and **Enter** to
+  add it. The new step appears where you clicked, **unplugged**: wire it in
   when it's ready. Right-click a step or the Base Mesh and choose **Add
   Step After…** to put it straight on the chain right after that one.
 - **Add a step into a wire:** point at a wire (it lights up), then

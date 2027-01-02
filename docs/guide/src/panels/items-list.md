@@ -101,6 +101,11 @@ stays green. Right-click another camera and choose
   is the view's. Over the browser, **Enter** adds the selected entry and
   **Esc** closes it. Click the circle again to close it. Once closed, it
   opens unpinned beside the button next time.
+- **Pick from the Add browsers with the keyboard**: in **Add Item**,
+  **Add Operator** and the other Add browsers, type to search, then press
+  **Down** and **Up** to move the selection through the matches (the
+  list scrolls to follow it), and **Enter** to add the selected one. The
+  search field keeps the keyboard, so you can go on typing.
 - **Step through the list with the arrow keys**: with the pointer over
   the list, **Up** and **Down** select the item above or below, **Right**
   opens a closed item (or steps into an open one) and **Left** closes it
