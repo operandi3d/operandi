@@ -155,13 +155,8 @@ fn layer(
         .map(|f| f as u32)
         .collect();
     mesh.attributes.degenerate_faces.extend(&keyholes);
-    // LEG-14: in format 4.x, bad geometry refuses this mesh only, with its
-    // counts; nothing is repaired.
-    if legacy && let Some(reason) = legacy_geometry_problems(mesh) {
-        layer.bad.push(format!("Mesh '{name}' skipped: {reason}"));
-        return Ok(layer);
-    }
-    validate_layer_topology(mesh, name, legacy, &keyholes, report)?;
+    let kept_bad = legacy && mark_bad_geometry(mesh);
+    validate_layer_topology(mesh, name, legacy, report)?;
     validate_layer_maps(mesh, &mut maps, name, legacy, &mut layer.bad, report, c)?;
     apply_layer_uvs(mesh, &maps, c)?;
     let mut gathered = gather_maps(&maps);
@@ -179,7 +174,16 @@ fn layer(
     let mut notes = Vec::new();
     super::vmap_read::apply(mesh, gathered, name, &mut notes);
     notes.iter().for_each(|n| report.omit(n));
-    if !keyholes.is_empty() {
+    if kept_bad {
+        // Splits the keyholes too, marks what is left and counts it.
+        let mut kept = Vec::new();
+        if let Err(e) = crate::interchange::finish_mesh(mesh, name, &mut kept) {
+            // LEG-14: a mesh that still can't be read never costs the file.
+            layer.bad.push(format!("Mesh '{name}' skipped: {e}"));
+            return Ok(layer);
+        }
+        report.notes.append(&mut kept);
+    } else if !keyholes.is_empty() {
         let (split, done) = crate::split_keyholes(mesh)
             .map_err(|e| err("invalid_or_unsupported_topology", &format!("{name}: {e}")))?;
         *mesh = split;
@@ -756,15 +760,18 @@ fn validate_layer_topology(
     mesh: &Mesh,
     name: &str,
     legacy: bool,
-    keyholes: &BTreeSet<u32>,
     report: &mut Report,
 ) -> Result<()> {
+    let protected = &mesh.attributes.degenerate_faces;
     // A face with distinct corners but no area is degenerate geometry, not a
     // topology error. This is the mesh's own exact zero-normal test, no
     // tolerance; repeated corners stay with topology validation below.
     for (f, face) in mesh.faces.iter().enumerate() {
         let distinct = face.vertices.iter().collect::<BTreeSet<_>>().len();
-        if distinct == face.vertices.len() && mesh.normal(f) == DVec3::ZERO {
+        if distinct == face.vertices.len()
+            && mesh.normal(f) == DVec3::ZERO
+            && !protected.contains(&(f as u32))
+        {
             return Err(err(
                 "degenerate_geometry",
                 &format!("{name}: polygon {f} has zero area"),
@@ -781,7 +788,7 @@ fn validate_layer_topology(
     // files still refuse them.
     let mut crossing = 0;
     for f in 0..mesh.faces.len() {
-        if keyholes.contains(&(f as u32)) {
+        if protected.contains(&(f as u32)) {
             continue;
         }
         if let Err(e) = mesh.surface_triangles(f) {
@@ -2359,42 +2366,14 @@ fn procedural_phrase(kinds: &BTreeSet<String>) -> String {
     )
 }
 
-/// LEG-14: what makes a format 4.x mesh unusable, with counts, or `None`.
-fn legacy_geometry_problems(mesh: &Mesh) -> Option<String> {
-    let mut uses: BTreeMap<(u32, u32), Vec<(u32, u32)>> = BTreeMap::new();
-    let (mut repeated, mut zero_area) = (0, 0);
-    for (f, face) in mesh.faces.iter().enumerate() {
-        if mesh.attributes.degenerate_faces.contains(&(f as u32)) {
-            // A keyhole, split into ordinary polygons later.
-        } else if face.vertices.iter().collect::<BTreeSet<_>>().len() != face.vertices.len() {
-            repeated += 1;
-        } else if mesh.normal(f) == DVec3::ZERO {
-            zero_area += 1;
-        }
-        for i in 0..face.vertices.len() {
-            let (a, b) = (
-                face.vertices[i],
-                face.vertices[(i + 1) % face.vertices.len()],
-            );
-            uses.entry((a.min(b), a.max(b))).or_default().push((a, b));
-        }
-    }
-    let shared = uses.values().filter(|u| u.len() > 2).count();
-    let flipped = uses
-        .values()
-        .filter(|u| u.len() == 2 && u[0] == u[1])
-        .count();
-    let parts: Vec<String> = [
-        (shared, "edges shared by more than two polygons"),
-        (flipped, "edges between polygons facing opposite ways"),
-        (zero_area, "zero-area polygons"),
-        (repeated, "polygons that repeat a point"),
-    ]
-    .into_iter()
-    .filter(|(n, _)| *n > 0)
-    .map(|(n, what)| format!("{n} {what}"))
-    .collect();
-    (!parts.is_empty()).then(|| parts.join(", "))
+/// LEG-14: format 4.x files hold zero-area polygons, polygons that repeat a
+/// point and edges shared by more than two polygons, and Modo opens them.
+/// The mesh comes in with them marked as protected exceptions, as in newer
+/// files (#3307); nothing is repaired. True when there were any.
+fn mark_bad_geometry(mesh: &mut Mesh) -> bool {
+    mesh.attributes.degenerate_faces = crate::interchange::degenerate_polygons(mesh);
+    mesh.attributes.extrude_edge_uses = crate::interchange::edge_exceptions(mesh);
+    !(mesh.attributes.degenerate_faces.is_empty() && mesh.attributes.extrude_edge_uses.is_empty())
 }
 
 /// Format 4.x leniencies, on the Operandi-made legacy fixtures with items

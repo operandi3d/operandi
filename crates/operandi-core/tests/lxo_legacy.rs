@@ -153,26 +153,126 @@ fn leg_06_subd_polygons_import_as_their_cage() {
     );
 }
 
-#[test]
-fn leg_14_bad_geometry_refuses_the_mesh_not_the_file() {
-    // Move the triangle's third point onto the line through the first two.
-    let c = patched("LG-03-v41-appv10-tail74.lxo", |b| {
-        let at = b.windows(4).position(|w| w == b"PNTS").unwrap() + 8 + 24;
-        let point = [1.25f32, 0.5, -0.75];
-        for (i, v) in point.iter().enumerate() {
-            b[at + i * 4..at + i * 4 + 4].copy_from_slice(&v.to_be_bytes());
+/// LG-03 with its one layer's points and polygons replaced, plus a
+/// UV map that holds each point's X and Z.
+fn with_geometry(points: &[[f32; 3]], polygons: &[&[u16]]) -> lxo::Result<lxo::Candidate> {
+    patched("LG-03-v41-appv10-tail74.lxo", |b| {
+        let mut body = b[..12].to_vec();
+        let mut at = 12;
+        while at < b.len() {
+            let id: [u8; 4] = b[at..at + 4].try_into().unwrap();
+            let len = u32::from_be_bytes(b[at + 4..at + 8].try_into().unwrap()) as usize;
+            let payload = b[at + 8..at + 8 + len].to_vec();
+            at += 8 + len + (len & 1);
+            let payload = match &id {
+                b"PNTS" => points
+                    .iter()
+                    .flatten()
+                    .flat_map(|v| v.to_be_bytes())
+                    .collect(),
+                b"POLS" => {
+                    let mut out = b"FACE".to_vec();
+                    for p in polygons {
+                        out.extend((p.len() as u16).to_be_bytes());
+                        out.extend(p.iter().flat_map(|v| v.to_be_bytes()));
+                    }
+                    out
+                }
+                _ => payload,
+            };
+            append(&mut body, &id, &payload);
+            if &id == b"PNTS" {
+                let mut map = b"TXUV\0\x02Texture\0".to_vec();
+                for (v, p) in points.iter().enumerate() {
+                    map.extend((v as u16).to_be_bytes());
+                    map.extend(p[0].to_be_bytes());
+                    map.extend(p[2].to_be_bytes());
+                }
+                append(&mut body, b"VMAP", &map);
+            }
         }
+        *b = body;
     })
-    .unwrap_err();
-    // With no other mesh left, the refusal names the mesh and its counts
-    // rather than failing on the file's structure.
-    assert_eq!(c.category, "unsupported_modeling_group");
+}
+
+/// Saved and opened again, the scene still holds the same meshes.
+fn reopens_the_same(scene: &Scene) {
+    let text = serde_json::to_string(scene).unwrap();
+    let again: Scene = serde_json::from_str(&text).unwrap();
+    assert_eq!(again.items[0].mesh, scene.items[0].mesh);
+}
+
+/// #3307: as in newer files, bad polygons stay and are counted.
+#[test]
+fn leg_14_a_zero_area_polygon_is_kept_not_the_mesh_left_out() {
+    let c = with_geometry(
+        &[
+            [0., 0., 0.],
+            [1., 0., 0.],
+            [1., 0., 1.],
+            [0., 0., 1.],
+            [2., 0., 0.],
+        ],
+        &[&[0, 1, 2, 3], &[0, 1, 4]],
+    )
+    .and_then(|c| c.strict())
+    .unwrap();
+    let mesh = &c.scene.items[0].mesh;
+    assert_eq!(mesh.faces.len(), 2);
+    assert!(mesh.attributes.degenerate_faces.iter().eq([&1]));
+    let summary = c.report.summary();
     assert!(
-        c.detail
-            .contains("Mesh 'Tail74' skipped: 1 zero-area polygons"),
-        "{}",
-        c.detail
+        summary.contains("Tail74: 1 zero-area polygon(s) kept as degenerate"),
+        "{summary}"
     );
+    reopens_the_same(&c.scene);
+}
+
+/// #3307: three polygons on one edge, two facing opposite ways, one that
+/// repeats a point and one without area, in one mesh.
+#[test]
+fn leg_14_every_kind_of_bad_geometry_comes_in_together() {
+    let c = with_geometry(
+        &[
+            [0., 0., 0.],
+            [1., 0., 0.],
+            [1., 0., 1.],
+            [0., 0., 1.],
+            [0., 1., 0.],
+            [1., 1., 0.],
+            [0., -1., 0.],
+            [1., -1., 0.],
+            [2., 0., 0.],
+            [3., 0., 3.],
+            [4., 0., 3.],
+            [4., 0., 4.],
+        ],
+        &[
+            &[0, 1, 2, 3],
+            &[1, 0, 4, 5],
+            &[0, 1, 7, 6],
+            &[0, 1, 8],
+            &[9, 10, 11, 10],
+            &[9, 10, 11],
+        ],
+    )
+    .and_then(|c| c.strict())
+    .unwrap();
+    let mesh = &c.scene.items[0].mesh;
+    mesh.validate().unwrap();
+    assert!(!mesh.attributes.extrude_edge_uses.is_empty());
+    assert!(!mesh.attributes.degenerate_faces.is_empty());
+    // Every corner keeps its UV, also where polygons were split.
+    let uvs = &mesh.uv_maps["Texture"];
+    for (face, row) in mesh.faces.iter().zip(uvs) {
+        for (&v, uv) in face.vertices.iter().zip(row) {
+            let p = mesh.vertices[v as usize];
+            assert_eq!(uv.unwrap(), DVec2::new(p.x, -p.z).abs(), "point {v}");
+        }
+    }
+    let summary = c.report.summary();
+    assert!(summary.contains("non-manifold"), "{summary}");
+    reopens_the_same(&c.scene);
 }
 
 #[test]
