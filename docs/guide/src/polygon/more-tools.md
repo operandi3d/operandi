@@ -81,7 +81,7 @@ changes, in any selection mode.
 | **Scale** | a polygon or edge | Right grows it, left shrinks it. |
 | **Split** | a polygon, or an edge or corner first | Click a polygon to cut it in half; drag left or right on it to move the cut. To cut from a place on an edge, click there, then click the polygon. To join two corners, click one, then the other. |
 | **Remove** | a polygon, edge or point | Click it. Removing an edge or point joins the polygons round it. An edge on an open border stays. |
-| **Tear** | an edge or point | Pulls it loose from its neighbors. |
+| **Tear** | an edge or point | Pulls it loose from its neighbors. On a point that several polygons share, drag toward the polygon you want to tear. |
 | **Slide** | an edge or point | Moves a point freely, and an edge along the edges beside it. |
 
 **Tear** and **Slide** follow the pointer. In a flat view such as **Top** or
