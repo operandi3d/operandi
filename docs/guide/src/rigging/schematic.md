@@ -84,7 +84,7 @@ A scene with a rig but no workspace yet shows everything on one page called **Wo
 - **Add ▾** puts a modifier (Expression, Linear Blend, Math and so on) on the page. You can add it with nothing selected. Drag between ports to wire it when you're ready.
 - The modifiers are the **Value** nodes: Expression, Linear Blend, Math, Math Multi, Logic, Clamp, Switch, Measure Distance and Random. Point at one in the menu to see what it computes. They're one shared set: other node graphs offer the ones they can use with the same names, inputs and settings, so a Math or Clamp works the same wherever you meet it.
   - **Math** combines A and B by one operation (add, subtract, multiply, divide, min, max or power); right-click it to pick the operation.
-  - **Math Multi** does the same with as many inputs as you wire, and can average them. Once every input is wired it offers one more.
+  - **Math Multi** does the same with as many inputs as you use, and can average them. An input is in use when it's wired or you've given it a value of its own, 0 included; an input with neither is left out. Once every input is in use it offers one more.
   - **Logic** compares A with B (equal, not equal, greater than, greater than or equal, less than, less than or equal) or combines them (and, or: any number but 0 counts as true). Numbers that are nearly the same count as equal: 0.1 + 0.2 equals 0.3, and 1000 equals 1000.0001. It gives its **True** value when that holds and its **False** value when it doesn't: 1 and 0 until you change them. Right-click it to pick the operation.
   - **Clamp** holds A between Min and Max (0 and 1 until you change them or wire them).
   - **Linear Blend** goes from A to B as Blend goes from 0 to 1.

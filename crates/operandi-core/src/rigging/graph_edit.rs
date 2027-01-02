@@ -485,6 +485,9 @@ fn set(e: &Editor, a: &Args) -> Result<Plan, String> {
             )],
         ));
     }
+    if let Some(p) = piece.filter(|p| p.kind == rig::OWN_VALUES_KIND) {
+        return own_value(p, at, port, value);
+    }
     let Some(item) = node
         .strip_prefix("item:")
         .and_then(|i| i.parse::<u64>().ok())
@@ -500,6 +503,25 @@ fn set(e: &Editor, a: &Args) -> Result<Plan, String> {
         "Set Value",
         vec![format!(
             "operandi.channel.setValues channels:{{{item}:{port}}} values:{value}"
+        )],
+    ))
+}
+
+/// A Math Multi input's own value (NG-25a): any letter A to Z, unwired.
+fn own_value(p: &rig::Piece, at: &str, port: &str, value: f64) -> Result<Plan, String> {
+    let letter = port.len() == 1 && port.chars().all(|c| c.is_ascii_uppercase());
+    if !letter {
+        return Err(format!("{at}: a Math Multi's inputs are A to Z"));
+    }
+    if p.names.contains_key(&format!("in.{port}")) {
+        return Err(format!("{at} takes its value from its wire"));
+    }
+    Ok(Plan::new(
+        "Set Value",
+        vec![format!(
+            "operandi.rig.set piece:{} channel:{}{port} value:{value}",
+            p.id,
+            rig::OWN
         )],
     ))
 }

@@ -600,6 +600,9 @@ pub fn channel_names(piece: &Piece) -> Vec<String> {
         k if modifier(k).is_some() => {
             let settings = modifier(k).map_or(&[][..], |node| node.settings);
             out.extend(settings.iter().map(|s| s.name.to_owned()));
+            if k == OWN_VALUES_KIND {
+                out.extend(('A'..='Z').map(|c| format!("{OWN}{c}")));
+            }
             return out;
         }
         "orientSpace" => {
@@ -975,6 +978,31 @@ pub fn modifier_inputs(p: &Piece) -> Vec<(String, crate::animation::ChannelKey)>
         .collect()
 }
 
+/// The modifier whose inputs can hold a value of their own (NG-25a).
+pub const OWN_VALUES_KIND: &str = "mod.mathMulti";
+/// Prefix of an input's own value in a piece's `values` (`own.B`).
+pub const OWN: &str = "own.";
+
+/// The inputs of a Math Multi that hold a value of their own (NG-25a), by
+/// name. A stored 0 counts: it was given. Older scenes have none.
+pub fn own_values(p: &Piece) -> Vec<(String, f64)> {
+    if p.kind != OWN_VALUES_KIND {
+        return Vec::new();
+    }
+    let own = p
+        .values
+        .iter()
+        .filter_map(|(k, v)| Some((k.strip_prefix(OWN)?, *v)));
+    own.map(|(n, v)| (n.to_owned(), v)).collect()
+}
+
+/// Whether any Math Multi in `scene` holds an input value of its own
+/// (scene-features/math_multi_own_values.feature).
+pub(crate) fn has_own_values(scene: &crate::Scene) -> bool {
+    let pieces = &scene.animation.rig.pieces;
+    pieces.iter().any(|p| !own_values(p).is_empty())
+}
+
 /// The setting a modifier's input reads while nothing is wired to it
 /// (Clamp's `Min` reads `min`); `None` for an input that then reads 0.
 pub fn input_setting(p: &Piece, input: &str) -> Option<&'static str> {
@@ -992,11 +1020,22 @@ pub fn modifier_value(
     scene: &crate::Scene,
 ) -> Option<f64> {
     let node = modifier(&p.kind)?;
-    let wired: Vec<String> = modifier_inputs(p).into_iter().map(|(n, _)| n).collect();
+    let mut wired: Vec<String> = modifier_inputs(p).into_iter().map(|(n, _)| n).collect();
+    // An unwired input with a value of its own is in use, and reads it
+    // (NG-25a); a wire wins over it (NG-24).
+    let own: Vec<(String, f64)> = own_values(p)
+        .into_iter()
+        .filter(|(n, _)| !wired.contains(n))
+        .collect();
+    wired.extend(own.iter().map(|(n, _)| n.clone()));
+    let read = |n: &str| match own.iter().find(|(o, _)| o == n) {
+        Some((_, v)) => Some(*v),
+        None => value(n),
+    };
     crate::nodes::value_nodes::evaluate(
         node.id,
         &crate::nodes::value_nodes::Eval {
-            input: value,
+            input: &read,
             setting: &|n| p.num(n),
             op: p.names.get("op").map(String::as_str),
             wired: &wired,
