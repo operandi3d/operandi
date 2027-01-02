@@ -14,5 +14,7 @@
   `docs/questions/poly-haul.md`. Not hand-checked.
 - `meeting_corners` joins them (the comparison of 2027-01-02). Squares side by side keep
   their two walls: PHW-21.
+- Equal drags haul by exactly equal amounts wherever they start: `travel` in
+  `poly_haul_drag.rs` takes the rounding out of the pointer's way (steps of 1/256 point).
 - New area link, on purpose: `core/deformers -> core/slicing` in
   `scripts/area-deps-baseline.txt`, so that Poly Haul cuts with the one Boolean engine.

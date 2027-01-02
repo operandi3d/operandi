@@ -841,6 +841,32 @@ fn poly_haul_tears_the_polygon_the_drag_heads_into() {
     assert_eq!(torn(behind, 0., vec2(40., -30.)), [3]);
 }
 
+/// Equal drags haul equally far wherever they start, so two polygons that touch
+/// at a corner share one point at the top (whole tool, Offset 3a).
+#[test]
+fn poly_haul_equal_drags_meet_at_a_shared_corner() {
+    use operandi_core::PolyHaulMode as M;
+    let (up, down) = (vec2(0., -60.), vec2(0., 60.));
+    for (second, by) in [(M::Offset, up), (M::Offset, down), (M::Extrude, down)] {
+        // Places on screen that are rounded in different ways.
+        for target in (0..16).map(|i| f64::from(i) * 0.123) {
+            let (mut rig, _) = haul_rig(M::Offset);
+            rig.a.camera.target = DVec3::new(1.5 - target, 1.5 + target, 0.);
+            for (mode, middle) in [(M::Offset, 1.5), (second, 0.5)] {
+                let mut params = rig.params();
+                params.poly_haul_mode = mode;
+                rig.a.run(Command::Preview(params));
+                let middle = DVec3::new(middle, middle, 0.);
+                let at = rig.a.camera.project(middle, rig.a.viewport_rect);
+                rig.drag(at.unwrap().0, by);
+            }
+            let mesh = &rig.a.editor.scene.active().unwrap().mesh;
+            let counts = (mesh.vertices.len(), mesh.faces.len());
+            assert_eq!(counts, (23, 17), "{second:?} {target}: {}", rig.a.status);
+        }
+    }
+}
+
 #[test]
 fn poly_haul_consecutive_extrusions_add_new_caps() {
     let mut rig = Rig::new(Mode::Polygon);
