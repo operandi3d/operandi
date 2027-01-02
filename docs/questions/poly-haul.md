@@ -14,8 +14,16 @@ Ids are the whole-tool spec's (2027-01-01, v2). Older entries: Q-PH in
   and right drags act like a plain drag. Middle on a point in Tear or Slide cuts the
   polygon in half; on an edge in Remove it does nothing. Middle on an edge in Tear or
   Slide wasn't tried and does nothing here.
-- **PHW-14 (waits on the maintainer).** One off-centre edge click was cut at the mirrored
-  place in the reference. Ours always cuts where you click.
+- **PHW-14 (deliberate difference, the maintainer, 2027-01-02).** One off-centre edge
+  click was cut at the mirrored place in the reference. Ours always cuts where you click.
+- **PHW-5 (answered 2027-01-02, whole-tool spec v4, Tear and Slide 1).** World X/Y plane in
+  Perspective and Front. In Top and Right the reference moves the element the wrong way;
+  ours follows the pointer on the view's plane: a deliberate difference, the maintainer's
+  choice. Revisit if people complain.
+- **PHW-15 (open).** Tear and Slide with a turned work plane. They don't look at it.
+- **PHW-17 (open).** Remove on the outer corner of an open sheet, which one polygon has:
+  today's behaviour stays (the polygon goes). On a border point between two polygons, 15
+  points and 8 polygons of 16 and 9 are read as: the point goes and its two join.
 - **PHW-16 (open).** An edge, then a polygon that has it with an odd number of sides: which
   side is opposite? That polygon gets its plain cut in half (`side_to_split`).
 - **Q-PH-1932G (open).** Split on a second corner that shares no polygon with the first, or

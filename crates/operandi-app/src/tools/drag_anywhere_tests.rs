@@ -599,6 +599,52 @@ fn poly_haul_split_cuts_from_a_clicked_edge() {
     }
 }
 
+/// Tear and Slide keep a point under the pointer: on the world's X/Y plane in
+/// Perspective, however it is turned, and on the view's own plane elsewhere.
+#[test]
+fn poly_haul_tears_and_slides_on_the_views_plane() {
+    use operandi_core::PolyHaulMode as M;
+    let front = |p: DVec3| p;
+    let right = |p: DVec3| DVec3::new(0., p.x, p.y);
+    let top = |p: DVec3| DVec3::new(p.y, 0., p.x);
+    type Turn = fn(DVec3) -> DVec3;
+    let views: [(View, f64, Turn, DVec3); 5] = [
+        (View::Front, 0., front, DVec3::Z),
+        (View::Perspective, 0.5, front, DVec3::Z),
+        (View::Perspective, -1., front, DVec3::Z),
+        (View::Right, 0., right, DVec3::X),
+        (View::Top, 0., top, DVec3::Y),
+    ];
+    for mode in [M::Tear, M::Slide] {
+        for (view, yaw, turned, plane) in views {
+            let mut rig = Rig::new(Mode::Polygon);
+            let mut mesh = grid();
+            for p in mesh.vertices.iter_mut() {
+                *p = turned(*p);
+            }
+            rig.a.editor.scene.active_mut().unwrap().mesh = mesh.into();
+            rig.a.camera.view = view;
+            (rig.a.camera.yaw, rig.a.camera.pitch) = (yaw, 0.4);
+            rig.a.camera.target = turned(DVec3::new(1.5, 1.5, 0.));
+            rig.activate(Tool::PolyHaul);
+            let mut params = rig.params();
+            params.poly_haul_mode = mode;
+            rig.a.run(Command::Preview(params));
+            let r = rig.a.viewport_rect;
+            let from = turned(DVec3::new(1., 1., 0.));
+            let from = rig.a.camera.project(from, r).unwrap().0;
+            let by = vec2(35., -25.);
+            rig.drag(from, by);
+            let mesh = &rig.a.editor.scene.active().unwrap().mesh;
+            let moved = mesh.vertices[if mode == M::Tear { 16 } else { 5 }];
+            let what = format!("{mode:?} {view:?} {yaw}: {moved}");
+            assert!(moved.dot(plane).abs() < 1e-9, "{what}");
+            let shown = rig.a.camera.project(moved, r).unwrap().0;
+            assert!(shown.distance(from + by) < 1., "{what}");
+        }
+    }
+}
+
 #[test]
 fn poly_haul_consecutive_extrusions_add_new_caps() {
     let mut rig = Rig::new(Mode::Polygon);

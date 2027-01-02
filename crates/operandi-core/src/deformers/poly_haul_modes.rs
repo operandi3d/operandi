@@ -16,8 +16,8 @@
 //! * Remove: the clicked polygon goes; its points stay while used (C7).
 //! * Tear: the picked corner of the picked polygon gets its own point,
 //!   moved by the drag (C8).
-//! * Slide: the picked point slides along the incident edge best matching
-//!   the drag, held exactly to it (decided sane rule for Q-PH-06).
+//! * Slide: the picked point moves by the drag, not held to an edge nor
+//!   stopped at the next point (whole tool, by hand 2027-01-02).
 //!
 //! Add Loop is open (Q-PH-05) and not built.
 use crate::{Mesh, Result, Symmetry};
@@ -250,30 +250,13 @@ pub fn poly_haul_mode_weighted(
                 HaulTarget::Point { point, .. } => point,
                 _ => return Err(need_target()),
             };
-            let p = *source
-                .vertices
-                .get(point as usize)
-                .ok_or("Poly Haul: that point no longer exists")?;
-            // The incident edge best matching the drag; the point moves
-            // along it only (Q-PH-06), never past its far end.
-            let best = source
-                .edges()
-                .into_iter()
-                .filter_map(|(a, b)| match point {
-                    _ if a == point => Some(b),
-                    _ if b == point => Some(a),
-                    _ => None,
-                })
-                .map(|other| source.vertices[other as usize] - p)
-                .max_by(|x, y| {
-                    let score = |d: &DVec3| d.normalize_or_zero().dot(amount.vector);
-                    score(x).total_cmp(&score(y))
-                })
-                .ok_or("Poly Haul: that point has no edges to slide along")?;
-            let along = best.normalize_or_zero();
-            let distance = along.dot(amount.vector).clamp(0., best.length());
+            if !amount.vector.is_finite() {
+                return Err("Poly Haul Slide must be finite".into());
+            }
             let mut out = source.clone();
-            out.vertices[point as usize] = p + along * distance;
+            *out.vertices
+                .get_mut(point as usize)
+                .ok_or("Poly Haul: that point no longer exists")? += amount.vector;
             for f in 0..out.faces.len() {
                 if !out.is_polyline(f) && out.normal(f) == DVec3::ZERO {
                     out.attributes.degenerate_faces.insert(f as u32);

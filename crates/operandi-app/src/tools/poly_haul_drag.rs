@@ -46,9 +46,20 @@ const NORMAL_STEP: f64 = 1e-3;
 /// (0.047 for a drag that raises a polygon 0.126).
 const SMALL_BEVEL: f64 = 0.375;
 
-/// How much of the way across a polygon Split's cut moves for each point the
-/// pointer goes sideways: 10 % for 30, 20 % for 60, at any zoom.
-const SPLIT_GAIN: f64 = 1. / 300.;
+/// How much Scale grows, and how much of the way across a polygon Split's cut
+/// moves, for each point the pointer goes sideways: 20 % for 60, at any zoom.
+const SIDEWAYS_GAIN: f64 = 1. / 300.;
+
+/// The normal of the plane Tear and Slide follow the pointer on: the world's
+/// X/Y plane, however the Perspective view is turned, and the view's own plane
+/// in the others. So both follow the pointer in Top and Right too, a deliberate
+/// difference from the reference (the maintainer, 2027-01-02).
+fn haul_plane(camera: &Camera) -> DVec3 {
+    match camera.view {
+        View::Perspective | View::Front | View::Back => DVec3::Z,
+        _ => camera.basis().3,
+    }
+}
 
 /// What a mode's drag starts on, for its message.
 fn takes(mode: PolyHaulMode) -> &'static str {
@@ -382,16 +393,16 @@ impl Operandi {
             }
             // Right grows, left shrinks.
             PolyHaulMode::Scale => {
-                amount.scale = (1. + (pos.x - start.x) as f64 / (r.width() as f64 * 0.25)).max(0.)
+                amount.scale = (1. + f64::from(pos.x - start.x) * SIDEWAYS_GAIN).max(0.)
             }
             PolyHaulMode::Split => {
                 // Only sideways moves the cut (PH4).
                 let half = operandi_core::HaulAmount::default().position;
-                let moved = f64::from(pos.x - start.x) * SPLIT_GAIN;
+                let moved = f64::from(pos.x - start.x) * SIDEWAYS_GAIN;
                 amount.position = (half + moved).clamp(0., 1.);
             }
             PolyHaulMode::Tear | PolyHaulMode::Slide => {
-                let normal = drag.camera.basis().3;
+                let normal = haul_plane(&drag.camera);
                 let at = |p| Self::sketch_plane_point(&drag.camera, r, p, drag.through, normal);
                 if let (Some(a), Some(b)) = (at(start), at(pos)) {
                     amount.vector = b - a;

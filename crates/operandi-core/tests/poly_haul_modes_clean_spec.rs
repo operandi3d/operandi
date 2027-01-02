@@ -81,13 +81,7 @@ fn every_mode_matches_its_recorded_drag() {
                 continue;
             }
         };
-        let mut want = after(&c).clone();
-        if id == "C9" {
-            // Decided (Q-PH-06): Slide holds the point to the edge, so it
-            // moves only the drag's share along +X: (0.362, 0, 0).
-            want["points"][4] = serde_json::json!([0.362, 0.0, 0.0]);
-        }
-        if let Err(e) = same_mesh(&result.mesh, &want, 1e-5) {
+        if let Err(e) = same_mesh(&result.mesh, after(&c), 1e-5) {
             failures.push(format!("{id}: {e}"));
         }
     }

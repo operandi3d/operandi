@@ -324,3 +324,79 @@ fn split_is_mirrored_and_one_corner_is_no_edit() {
         assert_eq!(e.history.undo.len(), steps + edits, "{target:?}");
     }
 }
+
+/// A sliding point goes where it is dragged, off its edges and past the next
+/// point too.
+#[test]
+fn slide_moves_a_point_freely() {
+    let m = cube3();
+    let p = dvec3(S, 0.5, S);
+    let point = m.vertices.iter().position(|q| q.distance(p) < 1e-9);
+    let target = HaulTarget::Point {
+        point: point.unwrap() as u32,
+        polygon: face_at(&m, dvec3(0., 0.5, 0.)),
+    };
+    for vector in [dvec3(0.083, 0.03, 0.), dvec3(0.553, 0.205, 0.)] {
+        let amount = HaulAmount {
+            vector,
+            ..Default::default()
+        };
+        let r = haul(&m, PolyHaulMode::Slide, target, amount);
+        assert_eq!(counts(&r), (56, 54));
+        assert!(has(&r, p + vector) && !has(&r, p));
+    }
+}
+
+/// On an open border an edge can't be removed; a point can, and its polygons
+/// join. Away from the border nothing changed.
+#[test]
+fn remove_on_an_open_border() {
+    let m = sheet();
+    let at = |x: f64, z: f64| {
+        let p = dvec3(x, 0., z);
+        (m.vertices.iter().position(|q| q.distance(p) < 1e-9)).unwrap() as u32
+    };
+    let remove = |target| haul(&m, PolyHaulMode::Remove, target, Default::default());
+    assert_eq!(remove(HaulTarget::Edge(at(0.5, -S), at(0.5, S))), m);
+    let rim = HaulTarget::Point {
+        point: at(S, 0.5),
+        polygon: face_at(&m, dvec3(0., 0., 2. * S)),
+    };
+    let r = remove(rim);
+    assert_eq!(counts(&r), (15, 8));
+    assert!(!has(&r, dvec3(S, 0., 0.5)) && has(&r, dvec3(S, 0., S)));
+    let inner = HaulTarget::Edge(at(S, -S), at(S, S));
+    assert_eq!(counts(&remove(inner)), (16, 8));
+}
+
+/// Tear has its mirror, also where the torn polygon lies across the plane.
+#[test]
+fn tear_is_mirrored() {
+    let m = cube3();
+    let p = dvec3(S, 0.5, S);
+    let point = (m.vertices.iter().position(|q| q.distance(p) < 1e-9)).unwrap() as u32;
+    for centre in [0., 2. * S] {
+        let mut e = Editor::default();
+        e.scene.new_mesh().unwrap();
+        e.scene.active_mut().unwrap().mesh = m.clone().into();
+        e.scene.selection.mode = Mode::Polygon;
+        e.synchronize_identities().unwrap();
+        let symmetry = Symmetry {
+            axis: Some(0),
+            ..Default::default()
+        };
+        e.dispatch(Command::Symmetry(symmetry)).unwrap();
+        e.dispatch(Command::Activate(Tool::PolyHaul)).unwrap();
+        let mut params = e.session.live.as_ref().unwrap().params.clone();
+        params.poly_haul_mode = PolyHaulMode::Tear;
+        params.poly_haul_target = HaulTarget::Point {
+            point,
+            polygon: face_at(&m, dvec3(centre, 0.5, 0.)),
+        };
+        params.poly_haul_amount.vector = dvec3(0., 0.18, 0.);
+        e.dispatch(Command::Preview(params)).unwrap();
+        let r = &e.scene.active().unwrap().mesh;
+        assert_eq!(counts(r), (58, 54), "{centre}");
+        assert!(has(r, dvec3(S, 0.68, S)) && has(r, dvec3(-S, 0.68, S)));
+    }
+}
