@@ -2,7 +2,7 @@
 //! and three speeds, before the person tries it.
 //!
 //! - It is Show Me going on to the end (`lesson_play.rs`), and it leaves each
-//!   result up for as long as the step takes to read.
+//!   result up until there was time to read the step.
 //! - Its pointer shows all the time and goes to each step (`lesson_hand.rs`).
 //! - The ring, the menu path, the drawn pointer, the camera and the player all
 //!   take the time from [`now`]. While a film is on that is the film's own
@@ -25,9 +25,10 @@ use crate::window_layout::panel_registry::PanelKind;
 use crate::window_layout::show_where::ShowWhere;
 use crate::*;
 
-/// Words read in a second, and the least a result stays up (seconds).
-const WORDS: f64 = 3.;
-const LEAST: f64 = 2.;
+/// Words read in a second, from when the step is lit, and the least its result
+/// stays up (seconds).
+const WORDS: f64 = 4.;
+const LEAST: f64 = 1.;
 
 /// The bar with the film's buttons: their height, the room round them, and how
 /// wide the speed and Stop are. Play has the rest.
@@ -106,6 +107,8 @@ pub(super) struct Film {
     /// The tool bar's tab before the ring went to others.
     tab: (ToolSet, Category, bool),
     pub(super) hand: Hand,
+    /// The line that is lit, by its last step, and since when.
+    lit: Option<(usize, f64)>,
     /// The ring, while another scene is open.
     ring: Option<ShowWhere>,
 }
@@ -187,16 +190,37 @@ pub(crate) fn repaint(ctx: &Context) {
     }
 }
 
-/// How long the result of `step` stays up: as long as its words take to read.
-pub(super) fn reading(lesson: &Lesson, detail: Detail, step: usize) -> f64 {
+/// How long the result of `step` stays up, `lit` seconds after its line was
+/// lit: until its words can have been read. Before the last step of a line
+/// there is time left for that.
+pub(super) fn reading(lesson: &Lesson, detail: Detail, step: usize, lit: f64) -> f64 {
     let lines = lesson.lines(detail);
-    let line = lines.iter().find(|line| step <= line.last);
+    let line = lines.iter().find(|line| step == line.last);
     let count = |text: &str| text.split_whitespace().count();
     let words = line.map_or(0, |line| count(line.text) + count(line.why));
-    (words as f64 / WORDS).max(LEAST)
+    (words as f64 / WORDS - lit).max(LEAST)
 }
 
 impl Film {
+    /// `step` begins: its line is lit now, unless it was for the step before.
+    pub(super) fn begins(&mut self, lesson: &Lesson, detail: Detail, step: usize) {
+        let lines = lesson.lines(detail);
+        let last = lines
+            .iter()
+            .map(|line| line.last)
+            .find(|last| step <= *last);
+        if let Some(last) = last
+            && self.lit.is_none_or(|(line, _)| line != last)
+        {
+            self.lit = Some((last, self.now));
+        }
+    }
+
+    /// Seconds since the line was lit.
+    pub(super) fn lit_for(&self) -> f64 {
+        self.lit.map_or(0., |(_, since)| self.now - since)
+    }
+
     fn tick(&mut self, ctx: &Context) {
         let time = ctx.input(|i| i.time);
         if !self.paused {
@@ -312,6 +336,7 @@ impl Operandi {
                 home: pose,
                 own,
                 hand: Hand::new(self.viewport_rect),
+                lit: None,
                 tab: (self.layouts.tool_set, self.category, self.layouts.uv_tab),
                 ring: None,
             };
@@ -338,6 +363,9 @@ impl Operandi {
         {
             self.put_scene(scene.clone());
             demo.step = step;
+            if let Some(film) = &mut on.film {
+                film.lit = None;
+            }
             self.begin_step(ctx, on, &mut demo);
         }
         on.demo = Some(demo);

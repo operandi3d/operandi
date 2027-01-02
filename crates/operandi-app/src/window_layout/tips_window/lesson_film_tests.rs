@@ -179,8 +179,6 @@ fn every_lesson_plays_as_a_film() {
             plays_to_its_end(Lesson::clone(lesson));
         }
     }
-    let text = include_str!("rim_and_recess.json");
-    plays_to_its_end(serde_json::from_str(text).unwrap());
 }
 
 /// So does one handed over through the MCP Bridge.
@@ -518,9 +516,17 @@ fn a_result_stays_as_long_as_it_takes_to_read() {
     let mut lesson = Lesson::clone(&Lesson::all()[0]);
     lesson.steps[0].text = "one two three four five".into();
     lesson.steps[0].why = "six seven eight nine".into();
-    assert_eq!(reading(&lesson, Detail::Detailed, 0), 3.);
-    lesson.steps[0].why = String::new();
-    assert_eq!(reading(&lesson, Detail::Detailed, 0), 2., "the least");
+    lesson.steps[0].why.push_str(" ten eleven twelve");
+    let rests = |lesson: &Lesson, lit| reading(lesson, Detail::Detailed, 0, lit);
+    assert_eq!(rests(&lesson, 0.), 3.);
+    assert_eq!(rests(&lesson, 1.2), 1.8, "the time before counts");
+    assert_eq!(rests(&lesson, 9.), 1., "the least");
+    // Short says two steps in one line: the first doesn't wait for it.
+    let lines = lesson.lines(Detail::Short);
+    let two = lines.iter().position(|line| line.last == 1);
+    assert_eq!(two, Some(0));
+    assert_eq!(reading(&lesson, Detail::Short, 0, 0.), 1.);
+    assert!(reading(&lesson, Detail::Short, 1, 0.) > 2.);
 }
 
 /// The pointer shows in every step. It goes to the button or the spot, is

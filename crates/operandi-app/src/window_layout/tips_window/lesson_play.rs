@@ -587,6 +587,7 @@ impl Operandi {
     pub(super) fn begin_step(&mut self, ctx: &Context, on: &mut Playing, demo: &mut Demo) {
         if let Some(film) = &mut on.film {
             film.hand.begin(ctx);
+            film.begins(&on.lesson, on.detail, demo.step);
         }
         let look = LOOK + self.look_at_step(ctx, on, demo.step);
         let step = &on.lesson().steps[demo.step];
@@ -647,8 +648,9 @@ impl Operandi {
             let lines = demo.due(now);
             // The result stays until the person has seen it.
             if demo.lines.is_empty() {
-                demo.next = if paused.is_some() {
-                    now + lesson_film::reading(&on.lesson, on.detail, demo.step)
+                demo.next = if let Some(film) = &on.film {
+                    let lit = film.lit_for();
+                    now + lesson_film::reading(&on.lesson, on.detail, demo.step, lit)
                 } else if last || !demo.rest {
                     f64::INFINITY
                 } else {
