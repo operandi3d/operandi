@@ -17,8 +17,11 @@ pub(crate) struct HaulDrag {
     pub target: HaulTarget,
     /// The picked element's place (world), for Tear's and Slide's drag plane.
     pub through: DVec3,
-    /// Offset and Extrude: 1 when dragging up raises the polygon, else -1.
+    /// Offset, Extrude and the handle: 1 when dragging up raises the polygon,
+    /// else -1.
     pub up: f64,
+    /// Bevel by the handle on the polygon: its Shift at the press.
+    pub raises: Option<f64>,
     /// Add Loop: where the edge was clicked, 0..1 along it.
     pub clicked: f64,
     /// Add Loop: 1 when dragging right goes along the edge, else -1.
@@ -56,9 +59,9 @@ pub(crate) fn mode_with_keys(mode: PolyHaulMode, keys: Modifiers) -> Option<Poly
 /// How far along its normal a polygon is looked at to see which way it
 /// faces on screen.
 const NORMAL_STEP: f64 = 1e-3;
-/// Bevel on an edge or point grows this much slower than the pointer moves
-/// (0.047 for a drag that raises a polygon 0.126).
-const SMALL_BEVEL: f64 = 0.375;
+/// Bevel's height, and its amount on an edge or point, grow this much slower
+/// than the pointer moves.
+const SMALL_BEVEL: f64 = 1. / 3.;
 
 /// How much Scale grows, and how much of the way across a polygon Split's cut
 /// and along an edge Add Loop's loop move, for each point the pointer goes sideways: 20 % for 60, at any zoom.
@@ -97,7 +100,9 @@ pub(crate) fn hint(mode: PolyHaulMode) -> &'static str {
         M::Scale => {
             "Drag a polygon or an edge left or right. Off the mesh: scales the selected polygons."
         }
-        M::Bevel => "Drag a polygon right, or an edge or point up.",
+        M::Bevel => {
+            "Drag a polygon right to inset it or left to outset it, then the arrow on it for its height. Drag an edge or point up."
+        }
         M::Split => {
             "Click a polygon, or drag left or right on it. Or click two of its corners, or an edge and then the polygon."
         }
@@ -148,6 +153,7 @@ impl Operandi {
                     target,
                     through,
                     up: 1.,
+                    raises: None,
                     clicked: 0.5,
                     along: 1.,
                     camera: self.camera.clone(),
@@ -162,7 +168,7 @@ impl Operandi {
 
     /// Each new press works on the last haul's result (UIC-78, #1932). Until
     /// then that one stays editable. False when it can't be kept.
-    fn keep_last_haul(&mut self, l: &Live) -> bool {
+    pub(crate) fn keep_last_haul(&mut self, l: &Live) -> bool {
         !l.applied || l.base == self.editor.scene || self.run_ok(Command::Continue)
     }
 
@@ -197,6 +203,7 @@ impl Operandi {
             target,
             through,
             up: 1.,
+            raises: None,
             clicked: 0.5,
             along: 1.,
             camera: self.camera.clone(),
@@ -428,12 +435,16 @@ impl Operandi {
                 offset += (start.y - pos.y) as f64 * gain * drag.up;
             }
             PolyHaulMode::Bevel => {
-                let way = if matches!(drag.target, HaulTarget::Polygon(_)) {
-                    (pos.x - start.x) as f64
+                let (right, up) = (f64::from(pos.x - start.x), f64::from(start.y - pos.y));
+                if let Some(shift) = drag.raises {
+                    // The inset stays.
+                    amount.shift = shift + up * SMALL_BEVEL * gain * drag.up;
+                } else if matches!(drag.target, HaulTarget::Polygon(_)) {
+                    // Right goes in, left goes out.
+                    (amount.inset, amount.shift) = (right * gain, 0.);
                 } else {
-                    (start.y - pos.y) as f64 * SMALL_BEVEL
-                };
-                amount.inset = (way * gain).max(0.);
+                    amount.inset = (up * SMALL_BEVEL * gain).max(0.);
+                }
             }
             // Right grows, left shrinks.
             PolyHaulMode::Scale => {

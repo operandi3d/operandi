@@ -4,7 +4,7 @@
 //! With no target (a typed value, or a drag that starts off the mesh),
 //! Offset, Extrude and Scale act on the selected polygons as below.
 //!
-//! * Offset: the selection moves along its normal (C1, `poly_haul_geometry`).
+//! * Offset: the selection moves along its normal (`offset_selection`).
 //! * Extrude: the same move with new side walls (C2).
 //! * Bevel: the edge under the pointer is chamfered by Inset (C3).
 //! * Scale: each selected polygon scales in its own plane about its centre
@@ -84,6 +84,8 @@ pub enum HaulTarget {
         polygon: u32,
     },
     Polygon(u32),
+    /// The selected polygons, by the handle on them.
+    Selection,
     /// Two points picked one after the other (Split).
     Points(u32, u32),
     /// A side of `polygon` and then the polygon itself (Split). Position runs
@@ -99,8 +101,10 @@ pub enum HaulTarget {
 pub struct HaulAmount {
     /// Offset and Extrude distance along the normal.
     pub offset: f64,
-    /// Bevel inset.
+    /// Bevel inset; below zero a polygon goes outward.
     pub inset: f64,
+    /// Bevel height of a polygon, along its normal.
+    pub shift: f64,
     /// Scale factor in the polygon's plane.
     pub scale: f64,
     /// Split position across the polygon, and Add Loop's along the picked
@@ -116,6 +120,7 @@ impl Default for HaulAmount {
         Self {
             offset: 0.,
             inset: 0.,
+            shift: 0.,
             scale: 1.,
             position: 0.5,
             vector: DVec3::ZERO,
@@ -125,9 +130,16 @@ impl Default for HaulAmount {
 
 /// Settings that stay from one haul to the next; each mode reads its own
 /// (whole tool, section 7).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct HaulOptions {
+    /// Bevel: rows of new polygons on each side of a polygon, and across an
+    /// edge.
+    pub segments: u32,
+    /// Bevel: selected neighbors go together, with one outline.
+    pub group: bool,
+    /// Bevel: a polygon's inset leaves a square at each corner.
+    pub square_corner: bool,
     /// Split: the side the cut starts on, counted on from the first.
     pub spin: u32,
     /// Add Loop: a second loop mirrored about the edge's middle.
@@ -137,6 +149,20 @@ pub struct HaulOptions {
     /// Slide: the edge stays and a copy of it moves. On a point the result's
     /// polygons aren't known (PHW-19).
     pub duplicate: bool,
+}
+
+impl Default for HaulOptions {
+    fn default() -> Self {
+        Self {
+            segments: 1,
+            group: true,
+            square_corner: false,
+            spin: 0,
+            both_sides: false,
+            at_middle: false,
+            duplicate: false,
+        }
+    }
 }
 
 impl crate::Parameters {
@@ -216,15 +242,15 @@ pub fn poly_haul_mode_with(
         };
         return super::poly_haul_pick::slide_copy(source, a, b, amount.vector);
     }
-    if let Some(result) = crate::deformers::poly_haul_pick::picked_geometry(
-        source, selected, mode, target, amount, weights,
+    if let Some(result) = super::poly_haul_pick::picked_geometry(
+        source, selected, mode, target, amount, options, weights,
     ) {
         return result;
     }
     let need_target = || "Poly Haul: start the drag on an element for this mode".to_string();
     match mode {
         PolyHaulMode::Offset => {
-            crate::poly_haul::poly_haul_weighted(source, selected, amount.offset, weights).map(keep)
+            super::poly_haul_pick::offset_selection(source, selected, amount.offset, weights)
         }
         PolyHaulMode::Extrude => {
             if selected.is_empty() {
@@ -276,7 +302,9 @@ pub fn poly_haul_mode_with(
             let HaulTarget::Edge(a, b) = target else {
                 return Err(need_target());
             };
-            super::poly_haul_falloff::bevel_edge(source, a, b, amount.inset, weights).map(keep)
+            let segments = options.segments;
+            super::poly_haul_falloff::bevel_edge(source, a, b, amount.inset, segments, weights)
+                .map(keep)
         }
         PolyHaulMode::Split => split(source, target, amount.position, options.spin),
         PolyHaulMode::AddLoop => Err(need_target()),

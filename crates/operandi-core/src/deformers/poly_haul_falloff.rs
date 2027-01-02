@@ -92,6 +92,7 @@ pub(super) fn bevel_edge(
     a: u32,
     b: u32,
     inset: f64,
+    segments: u32,
     weights: Option<&[f64]>,
 ) -> Result<Mesh> {
     if is_still(weights, a) && is_still(weights, b) {
@@ -99,7 +100,7 @@ pub(super) fn bevel_edge(
     }
     let edge = [(a, b)];
     let (mesh, strip) = crate::edge_bevel::edge_bevel_geometry_weighted(
-        source, &edge, inset, 1, 100., true, weights,
+        source, &edge, inset, segments, 100., true, weights,
     )?;
     let Some(still) = [a, b].into_iter().find(|&v| is_still(weights, v)) else {
         return Ok(mesh);
@@ -114,4 +115,18 @@ pub(super) fn bevel_edge(
         return Ok(mesh);
     }
     Ok(crate::edge_commands::weld(&mesh, &[(there, place)], "Poly Haul")?.0)
+}
+
+/// The falloff `weights` of `before`'s points, for the points of `after`, the
+/// same mesh with one side hauled. A point still in its place keeps its weight;
+/// one that moved goes by its number; a new one counts whole.
+pub(crate) fn weights_after(before: &Mesh, weights: &[f64], after: &Mesh) -> Vec<f64> {
+    let place = |p: &DVec3| p.to_array().map(f64::to_bits);
+    let known: std::collections::HashMap<_, _> =
+        before.vertices.iter().map(place).zip(weights).collect();
+    let weight = |(v, p): (usize, &DVec3)| {
+        let found = known.get(&place(p)).copied().or(weights.get(v));
+        found.copied().unwrap_or(1.)
+    };
+    after.vertices.iter().enumerate().map(weight).collect()
 }

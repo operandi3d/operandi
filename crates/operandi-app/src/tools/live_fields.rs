@@ -1828,7 +1828,34 @@ fn poly_haul_mode_fields(p: &Parameters, f: &mut Form) {
                 |p| p.poly_haul_amount.inset,
                 |p, v| p.poly_haul_amount.inset = v,
             );
-            f.field(inset.enabled_if(hauled, why));
+            let shift = dist(
+                "poly_haul_shift",
+                "Shift",
+                |p| p.poly_haul_amount.shift,
+                |p, v| p.poly_haul_amount.shift = v,
+            );
+            f.field(inset.enabled_if(hauled, why))
+                .field(shift.enabled_if(hauled, why))
+                .field(whole(
+                    "poly_haul_segments",
+                    "Segments",
+                    (1., 1024.),
+                    "Segments is a whole number from 1 to 1024",
+                    |p| f64::from(p.poly_haul_options.segments),
+                    |p, v| p.poly_haul_options.segments = v,
+                ))
+                .field(check(
+                    "poly_haul_group",
+                    "Group",
+                    |p| p.poly_haul_options.group,
+                    |p, v| p.poly_haul_options.group = v,
+                ))
+                .field(check(
+                    "poly_haul_square_corner",
+                    "Square Corner",
+                    |p| p.poly_haul_options.square_corner,
+                    |p, v| p.poly_haul_options.square_corner = v,
+                ));
         }
         M::Scale => {
             f.field(amount(

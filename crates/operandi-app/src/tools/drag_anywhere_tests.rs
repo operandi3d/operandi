@@ -538,6 +538,98 @@ fn poly_haul_loops_follow_the_pointer() {
     }
 }
 
+/// A rig in `mode` seen at an angle, so a polygon's arrow shows.
+fn turned_haul_rig(mode: operandi_core::PolyHaulMode) -> (Rig, Pos2) {
+    let (mut rig, _) = haul_rig(mode);
+    rig.a.camera.view = View::Perspective;
+    (rig.a.camera.yaw, rig.a.camera.pitch) = (0.4, 0.6);
+    rig.frame(vec![]);
+    let middle = DVec3::new(1.5, 1.5, 0.);
+    let at = rig.a.camera.project(middle, rig.a.viewport_rect).unwrap().0;
+    (rig, at)
+}
+
+/// After an inset the arrow on the polygon sets its height: the same haul, the
+/// inset kept. A drag to the left goes outward.
+#[test]
+fn poly_haul_bevel_has_a_height_arrow() {
+    let (mut rig, at) = turned_haul_rig(operandi_core::PolyHaulMode::Bevel);
+    let r = rig.a.viewport_rect;
+    assert!(rig.a.handles(r).is_empty());
+    rig.drag(at, vec2(24., 0.));
+    let inset = rig.params().poly_haul_amount.inset;
+    assert!(inset > 0. && rig.params().poly_haul_amount.shift == 0.);
+    let arrow = rig.a.handles(r);
+    let [(_, from, to, _)] = arrow.as_slice() else {
+        panic!("{arrow:?}");
+    };
+    let way = *to - *from;
+    rig.drag(*from + way / 2., way);
+    let amount = rig.params().poly_haul_amount;
+    assert!(
+        amount.inset == inset && amount.shift > 0.,
+        "{}",
+        rig.a.status
+    );
+    let mesh = &rig.a.editor.scene.active().unwrap().mesh;
+    assert_eq!((mesh.vertices.len(), mesh.faces.len()), (20, 13));
+    let high = mesh.vertices.iter().filter(|p| p.z == amount.shift).count();
+    assert_eq!(high, 4);
+    // A press on the polygon itself is a new haul, outward this time.
+    let at = rig.a.camera.project(mesh.center(4), r).unwrap().0;
+    rig.drag(at, vec2(-24., 0.));
+    let amount = rig.params().poly_haul_amount;
+    assert!(amount.inset < 0. && amount.shift == 0.);
+    assert_eq!(rig.a.editor.scene.active().unwrap().mesh.faces.len(), 17);
+}
+
+/// With Select Through on the arrow hauls the selected polygons, and a press
+/// on the mesh only selects, in every mode.
+#[test]
+fn poly_haul_selects_through() {
+    use operandi_core::PolyHaulMode as M;
+    let counts = |rig: &Rig| {
+        let mesh = &rig.a.editor.scene.active().unwrap().mesh;
+        (mesh.vertices.len(), mesh.faces.len())
+    };
+    for (mode, made) in [(M::Offset, 15), (M::Extrude, 15), (M::Bevel, 15)] {
+        let (mut rig, _) = turned_haul_rig(mode);
+        let r = rig.a.viewport_rect;
+        rig.a.selection_preferences.select_through = true;
+        assert!(rig.a.handles(r).is_empty(), "nothing selected");
+        let on = |rig: &Rig, x: f64| {
+            let p = DVec3::new(x, 1.5, 0.);
+            rig.a.camera.project(p, r).unwrap().0
+        };
+        let (first, second) = (on(&rig, 1.5), on(&rig, 2.5));
+        rig.drag(first, Vec2::ZERO);
+        drag_with(
+            &mut rig,
+            second,
+            Vec2::ZERO,
+            PointerButton::Primary,
+            Modifiers::SHIFT,
+        );
+        assert_eq!(counts(&rig), (16, 9), "{mode:?}: {}", rig.a.status);
+        assert_eq!(rig.a.editor.scene.selection.faces.len(), 2, "{mode:?}");
+        assert_eq!(rig.params().poly_haul_mode, mode);
+        let arrow = rig.a.handles(r);
+        let [(_, from, to, _)] = arrow.as_slice() else {
+            panic!("{mode:?} {arrow:?}");
+        };
+        rig.drag(from.lerp(*to, 0.5), *to - *from);
+        assert_eq!(counts(&rig).1, made, "{mode:?}: {}", rig.a.status);
+    }
+    for mode in [M::Scale, M::Split, M::AddLoop, M::Remove, M::Tear, M::Slide] {
+        let (mut rig, at) = turned_haul_rig(mode);
+        rig.a.selection_preferences.select_through = true;
+        rig.drag(at, vec2(20., 0.));
+        assert_eq!(counts(&rig), (16, 9), "{mode:?}");
+        assert!(!rig.a.editor.scene.selection.faces.is_empty(), "{mode:?}");
+        assert_eq!(rig.params().poly_haul_mode, mode);
+    }
+}
+
 /// Another mode keeps the last haul and the next drag works on it.
 #[test]
 fn poly_haul_keeps_the_haul_when_the_mode_changes() {

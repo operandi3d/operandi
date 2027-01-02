@@ -32,6 +32,12 @@ Ids are the whole-tool spec's (2027-01-01, v2). Older entries: Q-PH in
   six-sided prism gave no loop in the reference; ours goes round the six sides.
 - **PHW-19 (open).** Slide with Duplicate on a point gives one more point and three more
   polygons: which polygon is cut, and how? Only edges are copied here.
+- **PHW-20 (open).** Scale's two handles scale a polygon along one direction: which
+  directions on a polygon that doesn't face straight up? Not built.
+- **PHW-2 (open).** The setting for Push Angle Limit waits for why 45 degrees slides the
+  corners and 15 doesn't; it is fixed at 1 degree, the default.
+- **PHW-4 (open).** Falloff Mode waits for how Group and Polygon differ on several
+  polygons; hauls go by Vertex.
 - **PHW-1 (open).** Typing an amount after a drag reshapes the last haul here, as Offset
   always did.
 - **Q-PH-1932G (open).** Split on a second corner that shares no polygon with the first, or
