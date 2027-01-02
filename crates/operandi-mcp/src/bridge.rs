@@ -215,6 +215,12 @@ fn lesson_schema() -> Value {
             "why": {"type": "string", "description": "Why, or what they will see."},
             "short": {"type": "string", "description": "The short version of this step and the ones before it back to the last short; the last step needs one."},
             "at": {"type": "string", "description": "What to point at: a command, or 3D View."},
+            "mark": mark_schema(),
+            "mouse": {"type": "object", "description": "What the hand does in the 3D view, which Show Me plays with a drawn pointer. Only for a drag, or a click with a key held; it starts at mark, else in the middle of the view. Give show about ten small steps, spread over the drag.", "properties": {
+                "drag": {"type": "string", "description": "up, down, left, right, or two of them: \"up right\"."},
+                "hold": {"type": "array", "items": {"enum": ["Shift", "Ctrl", "Alt"]}},
+                "button": {"enum": ["left", "right", "middle"]}
+            }, "additionalProperties": false},
             "show": {"type": "array", "items": {"type": "string"}, "description": "Command lines that carry the step out."},
             "done": done,
             "hints": {"type": "array", "description": "What to say when something is off; the first whose if holds shows.", "items": {"type": "object", "properties": {"if": done, "say": {"type": "string"}}, "required": ["if", "say"], "additionalProperties": false}}
@@ -222,13 +228,25 @@ fn lesson_schema() -> Value {
     }, "required": ["title", "about", "scene", "goal", "finished", "steps"], "additionalProperties": false})
 }
 
+/// A spot in the 3D view, for a lesson's step and `help_point`.
+fn mark_schema() -> Value {
+    json!({"type": "object", "description": "One exact spot in the 3D view to ring instead of the whole view; only with 3D View. Give one of these. It follows the view and the mesh.", "minProperties": 1, "maxProperties": 1, "properties": {
+        "polygon": {"type": "integer", "minimum": 0, "description": "A polygon of the active mesh, counted from 0."},
+        "edge": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 2, "maxItems": 2, "description": "An edge of the active mesh, by its two points."},
+        "point": {"type": "integer", "minimum": 0},
+        "item": {"type": "string", "description": "An item, by name."},
+        "handle": {"type": "string", "description": "A handle that shows now, by the name its tooltip shows, e.g. Inset. Of several with one name it is the top one; \"Size 2\" is the one below it. A name that isn't there gets the names that are."}
+    }, "additionalProperties": false})
+}
+
 fn help_point_definition() -> Value {
     def(
         "help_point",
-        "Running app only: show the person where a command is, for questions like \"where is the bevel tool?\". Opens its tool bar tab, scrolls to the button and rings it; a command with no button on show gets its menu path or key in words on the 3D view. Runs nothing. The ring stays until the person's next click or key, at most 90 seconds. Answers once it points: ringed, tool_bar_tab, and said (the words, when there is no button to ring).",
+        "Running app only: show the person where a command is, for questions like \"where is the bevel tool?\". Opens its tool bar tab, scrolls to the button and rings it; a command with no button on show gets its menu path or key in words on the 3D view. With mark it rings one polygon, edge, point, item or handle in the 3D view instead. Runs nothing. The ring stays until the person's next click or key, at most 90 seconds. Answers once it points: ringed, marked (whether the mark was in view), tool_bar_tab, and said (the words, when there is no button to ring).",
         json!({"type": "object", "properties": {
-                    "command": {"type": "string", "description": "A command as command_help or app_command names it, e.g. \"Bevel\", \"Falloff Linear\", a kit's own command, or \"3D View\" for the view."}
-                }, "required": ["command"], "additionalProperties": false}),
+                    "command": {"type": "string", "description": "A command as command_help or app_command names it, e.g. \"Bevel\", \"Falloff Linear\", a kit's own command, or \"3D View\" for the view."},
+                    "mark": mark_schema()
+                }, "description": "command, mark or both.", "additionalProperties": false}),
     )
 }
 

@@ -10,6 +10,8 @@
 use crate::app_menu::{Action, Entry, Menu, action_line};
 use crate::form::command_form::{Form, FormRef};
 use crate::toolbox::{Category, ToolSet};
+use crate::window_layout::ghost_pointer::{self, ease};
+use crate::window_layout::lesson_mark::Mark;
 use crate::window_layout::mode_bar_overflow::ModeBarPart;
 use crate::*;
 use std::collections::VecDeque;
@@ -26,6 +28,8 @@ const STAYS_LONG: f64 = 90.;
 const BEATS: f64 = 1.8;
 const ROOM: f32 = 4.;
 const DARKER: u8 = 90;
+/// On a menu path in a lesson, the pointer rests on each name this long.
+const HOP: f64 = 0.7;
 /// Sub-forms nest at most this deep, so a form holding itself stops.
 const MAX_DEPTH: usize = 8;
 /// The 3D view: not a command, but a lesson's steps happen there.
@@ -58,6 +62,16 @@ struct Looking {
     section: Option<String>,
     over: bool,
     stays: f64,
+    /// The rest of the window goes darker.
+    darker: bool,
+    /// The command's key, said beside the ring.
+    key: Option<String>,
+    /// The spot in the 3D view, and whether it was there at some point.
+    mark: Option<Mark>,
+    marked: bool,
+    /// Asked for by a lesson, whose pointer goes along the menu path.
+    lesson: bool,
+    path: Vec<String>,
 }
 
 /// What makes two command lines the same command.
@@ -109,13 +123,34 @@ impl Operandi {
             section: None,
             over: false,
             stays: STAYS,
+            darker: true,
+            key: self
+                .shortcut_binding(line)
+                .map(|key| input::display_chord(key)),
+            mark: None,
+            marked: false,
+            lesson: false,
+            path: Vec::new(),
         });
     }
 
-    /// As `show_where`, for someone who isn't looking at the window yet.
-    pub(crate) fn show_where_for_long(&mut self, line: &str) {
+    /// As `show_where`, for a lesson's step: it stays until the next press or
+    /// key. While the step is being `shown`, the window keeps its light.
+    pub(crate) fn show_where_in_lesson(&mut self, line: &str, mark: Option<Mark>, shown: bool) {
         self.show_where(line, line);
         if let Some(on) = &mut self.show_where.0 {
+            on.mark = mark;
+            on.stays = f64::INFINITY;
+            on.lesson = true;
+            on.darker = !shown;
+        }
+    }
+
+    /// As `show_where`, for someone who isn't looking at the window yet.
+    pub(crate) fn show_where_for_long(&mut self, line: &str, mark: Option<Mark>) {
+        self.show_where(line, line);
+        if let Some(on) = &mut self.show_where.0 {
+            on.mark = mark;
             on.stays = STAYS_LONG;
         }
     }
@@ -129,6 +164,7 @@ impl Operandi {
         Some(serde_json::json!({
             "command": on.line,
             "ringed": on.words.is_none(),
+            "marked": on.mark.as_ref().map(|_| on.marked),
             "tool_bar_tab": in_tab.then(|| self.tab_name(tab)),
             "said": on.words,
         }))
@@ -214,17 +250,42 @@ impl Operandi {
             }
         } else {
             let left = on.stays + 0.1 - (now(ctx) - on.since.unwrap_or_default());
-            ctx.request_repaint_after(std::time::Duration::from_secs_f64(left.max(0.)));
+            if left.is_finite() {
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64(left.max(0.)));
+            }
         }
         on.seen = false;
         if let Some(words) = &on.words {
-            show_words(ctx, self.viewport_rect, words);
+            let since = on.since.unwrap_or_default();
+            if !on.lesson || !show_path(ctx, self.viewport_rect, &on.path, since) {
+                show_words(ctx, self.viewport_rect, words);
+            }
         } else if on.line == VIEW && self.viewport_rect.is_positive() {
             on.seen = true;
-            let since = *on.since.get_or_insert_with(|| now(ctx));
-            ring(ctx, self.viewport_rect.shrink(ROOM + 2.), since);
+            on.since.get_or_insert_with(|| now(ctx));
+            self.show_view(ctx, &mut on);
         }
         self.show_where.0 = Some(on);
+    }
+
+    /// Rings the 3D view, or the spot in it. A spot that is gone once the
+    /// step was done leaves nothing behind.
+    fn show_view(&self, ctx: &Context, on: &mut Looking) {
+        let (r, since) = (self.viewport_rect, on.since.unwrap_or_default());
+        let spot = on.mark.as_ref().and_then(|mark| self.mark_spot(mark, r));
+        let Some(spot) = spot else {
+            if !on.marked {
+                ring(ctx, r.shrink(ROOM + 2.), since, on);
+            }
+            return;
+        };
+        on.marked = true;
+        let painter = painter(ctx);
+        if on.darker {
+            darken(&painter, ctx.content_rect(), r);
+        }
+        let color = ctx.style().visuals.selection.bg_fill;
+        spot.draw(&painter.with_clip_rect(r), beat(ctx, since), color);
     }
 
     fn next_place(&mut self, ctx: &Context, on: &mut Looking) {
@@ -239,7 +300,10 @@ impl Operandi {
         }
         let menus = self.menu_model(ctx);
         let words = match menus.iter().find_map(|menu| menu_path(menu, &on.wanted)) {
-            Some(path) => format!("{} is in the menus: {path}", on.name),
+            Some(path) => {
+                on.path = path.split(" > ").map(str::to_owned).collect();
+                format!("{} is in the menus: {path}", on.name)
+            }
             None => match (&on.home, self.shortcut_binding(&on.line)) {
                 (Some(home), _) => format!(
                     "{} is with the {home} tools, but not in the mode you are in now",
@@ -256,6 +320,17 @@ impl Operandi {
         self.status = words.clone();
         on.words = Some(words);
         on.since = Some(now(ctx));
+    }
+
+    /// While a lesson looks for its command or goes along its menu path:
+    /// how long that still takes, or a moment to look again.
+    pub(crate) fn menu_tour_left(&self, ctx: &Context) -> Option<f64> {
+        let on = self.show_where.0.as_ref().filter(|on| on.lesson)?;
+        let Some(since) = on.since else {
+            return Some(0.05);
+        };
+        let left = since + on.path.len() as f64 * HOP - now(ctx);
+        (!on.path.is_empty() && left > 0.).then_some(left)
     }
 
     /// Whether a button is being looked for, so closed sections draw open.
@@ -321,7 +396,7 @@ impl Operandi {
             return;
         }
         let since = *on.since.get_or_insert_with(|| now(ui.ctx()));
-        ring(ui.ctx(), rect, since);
+        ring(ui.ctx(), rect, since, on);
     }
 }
 
@@ -341,16 +416,15 @@ fn menu_path(menu: &Menu, wanted: &str) -> Option<String> {
     Some(format!("{} > {found}", menu.title))
 }
 
-fn painter(ctx: &Context) -> egui::Painter {
+pub(crate) fn painter(ctx: &Context) -> egui::Painter {
     ctx.layer_painter(egui::LayerId::new(
         egui::Order::Tooltip,
         Id::new("show-me-where"),
     ))
 }
 
-fn ring(ctx: &Context, rect: Rect, since: f64) {
-    let (painter, all) = (painter(ctx), ctx.content_rect());
-    let hole = rect.expand(ROOM);
+/// Darkens `all` but for `hole`.
+fn darken(painter: &egui::Painter, all: Rect, hole: Rect) {
     let darker = Color32::from_black_alpha(DARKER);
     for side in [
         Rect::from_min_max(all.min, pos2(all.right(), hole.top())),
@@ -368,17 +442,95 @@ fn ring(ctx: &Context, rect: Rect, since: f64) {
             painter.rect_filled(side, 0., darker);
         }
     }
+}
+
+/// How far out the ring is: it beats at first.
+fn beat(ctx: &Context, since: f64) -> f32 {
     let age = now(ctx) - since;
-    let out = if age < BEATS {
+    if age < BEATS {
         ctx.request_repaint();
         let beat = (age / BEATS * 3. * std::f64::consts::PI).sin().abs();
         (beat * 6. * (1. - age / BEATS)) as f32
     } else {
         0.
-    };
+    }
+}
+
+fn ring(ctx: &Context, rect: Rect, since: f64, on: &Looking) {
+    let (painter, all) = (painter(ctx), ctx.content_rect());
+    let hole = rect.expand(ROOM);
+    if on.darker {
+        darken(&painter, all, hole);
+    }
+    let out = beat(ctx, since);
     let color = ctx.style().visuals.selection.bg_fill;
     let stroke = Stroke::new(2.5_f32, color);
     painter.rect_stroke(hole.expand(out), 4., stroke, StrokeKind::Outside);
+    if let Some(key) = &on.key {
+        show_key(&painter, hole, all, key);
+    }
+}
+
+/// The command's key, under the ring, or over it at the window's bottom.
+fn show_key(painter: &egui::Painter, ring: Rect, all: Rect, key: &str) {
+    let size = ghost_pointer::label_size(painter, key);
+    let gap = ROOM * 2.;
+    let top = if ring.bottom() + gap + size.y < all.bottom() {
+        ring.bottom() + gap
+    } else {
+        ring.top() - gap - size.y
+    };
+    let left = (ring.center().x - size.x / 2.).clamp(
+        all.left() + ROOM,
+        (all.right() - size.x - ROOM).max(all.left() + ROOM),
+    );
+    ghost_pointer::label(painter, pos2(left, top), key, true, 1.);
+}
+
+/// The menu path as a row of names, with the pointer going along them once.
+/// False when there is none, or no room for it.
+fn show_path(ctx: &Context, view: Rect, path: &[String], since: f64) -> bool {
+    let painter = painter(ctx);
+    let gap = 16.;
+    let sizes: Vec<Vec2> = path
+        .iter()
+        .map(|name| ghost_pointer::label_size(&painter, name))
+        .collect();
+    let width = sizes.iter().map(|size| size.x + gap).sum::<f32>() - gap;
+    if path.is_empty() || width > view.width() - gap * 2. {
+        return false;
+    }
+    let age = now(ctx) - since;
+    let mut left = view.center().x - width / 2.;
+    let top = view.top() + 72.;
+    let mut stops = Vec::new();
+    for (i, (name, size)) in path.iter().zip(&sizes).enumerate() {
+        let lit = age >= (i as f64 + 0.5) * HOP;
+        ghost_pointer::label(&painter, pos2(left, top), name, lit, 1.);
+        stops.push(pos2(left + size.x / 2., top + size.y * 0.6));
+        left += size.x + gap;
+        if i + 1 < path.len() {
+            let (x, y) = (left - gap / 2., top + size.y / 2.);
+            let stroke = Stroke::new(1.5_f32, theme::text());
+            painter.line_segment([pos2(x - 2., y - 4.), pos2(x + 2., y)], stroke);
+            painter.line_segment([pos2(x + 2., y), pos2(x - 2., y + 4.)], stroke);
+        }
+    }
+    let over = path.len() as f64 * HOP;
+    if age < over {
+        let hop = (age / HOP) as usize;
+        let to = stops[hop];
+        let from = if hop == 0 {
+            to + vec2(-60., 90.)
+        } else {
+            stops[hop - 1]
+        };
+        // It gets there in the first half, clicks, and rests.
+        let at = from.lerp(to, ease((age / HOP - hop as f64) * 2.));
+        ghost_pointer::draw(&painter, at, age >= (hop as f64 + 0.5) * HOP, 1.);
+        ctx.request_repaint();
+    }
+    true
 }
 
 fn show_words(ctx: &Context, view: Rect, words: &str) {

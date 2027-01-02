@@ -264,6 +264,30 @@ impl Operandi {
         self.bend_curve_hit(&b, pos, r).map(BoxPart::Curve)
     }
 
+    /// Where DForm's handles can be grabbed.
+    pub(super) fn bend_box_places(&self, r: Rect) -> Vec<Pos2> {
+        let Some(b) = self.shown_bend() else {
+            return Vec::new();
+        };
+        let mut places: Vec<Pos2> = self
+            .bend_box_ball(&b, r)
+            .and_then(|at| self.on_screen(at, r))
+            .into_iter()
+            .collect();
+        for i in 0..b.options.rings.list.len() {
+            let size = self.bend_size_square(&b, i, r);
+            let points = size.into_iter().chain([b.ring_middle(i)]);
+            places.extend(points.filter_map(|at| self.on_screen(at, r)));
+            let on_line = |at: &Pos2| self.bend_box_hit(*at, r) == Some(BoxPart::Turn(i));
+            places.extend(self.bend_box_ring(&b, i, r).into_iter().find(on_line));
+        }
+        let curve = self.bend_curve(&b, r).into_iter().map(|(_, at)| at);
+        let mut free =
+            curve.filter(|at| matches!(self.bend_box_hit(*at, r), Some(BoxPart::Curve(_))));
+        places.extend(free.next());
+        places
+    }
+
     /// UIC-05: what dragging the handle under the pointer does.
     pub(crate) fn bend_box_tooltip(&self, pos: Pos2, r: Rect) -> Option<HandleTip> {
         let part = self.bend_box_hit(pos, r)?;

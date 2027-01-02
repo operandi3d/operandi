@@ -314,6 +314,8 @@ mod curve_generator;
 mod curve_in_mesh_tools_1868;
 #[path = "curve_point_delete.rs"]
 mod curve_point_delete;
+#[path = "curve_render.rs"]
+mod curve_render;
 #[path = "cycles_outputs.rs"]
 mod cycles_outputs;
 #[path = "cylinder_quad_grid.rs"]

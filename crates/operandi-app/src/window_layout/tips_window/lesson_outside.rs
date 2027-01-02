@@ -235,6 +235,7 @@ impl Operandi {
                 "text": self.words(&step.text),
                 "why": self.words(&step.why),
                 "at": step.at,
+                "mark": step.mark,
             })
         });
         json!({

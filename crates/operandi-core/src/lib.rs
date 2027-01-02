@@ -90,9 +90,9 @@ pub use align_tools::{
 #[allow(unused_imports)]
 pub use curve_tools::{
     contour, curve_boolean, curve_boolean_open, curve_commands, curve_convert, curve_edge_pieces,
-    curve_edit, curve_fit, curve_ops, curve_pieces, curve_tool_samples, curves, edges_to_curves,
-    outward, patch, patch_live, path_tools, pen, pen_interactive, ring_shape, sketch,
-    sketch_extrude, solid_sketch_editor, solid_sketch_store, solid_sketch_symmetry, spiral,
+    curve_edit, curve_fit, curve_ops, curve_pieces, curve_tool_samples, curve_tubes, curves,
+    edges_to_curves, outward, patch, patch_live, path_tools, pen, pen_interactive, ring_shape,
+    sketch, sketch_extrude, solid_sketch_editor, solid_sketch_store, solid_sketch_symmetry, spiral,
     spiral_shape, text, topology_pen,
 };
 mod commands;
@@ -218,9 +218,9 @@ pub(crate) use render::environment_channels;
 pub use render::ocio_config;
 #[allow(unused_imports)]
 pub use render::{
-    backdrop, bake_items, camera_light, camera_light_defaults, camera_props, displaced_mesh,
-    environment, image_sequence, light_path_expressions, locator, locator_shape, motion_blur,
-    per_light_outputs, photometry, physical_sun, post_effects, render_camera_channel,
+    backdrop, bake_items, camera_light, camera_light_defaults, camera_props, curve_render,
+    displaced_mesh, environment, image_sequence, light_path_expressions, locator, locator_shape,
+    motion_blur, per_light_outputs, photometry, physical_sun, post_effects, render_camera_channel,
     render_channels, render_outputs, render_passes, render_settings, sky_placement,
 };
 pub mod shots;

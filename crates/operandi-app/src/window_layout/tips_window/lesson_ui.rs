@@ -12,7 +12,7 @@ use crate::*;
 pub(super) const TOP_ROW: f32 = 34.;
 const GAP: f32 = 8.;
 const TITLE_SIZE: f32 = 18.;
-const TEXT_SIZE: f32 = 14.;
+pub(super) const TEXT_SIZE: f32 = 14.;
 /// The tick, or the step's number.
 const MARK: f32 = 18.;
 const ROUND: f32 = 4.;
@@ -72,11 +72,18 @@ impl Operandi {
         with_keys(text, |action| self.tip_key(action))
     }
 
-    fn lesson_list(&self, ui: &mut Ui) -> Option<Play> {
+    fn lesson_list(&mut self, ui: &mut Ui) -> Option<Play> {
         let mut did = None;
+        let completed = self.completed_lessons();
         for (i, lesson) in self.tips.lessons.usable() {
             card(ui, theme::control(), |ui| {
-                text(ui, &self.words(&lesson.title), TEXT_SIZE, theme::text());
+                ui.horizontal_top(|ui| {
+                    if completed.contains(&lesson.id) {
+                        let (mark, _) = ui.allocate_exact_size(Vec2::splat(MARK), Sense::hover());
+                        tick(ui, mark);
+                    }
+                    text(ui, &self.words(&lesson.title), TEXT_SIZE, theme::text());
+                });
                 text(ui, &self.words(&lesson.goal), SMALL, theme::weak_text());
                 let start = ui.button("Start Lesson");
                 record("start", start.rect);
@@ -110,8 +117,8 @@ impl Operandi {
         if detail == Detail::Goal {
             text(ui, &self.words(&lesson.goal), TEXT_SIZE, theme::text());
         }
-        self.lesson_lines(ui, lesson, detail, on.step());
         let here = self.in_lesson(on);
+        did = did.or(self.lesson_lines(ui, lesson, detail, on.step(), here));
         let hint = on
             .hint
             .as_deref()
@@ -121,13 +128,20 @@ impl Operandi {
         }
         if on.finished() {
             ui.add_space(GAP);
-            text(ui, &self.words(&lesson.finished), TEXT_SIZE, theme::text());
+            self.lesson_end(ui, on);
         } else if !on.note.is_empty() {
             text(ui, on.note, TEXT_SIZE, theme::text());
         }
+        let next = on.finished().then(|| self.next_lesson(on)).flatten();
         let buttons = ui.horizontal_wrapped(|ui| {
-            let mut add = |ui: &mut Ui, name, tip, on: bool, play| {
-                let why = unless(on, "What is left is already being shown");
+            let mut add = |ui: &mut Ui, name, tip: &str, on: bool, play| {
+                let why = unless(
+                    on,
+                    match play {
+                        Play::GoTo(_) => "This is the first step",
+                        _ => "What is left is already being shown",
+                    },
+                );
                 let button = ui.gated(why, Button::new(name)).on_hover_text(tip);
                 record(name, button.rect);
                 if button.clicked() {
@@ -138,6 +152,10 @@ impl Operandi {
                 let tip = "Opens the lesson's practice scene again";
                 add(ui, "Back to Practice", tip, true, Play::Return);
             } else if on.finished() {
+                if let Some((place, title)) = &next {
+                    let tip = format!("Starts \"{}\"", self.words(title));
+                    add(ui, "Next Lesson", &tip, true, Play::Start(*place));
+                }
                 let tip = "Starts this lesson from the beginning";
                 add(ui, "Do It Again", tip, true, Play::Again);
             } else if on.showing() {
@@ -146,17 +164,28 @@ impl Operandi {
                 add(ui, "Next Step", tip, more, Play::ShowNext);
                 let tip = "Shows all the steps that are left, then undoes them";
                 add(ui, "Show the Rest", tip, more, Play::ShowRest);
+                let tip = "Puts the scene back, for you to do the step";
+                add(ui, "My Turn", tip, true, Play::MyTurn);
             } else {
                 let tip = "Points at where this step happens";
                 add(ui, "Show Me Where", tip, true, Play::ShowWhere);
                 let tip = "Does this step once for you to see, then undoes it";
                 add(ui, "Show Me", tip, true, Play::ShowMe);
+                let tip = "Goes back to how the scene was before the step you did last";
+                let back = Play::GoTo(on.done.saturating_sub(1));
+                add(ui, "Previous Step", tip, on.done > 0, back);
                 let tip = "Does this step for you and goes on to the next";
                 add(ui, "Skip Step", tip, true, Play::Skip);
             }
             let tip = "Closes the practice scene and goes back to yours";
-            add(ui, "Stop Lesson", tip, true, Play::Stop);
+            let name = if on.finished() {
+                "Back to My Scene"
+            } else {
+                "Stop Lesson"
+            };
+            add(ui, name, tip, true, Play::Stop);
         });
+        self.keep_in_view(ui, on, buttons.response.rect);
         let main = ui.ctx().viewport_id() == egui::ViewportId::ROOT;
         let own = main && on.showing();
         self.tips.lessons.controls = own.then_some(buttons.response.rect);
@@ -169,8 +198,36 @@ impl Operandi {
         did
     }
 
-    /// The steps, with a tick on those done and the one to do now lit.
-    fn lesson_lines(&self, ui: &mut Ui, lesson: &Lesson, detail: Detail, done: usize) {
+    /// Scrolls the page to its buttons when its words have changed, so they
+    /// never end up under the edge of a low panel.
+    fn keep_in_view(&mut self, ui: &mut Ui, on: &Playing, buttons: Rect) {
+        #[cfg(test)]
+        {
+            self.tips.lessons.page = Some(ui.clip_rect());
+        }
+        let shows = (on.step(), on.showing(), on.hint.is_some(), on.note);
+        let id = Id::new("lesson page shows");
+        let before = ui.data_mut(|d| {
+            let before = d.get_temp(id);
+            d.insert_temp(id, shows);
+            before
+        });
+        if before != Some(shows) {
+            ui.scroll_to_rect_animation(buttons, None, egui::style::ScrollAnimation::none());
+        }
+    }
+
+    /// The steps, with a tick on those done and the one to do now lit. A
+    /// click on another goes to it.
+    fn lesson_lines(
+        &self,
+        ui: &mut Ui,
+        lesson: &Lesson,
+        detail: Detail,
+        done: usize,
+        here: bool,
+    ) -> Option<Play> {
+        let mut did = None;
         ui.spacing_mut().item_spacing.y = 2.;
         let mut first = 0;
         for (
@@ -183,8 +240,13 @@ impl Operandi {
         ) in lesson.lines(detail).into_iter().enumerate()
         {
             let now = (first..=last).contains(&done);
+            let id = ui.id().with(("lesson step", n));
+            let other = here && !now;
+            let hovered = ui.ctx().read_response(id).is_some_and(|r| r.hovered());
             let fill = if now {
                 theme::control()
+            } else if other && hovered {
+                theme::control().gamma_multiply(0.5)
             } else {
                 Color32::TRANSPARENT
             };
@@ -193,7 +255,7 @@ impl Operandi {
             } else {
                 theme::text()
             };
-            card(ui, fill, |ui| {
+            let row = card(ui, fill, |ui| {
                 ui.horizontal_top(|ui| {
                     let (mark, _) = ui.allocate_exact_size(Vec2::splat(MARK), Sense::hover());
                     if done > last {
@@ -212,29 +274,48 @@ impl Operandi {
                     });
                 });
             });
+            record(STEP_ROW, row);
+            if other {
+                let tip = if first < done {
+                    "Goes back to this step"
+                } else {
+                    "Does the steps before this one for you"
+                };
+                if ui
+                    .interact(row, id, Sense::click())
+                    .on_hover_text(tip)
+                    .clicked()
+                {
+                    did = Some(Play::GoTo(first));
+                }
+            }
             first = last + 1;
         }
         ui.spacing_mut().item_spacing.y = GAP;
+        did
     }
 }
 
 const SMALL: f32 = 13.;
+/// What a step's row is called in `RECTS`.
+pub(super) const STEP_ROW: &str = "step";
 
-fn text(ui: &mut Ui, words: &str, size: f32, ink: Color32) {
+pub(super) fn text(ui: &mut Ui, words: &str, size: f32, ink: Color32) {
     ui.add(egui::Label::new(egui::RichText::new(words).size(size).color(ink)).wrap());
 }
 
 /// A rounded box as wide as the page.
-fn card(ui: &mut Ui, fill: Color32, inside: impl FnOnce(&mut Ui)) {
+fn card(ui: &mut Ui, fill: Color32, inside: impl FnOnce(&mut Ui)) -> Rect {
     let frame = Frame::new()
         .fill(fill)
         .corner_radius(ROUND)
         .inner_margin(Margin::symmetric(8, 6));
-    frame.show(ui, |ui| {
+    let shown = frame.show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 4.;
         inside(ui);
     });
+    shown.response.rect
 }
 
 fn tick(ui: &Ui, area: Rect) {

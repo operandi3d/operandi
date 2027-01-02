@@ -20,14 +20,18 @@
 //!   2027-01-01): a list of them, and the one being played.
 //!
 //! `lesson.rs` holds the lessons (`assets/lessons`), `lesson_play.rs` plays
-//! them and `lesson_ui.rs` draws them.
+//! them, `lesson_steps.rs` goes back and forth in one, `lesson_end.rs` is
+//! what comes after the last step and `lesson_ui.rs` draws them.
 //!
 //! `tip.rs` holds the tips (`assets/tips`: one text file and one picture
 //! each) and `ui.rs` draws the window. What was seen is in `tips.json`
 //! (`report_bug_dialog::Tips`).
 mod lesson;
+mod lesson_end;
+mod lesson_mouse;
 mod lesson_outside;
 mod lesson_play;
+mod lesson_steps;
 #[cfg(test)]
 mod lesson_tests;
 mod lesson_ui;

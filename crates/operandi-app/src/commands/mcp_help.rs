@@ -3,6 +3,8 @@
 //! Show Me Where (`window_layout/show_where.rs`); a lesson handed over is
 //! checked in `window_layout/tips_window/lesson_outside.rs`.
 use super::mcp::check_keys;
+use crate::window_layout::lesson_mark::Mark;
+use crate::window_layout::show_where::VIEW;
 use crate::*;
 use serde_json::Value;
 use std::time::{Duration, Instant};
@@ -20,15 +22,33 @@ fn text<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
 impl Operandi {
     /// Starts pointing; `mcp_point_answer` says where.
     pub(super) fn mcp_help_point(&mut self, args: &Value) -> std::result::Result<Instant, String> {
-        check_keys("help_point", args, &["command"])?;
-        let command = text(args, "command").ok_or("help_point needs a command, e.g. \"Bevel\"")?;
-        if command != crate::window_layout::show_where::VIEW && !self.names_command(command) {
+        check_keys("help_point", args, &["command", "mark"])?;
+        let mark = match args.get("mark").filter(|mark| !mark.is_null()) {
+            Some(mark) => Some(self.read_mark(mark)?),
+            None => None,
+        };
+        let command = match (text(args, "command"), &mark) {
+            (None | Some(VIEW), Some(_)) => VIEW,
+            (Some(_), Some(_)) => return Err("a mark goes with the command \"3D View\"".into()),
+            (command, None) => command.ok_or("help_point needs a command, e.g. \"Bevel\"")?,
+        };
+        if command != VIEW && !self.names_command(command) {
             return Err(format!(
                 "\"{command}\" isn't a command; command_help lists them, and \"3D View\" is the view"
             ));
         }
-        self.show_where_for_long(command);
+        self.show_where_for_long(command, mark);
         Ok(Instant::now() + POINT_TIMEOUT)
+    }
+
+    /// A spot to point at, if the scene has it.
+    fn read_mark(&mut self, mark: &Value) -> std::result::Result<Mark, String> {
+        let mark = serde_json::from_value(mark.clone())
+            .map_err(|e| format!("the mark doesn't read: {e}"))?;
+        match self.mark_unfit(&mark) {
+            Some(why) => Err(format!("it can't be marked: {why}")),
+            None => Ok(mark),
+        }
     }
 
     pub(super) fn mcp_point_answer(&self, deadline: Instant) -> Option<Answer> {

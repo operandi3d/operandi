@@ -327,13 +327,19 @@ words on the 3D view. It runs nothing. It answers once it points (`ringed`,
 `tool_bar_tab`, `said`), and the ring stays until the person's next click or
 key, at most 90 seconds.
 
+With `mark` it rings one exact spot in the 3D view instead: a `polygon`, `edge`
+(its two points), `point`, `item` (by name) or `handle` (by the name its tooltip
+shows). `marked` says whether the spot was in view; if not, the whole view is
+ringed. A spot that isn't there is refused, and for a handle the answer lists the
+ones that are. A lesson's step takes the same `mark` beside `"at": "3D View"`.
+
 `lesson` plays an interactive lesson in the Tips window or panel, in a practice
 scene of its own. `play` takes `about` (a command with a built-in lesson) or
 `lesson` (one you wrote, as
 [the lesson README](../crates/operandi-app/assets/lessons/README.md) says).
 `status` says how far the person got, so "I'm stuck" is enough for you to help:
 `step` is the one to do now (`number`, `text` and `why` as they read them, and
-`at`, which `help_point` takes), then `steps_done`, `not_so_yet` (what the step
+`at` and `mark`, which `help_point` takes), then `steps_done`, `not_so_yet` (what the step
 still lacks) and `hint`. Once it is over, it says how the `last` one went.
 `stop` closes the practice scene.
 
@@ -351,6 +357,7 @@ of.
 
 ```json
 {"tool": "help_point", "arguments": {"command": "Bevel"}}
+{"tool": "help_point", "arguments": {"mark": {"handle": "Inset"}}}
 {"tool": "lesson", "arguments": {"action": "play", "about": "Bevel"}}
 {"tool": "lesson", "arguments": {"action": "status"}}
 ```

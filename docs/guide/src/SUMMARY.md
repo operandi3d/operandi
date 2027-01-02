@@ -230,6 +230,7 @@
     - [Bake items](rendering/bake-items.md)
     - [Image Processing: Bloom and Glare](rendering/image-processing.md)
     - [Render passes](rendering/render-passes.md)
+    - [Curves in renders](rendering/render-curves.md)
     - [Section cuts](rendering/section-cuts.md)
     - [Shots](rendering/shots.md)
     - [Cycles in the viewport](rendering/cycles-viewport.md)

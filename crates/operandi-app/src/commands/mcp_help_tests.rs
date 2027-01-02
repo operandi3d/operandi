@@ -46,6 +46,16 @@ fn it_points_at_a_button_and_says_where_it_is() {
     assert_eq!(found["ringed"], false);
     let said = found["said"].as_str().unwrap();
     assert!(said.contains("Help > Tips"), "{said}");
+    a.camera.view = View::Perspective;
+    let mut mark = |args: Value| call_later(&mut a, &ctx, "help_point", args);
+    let found = mark(json!({"mark": {"handle": "Inset"}})).unwrap();
+    assert_eq!(found["marked"], true, "{found}");
+    let no = mark(json!({"mark": {"handle": "Lever"}})).unwrap_err();
+    assert!(no.contains("Inset"), "it says which there are: {no}");
+    let no = mark(json!({"mark": {"polygon": 0}, "command": "Bevel"})).unwrap_err();
+    assert!(no.contains("3D View"), "{no}");
+    let no = mark(json!({"mark": {"colour": 1}})).unwrap_err();
+    assert!(no.contains("doesn't read"), "{no}");
     let no = point(&mut a, "Brew Coffee").unwrap_err();
     assert!(no.contains("isn't a command"), "{no}");
     let _ = draw(&mut a, &ctx, SIZE, vec![key(Key::F12)]);

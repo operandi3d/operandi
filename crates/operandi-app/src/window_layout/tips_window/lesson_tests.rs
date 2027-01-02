@@ -10,6 +10,7 @@
 //!    scene, the tool settings and the tool bar tab back.
 use super::lesson::Lesson;
 use super::lesson_play::Did;
+use super::lesson_ui::STEP_ROW;
 use super::tests::{guide_names, in_tips};
 use super::ui::RECTS;
 use super::*;
@@ -56,6 +57,9 @@ impl Test {
         self.frame(vec![Event::PointerMoved(at)]);
         self.frame(vec![pointer(at, true, Modifiers::NONE)]);
         self.frame(vec![pointer(at, false, Modifiers::NONE)]);
+        self.frame(vec![]);
+        // The page may scroll to its buttons.
+        self.frame(vec![]);
         self.frame(vec![]);
     }
 
@@ -108,6 +112,20 @@ impl Test {
             .as_ref()
             .expect("a lesson is on")
             .done
+    }
+
+    /// Clicks the row of `step`, in the list at Detailed.
+    fn click_step(&mut self, step: usize) {
+        let row = RECTS.with(|r| {
+            let rects = r.borrow();
+            let mut rows = rects.iter().filter(|(n, _)| *n == STEP_ROW);
+            rows.nth(step).expect("that step has a row").1
+        });
+        self.click_at(row.center());
+    }
+
+    fn on(&self) -> &super::lesson_play::Playing {
+        self.a.tips.lessons.on.as_ref().expect("a lesson is on")
     }
 
     fn polygons(&self) -> usize {
@@ -246,7 +264,11 @@ fn a_person_does_the_bevel_lesson_with_keys_and_the_mouse() {
     assert!(t.a.tips.lessons.on.as_ref().unwrap().finished());
     t.click("Do It Again");
     assert_eq!((t.done(), t.polygons()), (0, 6));
-    t.click("Stop Lesson");
+    for _ in 0..5 {
+        t.click("Skip Step");
+    }
+    assert!(t.on().finished() && t.rect("Stop Lesson").is_none());
+    t.click("Back to My Scene");
     assert!(t.a.tips.lessons.on.is_none());
     assert_eq!(t.a.scenes.tabs.len(), 1);
     assert!(t.a.editor.scene == own, "the user's scene is as it was");
@@ -267,8 +289,11 @@ fn show_me_undoes_itself_and_skip_step_goes_on() {
         for _ in 0..=lines {
             t.wait(2.);
         }
-        let on = t.a.tips.lessons.on.as_ref().unwrap();
-        assert!(!on.showing() && !on.note.is_empty());
+        // The result and the ring stay, however long the person takes.
+        assert!(t.on().showing() && t.a.show_where_on(), "step {step}");
+        t.click("My Turn");
+        assert!(!t.a.show_where_on());
+        assert!(!t.on().showing() && !t.on().note.is_empty());
         assert_eq!(t.done(), step, "the step is still the person's");
         assert!(t.a.editor.scene == before, "step {step}");
         t.click("Skip Step");
@@ -294,6 +319,8 @@ fn show_me_goes_on_to_the_end_when_asked() {
         most = most.max(t.polygons());
     }
     assert_eq!(most, 10, "the whole bevel was shown");
+    assert!(t.on().showing(), "the result stays");
+    t.click("My Turn");
     let on = t.a.tips.lessons.on.as_ref().unwrap();
     assert!(!on.showing() && !on.note.is_empty());
     assert_eq!(t.done(), 0);
@@ -344,11 +371,120 @@ fn show_me_where_points_at_the_step() {
     }
 }
 
+/// The Bevel lesson's second step rings the top polygon, not the whole view.
+#[test]
+fn a_step_marks_its_exact_spot() {
+    let mut t = Test::new(false);
+    t.start("Bevel");
+    t.click("Skip Step");
+    t.click("Show Me Where");
+    for _ in 0..4 {
+        t.frame(vec![]);
+    }
+    let found = t.a.found_where().unwrap();
+    assert_eq!(found["marked"], true, "{found}");
+    // Show Me rings it as well.
+    t.click("Show Me");
+    t.frame(vec![]);
+    assert_eq!(t.a.found_where().unwrap()["marked"], true);
+}
+
+#[test]
+fn a_mark_that_is_not_there_names_the_step() {
+    let mark = |json: &str| Some(serde_json::from_str(json).unwrap());
+    let mut lesson = Lesson::clone(&Lesson::all()[0]);
+    lesson.steps[1].mark = mark(r#"{"polygon": 77}"#);
+    let why = box_app().try_this_lesson(&lesson).unwrap_err();
+    assert!(
+        why.contains("step 2 can't mark") && why.contains("77"),
+        "{why}"
+    );
+    lesson.steps[1].mark = None;
+    lesson.steps[3].mark = mark(r#"{"handle": "Inset"}"#);
+    assert_eq!(box_app().try_this_lesson(&lesson), Ok(()));
+    lesson.steps[0].mark = mark(r#"{"point": 0}"#);
+    let why = box_app().try_this_lesson(&lesson).unwrap_err();
+    assert!(why.contains("its at must be 3D View"), "{why}");
+}
+
+/// Show Me's drag: the mesh changes while the pointer moves, then it all
+/// stands still until a press.
+#[test]
+fn show_me_plays_the_drag_once() {
+    let mut t = Test::new(false);
+    t.start("Bevel");
+    for _ in 0..3 {
+        t.click("Skip Step");
+    }
+    t.click("Show Me");
+    let polygons = |t: &Test| t.a.editor.scene.active().unwrap().mesh.vertices.clone();
+    let mut shapes = vec![polygons(&t)];
+    for _ in 0..400 {
+        t.frame(vec![]);
+        if shapes.last() != Some(&polygons(&t)) {
+            shapes.push(polygons(&t));
+        }
+    }
+    assert!(shapes.len() > 8, "a drag, not a jump: {}", shapes.len());
+    assert!(t.on().showing());
+    let (last, n) = (shapes.pop(), shapes.len());
+    for _ in 0..60 {
+        t.frame(vec![]);
+    }
+    assert_eq!(last, Some(polygons(&t)), "it played once ({n})");
+}
+
+/// A command with no button: the pointer goes along its menu path before the
+/// step runs.
+#[test]
+fn a_menu_step_waits_for_the_way_there() {
+    let mut lesson = Lesson::clone(&Lesson::all()[0]);
+    lesson.steps[0].at = "operandi.help.tips".into();
+    let mut t = Test::new(false);
+    assert!(t.a.start_this(std::sync::Arc::new(lesson)).is_ok());
+    t.frame(vec![]);
+    t.click("Show Me");
+    t.wait(1.);
+    for _ in 0..30 {
+        t.frame(vec![]);
+    }
+    assert!(t.a.menu_tour_left(&t.ctx).is_some(), "Help, then Tips");
+    assert_eq!(t.a.editor.scene.selection.mode, Mode::Item);
+    for _ in 0..120 {
+        t.frame(vec![]);
+    }
+    assert_eq!(t.a.menu_tour_left(&t.ctx), None);
+    assert_eq!(t.a.editor.scene.selection.mode, Mode::Polygon);
+}
+
+#[test]
+fn a_mouse_is_only_for_what_a_ring_cannot_say() {
+    let mouse = |json: &str| Some(serde_json::from_str(json).unwrap());
+    let mut lesson = Lesson::clone(&Lesson::all()[0]);
+    lesson.steps[1].mouse = mouse("{}");
+    let why = box_app().try_this_lesson(&lesson).unwrap_err();
+    assert!(
+        why.contains("step 2 has a mouse for a plain click"),
+        "{why}"
+    );
+    lesson.steps[1].mouse = mouse(r#"{"hold": ["Shift"]}"#);
+    assert_eq!(box_app().try_this_lesson(&lesson), Ok(()));
+    lesson.steps[0].mouse = mouse(r#"{"drag": "up"}"#);
+    let why = box_app().try_this_lesson(&lesson).unwrap_err();
+    assert!(why.contains("its at must be 3D View"), "{why}");
+}
+
 #[test]
 fn a_press_ends_show_me() {
     let mut t = Test::new(false);
     t.start("Bevel");
     t.click("Show Me");
+    assert_eq!(
+        t.a.editor.scene.selection.mode,
+        Mode::Item,
+        "first the ring"
+    );
+    t.wait(2.);
     assert_eq!(t.a.editor.scene.selection.mode, Mode::Polygon);
     t.frame(vec![key(Key::F12)]);
     let on = t.a.tips.lessons.on.as_ref().unwrap();
@@ -519,4 +655,106 @@ fn a_rim_and_a_recess_can_be_written() {
     let text = include_str!("rim_and_recess.json");
     let lesson: Lesson = serde_json::from_str(text).unwrap();
     assert_eq!(box_app().try_this_lesson(&lesson), Ok(()));
+}
+
+/// Going back gives the person's own scene as it was, not the rehearsal's.
+#[test]
+fn previous_step_brings_back_the_persons_own_scene() {
+    let mut t = Test::new(false);
+    t.start("Bevel");
+    t.click("Previous Step");
+    assert_eq!(t.done(), 0, "greyed on the first step");
+    t.press(Key::Num3);
+    // Something of their own, which the rehearsal doesn't have.
+    t.a.execute("item.name name:{Mine} item:1");
+    let own = |t: &Test| t.a.editor.scene.active().unwrap().name.clone();
+    let named = own(&t);
+    t.a.execute("operandi.select.elements layer:1 type:polygon mode:set numbers:5");
+    t.frame(vec![]);
+    assert_eq!(t.done(), 2, "{}", t.a.status);
+    let two = t.a.editor.scene.clone();
+    t.press(Key::B);
+    t.a.execute("tool.attr poly.bevel shift 0.3");
+    t.a.execute("tool.attr poly.bevel inset 0.1");
+    t.frame(vec![]);
+    t.frame(vec![]);
+    assert_eq!((t.done(), t.polygons()), (4, 10), "{}", t.a.status);
+    t.click("Previous Step");
+    assert_eq!((t.done(), t.polygons()), (3, 6));
+    assert!(
+        t.a.editor.session.live.is_some(),
+        "Bevel is open, as it was"
+    );
+    t.click("Previous Step");
+    assert_eq!(t.done(), 2);
+    assert!(t.a.editor.scene == two && own(&t) == named);
+    // It is the step to do again, and doing it goes on.
+    t.press(Key::B);
+    assert_eq!(t.done(), 3, "{}", t.a.status);
+}
+
+#[test]
+fn a_click_on_a_step_goes_there_both_ways() {
+    let mut t = Test::new(false);
+    t.start("Bevel");
+    t.click_step(3);
+    assert_eq!((t.done(), t.polygons()), (3, 6), "{}", t.a.status);
+    t.click_step(3);
+    assert_eq!(t.done(), 3, "the one to do stays");
+    t.click_step(1);
+    assert_eq!(t.done(), 1);
+    assert_eq!(t.a.editor.scene.selection.mode, Mode::Polygon);
+    t.click_step(4);
+    assert_eq!((t.done(), t.polygons()), (4, 10));
+    t.click("Skip Step");
+    assert!(t.on().finished());
+    t.click_step(0);
+    assert_eq!((t.done(), t.polygons()), (0, 6));
+    // While a step is being shown, that is undone first.
+    t.click("Show Me");
+    t.wait(2.);
+    t.click_step(2);
+    assert!(!t.on().showing());
+    assert_eq!(t.done(), 2);
+}
+
+#[test]
+fn the_end_leads_on_to_the_next_lesson() {
+    let mut t = Test::new(false);
+    t.start("Bevel");
+    for _ in 0..5 {
+        t.click("Skip Step");
+    }
+    let id = t.on().lesson().id.clone();
+    t.a.tips.lessons.completed = None;
+    assert_eq!(t.a.completed_lessons(), [id], "it is kept");
+    let more = Lesson::all().len() > 1;
+    assert_eq!(t.rect("Next Lesson").is_some(), more);
+    let on = t.a.tips.lessons.on.take().unwrap();
+    let next = t.a.next_lesson(&on);
+    assert_eq!(next.is_some(), more);
+    // With the others done too, there is none to go on to.
+    t.a.tips.lessons.completed = Some(Lesson::all().iter().map(|l| l.id.clone()).collect());
+    assert!(t.a.next_lesson(&on).is_none());
+}
+
+/// In a low panel the buttons come back into view when a step's words push
+/// them out.
+#[test]
+fn the_buttons_stay_in_view() {
+    let mut t = Test::new(false);
+    t.start("Bevel");
+    for step in 0..5 {
+        t.click("Show Me");
+        t.click("My Turn");
+        t.frame(vec![]);
+        let button = t.rect("Skip Step").unwrap();
+        let page = t.a.tips.lessons.page.unwrap();
+        assert!(
+            page.contains_rect(button),
+            "step {step}: {button:?} in {page:?}"
+        );
+        t.click("Skip Step");
+        assert_eq!(t.done(), step + 1);
+    }
 }

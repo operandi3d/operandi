@@ -23,6 +23,7 @@ mod falloff_drag;
 mod frozen_view;
 mod gesture;
 mod handle_drag;
+mod handle_places;
 mod handle_tip_place;
 #[cfg(test)]
 mod handle_tip_place_tests;

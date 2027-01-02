@@ -1292,7 +1292,7 @@ Added 2026-11-14, the maintainer's OK.
   comes to the front; a closed Shader Tree panel opens. (the maintainer, 2026-12-25.)
   A command's row also has **Show Me Where** (Shift+Enter), as an item's has
   Frame: it opens the button's tab and section, scrolls to it and rings it, with
-  the rest of the window darker, and runs nothing. A command with no button gets
+  the rest of the window darker and its key beside it, and runs nothing. A command with no button gets
   its menu path in words. The next press or key ends it and still does its own
   work. (the maintainer, 2027-01-01.)
 - **UIC-334** **Tips** is a floating window of its own kind: one picture,
@@ -1325,12 +1325,20 @@ Added 2026-11-14, the maintainer's OK.
   user's scene, settings and tool bar tab back. Any way of doing a step counts.
   In the window, a lesson has a smaller window of its own at the 3D view's top
   left, clear of the scene.
-  **Show Me Where** rings the step's button, **Show Me** does the step and undoes
-  it (**Next Step** and **Show the Rest** keep it going), **Skip Step** does it and
-  goes on. A step says what is off when it knows. A lesson handed over through
-  the MCP Bridge says that AI wrote it and never joins the list. Esc
-  drops the tool, as anywhere, and doesn't end a lesson, also in the window. A
-  lesson that no longer fits the version leaves the list.
+  **Show Me Where** rings the step's button, with its key, until the next press or
+  key. A step in the 3D view rings its exact polygon, edge, point, item or handle.
+  **Show Me** rings it too, does the step (a drag, a click with a key held or the
+  way through the menus is played once by a drawn pointer), leaves the result up
+  until the next press, key or **My Turn**, and undoes it (**Next Step** and
+  **Show the Rest** keep it going). **Skip Step** does it and goes on, and
+  **Previous Step** or a click on any step in the list goes there, with the
+  practice scene as it was when that step began. At the end a tick with one short
+  burst, the next lesson not done yet as **Next Lesson**, and **Back to My Scene**
+  in place of Stop Lesson; lessons done have a tick in the list. A step says what
+  is off when it knows. A lesson handed over through the MCP Bridge says that AI
+  wrote it and never joins the list. Esc drops the tool, as anywhere, and doesn't
+  end a lesson, also in the window. A lesson that no longer fits the version
+  leaves the list.
 - **UIC-182** **Changes in a popover apply live**, as you make them. No OK,
   Cancel or Apply. Each change is one undo step (a whole drag counts as one).
   Closing it, any way, keeps the changes. Esc during a drag cancels only that

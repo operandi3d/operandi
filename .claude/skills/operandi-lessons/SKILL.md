@@ -13,6 +13,7 @@ A lesson has the person do something once, in a practice scene, and ticks each s
 | They want | Do |
 |---|---|
 | "Where is Bevel?" | `help_point` with the command. No lesson. |
+| "Which handle is it?" | `help_point` with a `mark`, such as `{"handle": "Inset"}`. |
 | "How do I bevel?" | `lesson` `play` with `about`. If there is no built-in lesson, write one and hand it over. |
 | "I'm stuck" | `lesson` `status` first. See **When they are stuck**. |
 | To learn what you just built | Write a lesson and hand it over. |
@@ -43,7 +44,7 @@ One goal you can see in the 3D view, 3 to 7 steps, about two minutes. "Give the 
 Do the whole thing once as commands before you write a word. `show` needs the exact lines.
 
 - A button or menu entry is its own name: `Bevel`, `Polygons`, `Drop`.
-- A drag comes down to `tool.attr <tool> <setting> <value>`, a few times with growing values, so Show Me looks like a drag.
+- A drag comes down to `tool.attr <tool> <setting> <value>`, ten or more times with growing values, so Show Me looks like a drag.
 - Holding Shift to start the next bevel is `tool.apply`, then the next values.
 - A click on the mesh is `operandi.select.elements layer:1 type:polygon mode:set numbers:5`. The numbers count from 0 and depend on the practice scene, so find the right one. On a `Cube Unit`, 5 is the top.
 - By hand, the Command History (F5) shows what each click and drag came down to.
@@ -72,6 +73,7 @@ Values are in meters, whatever unit the panel shows.
       "why": "With nothing selected, Bevel would take every polygon.",
       "short": "Press {key:Polygons} and click the top of the cube.",
       "at": "3D View",
+      "mark": { "polygon": 5 },
       "show": ["operandi.select.elements layer:1 type:polygon mode:set numbers:5"],
       "done": { "mode": "Polygons", "selected": 1, "facing": "up" },
       "hints": [
@@ -91,6 +93,8 @@ That is the start of the built-in Bevel lesson, not all of it.
 - `scene`: command lines that build the practice scene in an empty mesh. It starts in Items mode.
 - `goal`, `short`, and `text` with `why` are the three levels a person picks from: **Goal Only**, **Short**, **Detailed**. A `short` covers its step and the ones before it, back to the last `short`. The last step needs one.
 - `at`: what Show Me Where points at. A command, or `3D View`.
+- `mark`: with `3D View`, the exact spot to ring: `{"polygon": 5}`, `{"edge": [2, 6]}`, `{"point": 3}`, `{"item": "Mesh"}` or `{"handle": "Inset"}`. Give one whenever the step is about one thing. A handle goes by its tooltip's name and its tool has to be open when the step begins; `"Size 2"` is the second one from the top. Leave it out for a drag that can start anywhere.
+- `mouse`: only for a drag or a click with a key held in the 3D view: `{"drag": "up right", "hold": ["Shift"]}`. Show Me plays it once with a drawn pointer, from the `mark` or the middle of the view. `drag` is `up`, `down`, `left`, `right` or two of them, `hold` takes `Shift`, `Ctrl`, `Alt`, and `button` can be `right` or `middle`. A plain click has the ring; a menu command gets its path by itself.
 - `show`: the lines that do the step. Show Me, Skip Step and the check all run them.
 - `done`: what is true afterwards. All of it must hold.
 - `hints`: what to say when something is off. The first whose `if` holds shows.
@@ -146,7 +150,7 @@ The person sees that AI wrote it, and it isn't kept. Then let them work. Don't d
 
 1. `lesson` `status`. `step` is what they are reading now, `not_so_yet` is what it still lacks, `hint` is what the app already told them.
 2. Say what is missing in one sentence, in your own words. Don't read the step back to them: they have read it.
-3. If they can't find something, `help_point` with the step's `at`.
+3. If they can't find something, `help_point` with the step's `at`, and its `mark` if it has one.
 4. Still stuck: they can press **Show Me** to watch the step, or **Skip Step** to move on.
 
 If `status` and what they describe don't match, believe them and say the lesson may be wrong.
