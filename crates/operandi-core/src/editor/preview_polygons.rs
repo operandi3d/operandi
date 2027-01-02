@@ -178,8 +178,9 @@ impl Editor {
                         .map(|&v| output.mesh.vertices[v as usize])
                         .collect()
                 });
-                let weights = weights
-                    .map(|w| crate::deformers::poly_haul_falloff::weights_after(&item.mesh, &w, &output.mesh));
+                let weights = weights.map(|w| {
+                    crate::deformers::poly_haul_falloff::weights_after(&item.mesh, &w, &output.mesh)
+                });
                 output = crate::poly_haul_mode_with(
                     &output.mesh,
                     &faces,
