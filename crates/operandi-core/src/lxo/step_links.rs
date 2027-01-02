@@ -81,8 +81,11 @@ pub(super) fn apply(
 /// Channel name starts that are rotations, in radians.
 const ROTATIONS: [&str; 3] = ["rot.", "pivot.rot.", "pivot.rotComp."];
 
-/// Whether `key` holds an angle: a rotation, an angle user channel, or a
-/// step's angle setting. The file's links carry degrees: a plain number
+/// A light's angles, as the light import names them.
+const LIGHT_ANGLES: [&str; 3] = ["coneAngle", "softEdge", "spread"];
+
+/// Whether `key` holds an angle: a rotation, a light's angle, an angle
+/// user channel, or a step's angle setting. The file's links carry degrees: a plain number
 /// into an angle is a number of degrees, an angle into an angle passes
 /// unchanged, and an angle into a plain number arrives as degrees
 /// (measured on a step's angle setting: PL-C4; items: LXO-AR-Q03). The
@@ -94,8 +97,11 @@ pub(super) fn is_angle(scene: &Scene, key: &ChannelKey) -> bool {
     if ROTATIONS.iter().any(|r| key.channel.starts_with(r)) {
         return true;
     }
-    let user = scene.animation.rig.user_channel(key.item, &key.channel);
-    user.is_some_and(|u| u.ty == crate::rig::UserType::Angle)
+    if let Some(user) = scene.animation.rig.user_channel(key.item, &key.channel) {
+        return user.ty == crate::rig::UserType::Angle;
+    }
+    let light = scene.item(key.item).is_some_and(|i| i.light.is_some());
+    (light && LIGHT_ANGLES.contains(&key.channel.as_str()))
         || unit(scene, key.item, &key.channel) == Some(OpUnit::Angle)
 }
 
