@@ -517,7 +517,7 @@ impl Editor {
         // source is unchanged, but typed-data eligibility must hold at this
         // sample's extent too. Decline before any memo/state publication so
         // the full preview supplies its authoritative refusal.
-        if base.mesh.attributes.has_typed_data()
+        if base.mesh.attributes.has_data_to_remap()
             && !crate::extrude::set_profile_extent_supported(
                 &base.mesh,
                 stage.base.scene.selection.faces[0] as usize,

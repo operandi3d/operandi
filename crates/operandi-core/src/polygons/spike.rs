@@ -29,7 +29,8 @@ fn face_weight(source: &Mesh, weights: Option<&[f64]>, f: usize) -> f64 {
 
 fn check_source(source: &Mesh, strength: f64) -> Result<()> {
     source.validate()?;
-    if source.attributes.has_typed_data() {
+    // Spike keeps every point and edge, so edge sets stay as they are.
+    if source.attributes.has_data_to_remap() {
         return Err("This tool cannot yet remap typed maps/named sets; source retained".into());
     }
     if !strength.is_finite() {
