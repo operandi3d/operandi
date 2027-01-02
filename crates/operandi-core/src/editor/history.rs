@@ -52,7 +52,8 @@ impl Editor {
         let transform = self
             .live_transform_tool()
             .or_else(|| self.live_primitive_tool());
-        if transform.is_some() && self.history.undo.is_empty() {
+        let haul = self.live_poly_haul();
+        if (transform.is_some() || haul.is_some()) && self.history.undo.is_empty() {
             return Ok(());
         }
         // Only supported unapplied surface tools and transform tools can
@@ -90,6 +91,7 @@ impl Editor {
         if let Some(tool) = transform {
             self.resume_transform(tool);
         }
+        self.resume_poly_haul(haul)?;
         self.rebase_numeric_primitive();
         Ok(())
     }
@@ -122,7 +124,10 @@ impl Editor {
         let transform = self
             .live_transform_tool()
             .or_else(|| self.live_primitive_tool());
-        if transform.is_some() && !self.history.redo.is_empty() {
+        let haul = self
+            .live_poly_haul()
+            .filter(|_| !self.history.redo.is_empty());
+        if (transform.is_some() || haul.is_some()) && !self.history.redo.is_empty() {
             self.session.live = None;
         }
         self.history.selection_run = 0;
@@ -153,6 +158,7 @@ impl Editor {
             if let Some(tool) = transform {
                 self.resume_transform(tool);
             }
+            self.resume_poly_haul(haul)?;
             self.rebase_numeric_primitive();
         }
         Ok(())
