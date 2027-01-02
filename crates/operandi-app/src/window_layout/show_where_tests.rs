@@ -76,6 +76,28 @@ fn a_command_with_no_button_gets_its_menu_and_the_tab_stays() {
     assert_eq!(a.category, tab);
 }
 
+/// #3314: Move, Rotate and Scale in the rows every tab shares are found
+/// where they are, so the tool bar stays on its tab.
+#[test]
+fn the_shared_transform_row_is_found_on_the_open_tab() {
+    let (mut a, ctx) = (box_app(), Context::default());
+    a.execute("Polygons");
+    let tab = a.category;
+    let shared = [
+        "Move",
+        "Rotate",
+        "Scale",
+        "Transform",
+        "Mesh Cleanup",
+        "New Mesh",
+    ];
+    for line in shared {
+        assert_eq!(ask(&mut a, &ctx, line), Ok(()), "{line}");
+        assert_eq!(a.category, tab, "{line} moved the tool bar");
+        a.end_show_where();
+    }
+}
+
 /// Every command Find lists has a button, a menu path or a tab to name: run
 /// by hand, it draws thousands of frames.
 #[test]
