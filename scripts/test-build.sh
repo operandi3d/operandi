@@ -62,7 +62,12 @@ usage() { sed -n '2,/^set -eu/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit "${1:-0}"
 TAG=test-build
 TITLE="Test build"
 MAC_FILE=Operandi-Test-macOS.zip
-MAC_APP_NAME="Operandi Test Build.app"
+# The same name as a release, in every build (Jason, 2027-01-02); Help > About
+# Operandi says which build it is.
+MAC_APP_NAME="Operandi.app"
+# Test builds' own identity to macOS. Don't change it: macOS would treat the
+# app as a different program and ask for its permissions again.
+MAC_BUNDLE_ID=org.operandi.dev.operandi-test-build
 WIN_FILE=Operandi-Test-Windows-x64.zip
 LINUX_FILE=Operandi-Test-Linux-x86_64.AppImage
 # File names that must never be in a public download: Sylvain's model,
@@ -185,7 +190,7 @@ upload_build() {
         line Windows "$WIN_FILE" "$WIN_SHA"
         line Linux "$LINUX_FILE" "$LINUX_SHA"
         say
-        say "**macOS** (Apple silicon): unzip and drag the app to Applications, and choose **Replace** if it asks. An older copy with its build in the name (such as Operandi Test Build 1a2b3c4d) can go to the Trash. It isn't notarized, so the first time macOS refuses to open it: open System Settings > Privacy & Security, scroll down and click **Open Anyway**. Or run \`xattr -dr com.apple.quarantine \"/Applications/Operandi Test Build\"*.app\` in Terminal."
+        say "**macOS** (Apple silicon): unzip and drag the app to Applications, and choose **Replace** if it asks. That also replaces a release of Operandi there; to keep both, put one in another folder. An older test build with its build in the name (such as Operandi Test Build 1a2b3c4d) can go to the Trash. It isn't notarized, so the first time macOS refuses to open it: open System Settings > Privacy & Security, scroll down and click **Open Anyway**. Or run \`xattr -dr com.apple.quarantine /Applications/Operandi.app\` in Terminal."
         say
         say "**Windows** (64-bit): unzip anywhere and run \`Operandi.exe\`. It isn't signed, so Windows may warn first (More info > Run anyway)."
         say
@@ -514,7 +519,7 @@ if [ "$WANT_MAC" = 1 ]; then
     say
     say "== macOS (scripts/bundle-dev.sh with Cycles; log: $OUT/mac.log)"
     if ! (cd "$TREE" &&
-        OPERANDI_CYCLES=1 OPERANDI_PHYSICS=1 OPERANDI_DEV_NAME="Operandi Test Build" \
+        OPERANDI_CYCLES=1 OPERANDI_PHYSICS=1 OPERANDI_DEV_NAME=Operandi OPERANDI_DEV_ID="$MAC_BUNDLE_ID" \
             OPERANDI_DEFAULT_UPDATE_CHANNEL=test OPERANDI_REMAP_PATHS=1 sh scripts/bundle-dev.sh
     ) > "$OUT/mac.log" 2>&1; then
         tail -30 "$OUT/mac.log" >&2

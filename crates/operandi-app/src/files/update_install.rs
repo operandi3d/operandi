@@ -876,15 +876,11 @@ mod tests {
     fn an_update_keeps_the_apps_own_path() {
         for name in [
             "Operandi Test Build 1a2b3c4d.app",
-            "Operandi Test Build.app",
+            "My Operandi.app",
             "Operandi.app",
         ] {
             let path = format!("/nowhere/Applications/{name}");
-            let s = staged(
-                Platform::Mac,
-                &path,
-                "/data/Updates/x/new/Operandi Test Build 9f8e7d6c.app",
-            );
+            let s = staged(Platform::Mac, &path, "/data/Updates/x/new/Operandi.app");
             let script = sh_script(&s, 7, true, Path::new("/data/Updates/last-install.txt"));
             assert!(script.contains(&format!("target='{path}'\n")), "{script}");
             assert!(script.contains("mv \"$staged\" \"$target\""), "{script}");
