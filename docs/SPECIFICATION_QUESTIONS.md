@@ -1667,7 +1667,8 @@ Values in `camera_light_defaults.rs`.
   rectangle or ellipse. Falloff None / Inverse Distance render as inverse
   square; the render's status line says so.
 - CL-Q15 Affect Diffuse/Specular between 0 % and 100 % render as 100 % (0 %
-  turns that ray type off), with a status note. Shadow Color is not built.
+  turns that ray type off), with a status note. Shadow Color:
+  [questions/light-shadow-color.md](questions/light-shadow-color.md).
 - CL-Q09 shapes (CL-2): point = three-axis star with a diagonal cross, plus
   three Radius circles when Radius > 0; spot = cone lines to a ring 1 m out
   with the inner full-strength ring; area = its rectangle or ellipse with a

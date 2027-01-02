@@ -714,6 +714,7 @@ fn soft_light(
         light_membership: None,
         shadow_membership: None,
         caustics_only: false,
+        reach: operandi_cycles::LightReach::All,
     }
 }
 
