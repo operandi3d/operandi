@@ -1593,6 +1593,8 @@ mod section_cut_geometry;
 mod section_cut_items;
 #[path = "select_between_click.rs"]
 mod select_between_click;
+#[path = "select_loop_measured.rs"]
+mod select_loop_measured;
 #[path = "select_more_walk.rs"]
 mod select_more_walk;
 #[path = "select_ops_keep_tool.rs"]

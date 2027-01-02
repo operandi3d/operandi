@@ -237,7 +237,8 @@ fn edge_loop_and_ring_stop_at_the_poles() {
 
 #[test]
 fn edge_loop_that_cannot_continue_still_reports() {
-    // On a plain cube every corner has three edges: nothing to add.
+    // On a plain cube every corner has three edges. One edge goes round a
+    // side (LOOP-03), three have nothing to add.
     let mut e = Editor::default();
     e.dispatch(Command::NewMesh).unwrap();
     e.dispatch(Command::Activate(Tool::Box)).unwrap();
@@ -245,9 +246,9 @@ fn edge_loop_that_cannot_continue_still_reports() {
     e.dispatch(Command::Preview(p)).unwrap();
     e.dispatch(Command::Apply).unwrap();
     e.dispatch(Command::Drop).unwrap();
-    let edge = mesh(&e).edges()[0];
+    let edges = mesh(&e).edges()[..3].to_vec();
     e.scene.selection.mode = Mode::Edge;
-    e.scene.selection.edges = vec![edge].into();
+    e.scene.selection.edges = edges.into();
     let before = e.scene.clone();
     let error = e
         .dispatch(Command::Selection(SelectionOperation::Loop))
