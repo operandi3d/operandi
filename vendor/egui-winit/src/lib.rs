@@ -100,6 +100,8 @@ pub struct State {
     ///
     /// Only one touch will be interpreted as pointer at any time.
     pointer_touch_id: Option<u64>,
+    /// Operandi: the mouse button that touch acts as (`operandi_pen`).
+    pointer_touch_button: winit::event::MouseButton,
 
     /// track ime state
     has_sent_ime_enabled: bool,
@@ -144,6 +146,7 @@ impl State {
 
             simulate_touch_screen: false,
             pointer_touch_id: None,
+            pointer_touch_button: winit::event::MouseButton::Left,
 
             has_sent_ime_enabled: false,
 
@@ -724,11 +727,13 @@ impl State {
             match touch.phase {
                 winit::event::TouchPhase::Started => {
                     self.pointer_touch_id = Some(touch.id);
+                    // Operandi: a pen's side button is the right button.
+                    self.pointer_touch_button = operandi_pen::button_of(touch.id);
                     // First move the pointer to the right location
                     self.on_cursor_moved(window, touch.location);
                     self.on_mouse_button_input(
                         winit::event::ElementState::Pressed,
-                        winit::event::MouseButton::Left,
+                        self.pointer_touch_button,
                     );
                 }
                 winit::event::TouchPhase::Moved => {
@@ -738,7 +743,7 @@ impl State {
                     self.pointer_touch_id = None;
                     self.on_mouse_button_input(
                         winit::event::ElementState::Released,
-                        winit::event::MouseButton::Left,
+                        self.pointer_touch_button,
                     );
                     // The pointer should vanish completely to not get any
                     // hover effects
@@ -2044,6 +2049,35 @@ pub mod operandi_pointer_times {
         let first = take([1., 0.]).unwrap();
         assert!(take([1., 0.]).unwrap() >= first);
         assert_eq!(take([2., 0.]), None);
+    }
+}
+
+/// Operandi: which mouse button a pen on Windows is pressing with.
+///
+/// winit sends a pen as touches and drops its side button, so a side-button
+/// press would be a left click. The app reads the button from the same
+/// Windows message, just before winit does, and notes it here (#3311).
+pub mod operandi_pen {
+    use std::sync::Mutex;
+    use winit::event::MouseButton;
+
+    /// The pointer that came down last, and whether its side button was held.
+    /// Every press replaces it, so nothing old is left for the next one.
+    static LAST_DOWN: Mutex<Option<(u64, bool)>> = Mutex::new(None);
+
+    /// Pointer `id` (a pen or a finger) came down.
+    pub fn down(id: u64, side_button: bool) {
+        if let Ok(mut last) = LAST_DOWN.lock() {
+            *last = Some((id, side_button));
+        }
+    }
+
+    /// The button touch `id`, starting now, acts as.
+    pub fn button_of(id: u64) -> MouseButton {
+        match LAST_DOWN.lock() {
+            Ok(last) if *last == Some((id, true)) => MouseButton::Right,
+            _ => MouseButton::Left,
+        }
     }
 }
 
