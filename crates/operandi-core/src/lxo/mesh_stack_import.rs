@@ -30,6 +30,7 @@ use crate::meshops::meshop_bevel_profile::{POLYGON_BEVEL, PROFILE_CURVE};
 use crate::meshops::meshop_loop_slice::LOOP_SLICE;
 use serde_json::{Map, Value as Json, json};
 use std::cmp::Reverse;
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The link from an operation to the mesh it works on (LMO-01).
@@ -138,10 +139,14 @@ const NO_EFFECT: (&str, &str) = ("xfrm.push.item", WORLD);
 pub(super) struct Steps {
     pub(super) morphs: MorphOps,
     /// (mesh item, Mesh Stack op id); every item of a step saved as
-    /// several has an entry.
+    /// several has an entry. For an operation on several meshes, its step
+    /// on the first.
     ops: BTreeMap<u32, (u64, u64)>,
     falloffs: Falloffs,
     deformers: Deformers,
+    /// An operation's steps on its other meshes: each mesh gets its own
+    /// step, and keys and links on the operation reach all of them.
+    copies: BTreeMap<u32, Vec<(u64, u64)>>,
 }
 
 impl Steps {
@@ -164,6 +169,24 @@ impl Steps {
             .or_else(|| self.falloffs.channel(items, modo, name))
             .or_else(|| self.deformers.channel(items, modo, name))
     }
+
+    /// The same channel on the steps the operation made on its other
+    /// meshes; empty when it is on one mesh.
+    pub(super) fn copies(&self, modo: u32, name: &str) -> Vec<ChannelKey> {
+        let steps = self.copies.get(&modo).filter(|_| name != "level");
+        let key =
+            |(mesh, op): &(u64, u64)| ChannelKey::new(*mesh, &format!("op{op}.{}", here(name)));
+        steps.into_iter().flatten().map(key).collect()
+    }
+
+    /// Every step made for an operation, first mesh first.
+    fn all(&self) -> impl Iterator<Item = (&u32, &(u64, u64))> {
+        let copies = self
+            .copies
+            .iter()
+            .flat_map(|(id, v)| v.iter().map(move |s| (id, s)));
+        self.ops.iter().chain(copies)
+    }
 }
 
 /// A link into an item: its name, the item it comes from and its number.
@@ -173,6 +196,17 @@ type Incoming<'a> = BTreeMap<u32, Vec<(&'a str, u32, u32)>>;
 /// this module brings in or reports.
 pub(super) fn handled(kind: &str) -> bool {
     is_step(kind) || kind == FOLDER || mesh_op_list_import::makes_list(kind)
+}
+
+/// The meshes `item` is on (LMO-01), once each, in the file's order.
+fn meshes_of(item: &RawItem) -> Vec<u32> {
+    let mut meshes: Vec<u32> = Vec::new();
+    for (_, mesh, _) in item.links.iter().filter(|(graph, ..)| graph == ON_MESH) {
+        if !meshes.contains(mesh) {
+            meshes.push(*mesh);
+        }
+    }
+    meshes
 }
 
 /// Whether items of type `kind` become a step, alone or with others.
@@ -211,6 +245,7 @@ fn here(name: &str) -> &str {
     match name {
         "segs" | "level" => "segments",
         "curveCage" => "cage",
+        "enable" => crate::step_switch::SWITCH,
         _ => name,
     }
 }
@@ -225,8 +260,8 @@ const STEP_COST: usize = 8 * 1024;
 
 /// Charges for the steps [`create`] will make, before it makes them.
 pub(super) fn charge(items: &BTreeMap<u32, RawItem>, c: &mut Control<'_>) -> Result<()> {
-    let on_a_mesh = |i: &&RawItem| !deforms(&i.kind) && i.link(ON_MESH).is_some();
-    let steps = items.values().filter(on_a_mesh).count();
+    let operations = items.values().filter(|i| !deforms(&i.kind));
+    let steps: usize = operations.map(|i| meshes_of(i).len()).sum();
     c.charge(steps.saturating_mul(STEP_COST))
 }
 
@@ -247,8 +282,9 @@ pub(super) fn create(
     let list = List::new(items, extras);
     let mut found: Vec<(u32, usize, &RawItem)> = Vec::new();
     for item in items.values().filter(|i| !deforms(&i.kind)) {
-        if let Some(mesh) = item.link(ON_MESH) {
-            found.push((mesh, list.turn(item), item));
+        // An operation on several meshes runs on each (a step per mesh).
+        for mesh in meshes_of(item) {
+            found.push((mesh, list.turn(item, mesh), item));
         }
     }
     found.sort_by(|a, b| (a.0, &a.1, a.2.order).cmp(&(b.0, &b.1, b.2.order)));
@@ -295,9 +331,20 @@ pub(super) fn create(
         stack.ops.push(MeshOp { id, ..op });
         numbered.extend(picks.numbered((mesh, id)));
         for part in &step.parts {
-            steps.ops.insert(part.id, (mesh, id));
+            match steps.ops.entry(part.id) {
+                Entry::Vacant(e) => {
+                    e.insert((mesh, id));
+                }
+                Entry::Occupied(_) => steps.copies.entry(part.id).or_default().push((mesh, id)),
+            }
         }
         made += 1;
+    }
+    for _ in steps.copies.keys() {
+        report.omit(
+            "Mesh Operations shared by several meshes (each mesh has its own copy of the \
+             step, which keys and links drive; editing one copy doesn't change the others)",
+        );
     }
     if made > 0 {
         let note = format!("{made} Mesh Operations imported into Mesh Stacks");
@@ -411,13 +458,13 @@ impl<'a> List<'a> {
             spots.insert(item.id, spot);
         }
         let mut on_mesh: BTreeMap<u32, (usize, bool)> = BTreeMap::new();
+        // Every mesh an operation is on counts, not only its first.
         for item in items.values().filter(|i| runs(items, i)) {
-            let Some(mesh) = item.link(ON_MESH) else {
-                continue;
-            };
-            let (steps, loose) = on_mesh.entry(mesh).or_default();
-            *steps += 1;
-            *loose |= item.link(IN_LIST).is_none();
+            for mesh in meshes_of(item) {
+                let (steps, loose) = on_mesh.entry(mesh).or_default();
+                *steps += 1;
+                *loose |= item.link(IN_LIST).is_none();
+            }
         }
         on_mesh.retain(|_, (steps, loose)| *steps > 1 && *loose);
         Self {
@@ -427,11 +474,14 @@ impl<'a> List<'a> {
         }
     }
 
-    /// When `item` runs among its mesh's steps. Without the list's order
+    /// When `item` runs among the steps of `mesh`. Without the list's order
     /// the reference takes any (LMO-02b); here it is the order in which the
     /// steps were put on the mesh.
-    fn turn(&self, item: &RawItem) -> usize {
-        let on = item.links.iter().find(|(graph, ..)| graph == ON_MESH);
+    fn turn(&self, item: &RawItem, mesh: u32) -> usize {
+        let on = item
+            .links
+            .iter()
+            .find(|(graph, to, _)| graph == ON_MESH && *to == mesh);
         match on {
             Some((_, mesh, number)) if self.unordered.contains(mesh) => *number as usize,
             _ => self.spot(item).place,
@@ -481,13 +531,15 @@ impl<'a> List<'a> {
     /// place isn't measured stays at the end.
     fn merge(&self, scene: &mut Scene, steps: &Steps) {
         let mut places = BTreeMap::new();
-        for (id, step) in steps.ops.iter().chain(steps.deformed()) {
+        for (id, step) in steps.all().chain(steps.deformed()) {
             let item = &self.items[id];
             let spot = self.spot(item);
             // A generator has no row: its effector's counts.
             let deformer = !steps.ops.contains_key(id);
             if item.link(ON_MESH).is_some() && !(deformer && spot.unmeasured) {
-                places.insert(*step, self.turn(item));
+                // The step's mesh in the file (`oid` adds one).
+                let on = u32::try_from(step.0.saturating_sub(1)).unwrap_or(u32::MAX);
+                places.insert(*step, self.turn(item, on));
             }
         }
         let place = |step| places.get(&step).copied().unwrap_or(usize::MAX);

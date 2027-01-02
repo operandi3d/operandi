@@ -196,6 +196,7 @@ pub fn apply(
     scene_time(scene, items, extras);
     // Mesh Stacks first: their steps' settings take keys (MIF-31).
     let steps = super::mesh_stack_import::create(scene, items, extras, report);
+    super::step_links::apply(scene, items, extras, &steps, report)?;
     let rate = scene.time.rate;
     let a = &extras.actions;
     // Keyed records: the scene layer's, then any keyed record of the edit
@@ -284,6 +285,14 @@ pub fn apply(
             .is_some_and(|r| r.envelope.is_none())
         {
             dropped_edits += 1;
+        }
+        // An operation on several meshes: the same keys on each step.
+        for copy in steps.copies(item, name) {
+            let channel = AnimChannel {
+                curve: curve.clone(),
+                rest,
+            };
+            scene.animation.channels.insert(copy, channel);
         }
         scene
             .animation

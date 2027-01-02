@@ -807,6 +807,10 @@ mod lxo_mesh_op_sources;
 mod lxo_mesh_operations;
 #[path = "lxo_mesh_preset.rs"]
 mod lxo_mesh_preset;
+#[path = "lxo_mesh_shared_ops.rs"]
+mod lxo_mesh_shared_ops;
+#[path = "lxo_mesh_step_links.rs"]
+mod lxo_mesh_step_links;
 #[path = "lxo_old_formats.rs"]
 mod lxo_old_formats;
 #[path = "lxo_old_scenes.rs"]
