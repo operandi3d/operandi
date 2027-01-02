@@ -160,6 +160,12 @@ pub fn edge_command_geometry(
     }
 }
 
+/// Remove on interior edges: the polygons on both sides of each join, and the
+/// points on them stay.
+pub(crate) fn dissolve(mesh: &Mesh, edges: &[(u32, u32)]) -> Result<Mesh> {
+    Ok(remove(mesh, edges, false)?.0)
+}
+
 /// Forward Delete on edges (Jason, 2026-11-10): Remove, then the points the
 /// removed edges leave behind go too (see `leftover_points`), so deleting
 /// an edge loop leaves clean polygons. Backspace runs plain Remove, which

@@ -463,7 +463,7 @@ impl Operandi {
     /// One frame of a Poly Haul drag.
     pub(crate) fn poly_haul_drag(&mut self, drag: &HaulDrag, start: Pos2, pos: Pos2, r: Rect) {
         let started = |l: &Live| match (l.params.poly_haul_target, drag.target) {
-            // Tear's polygon changes with the way the drag goes.
+            // The polygon changes with the way the drag goes.
             (HaulTarget::Point { point: a, .. }, HaulTarget::Point { point: b, .. }) => a == b,
             (now, pressed) => now == pressed,
         };
@@ -523,8 +523,18 @@ impl Operandi {
         }
         let mut drag = drag.clone();
         drag.start_offset = offset;
-        if let (PolyHaulMode::Tear, HaulTarget::Point { point, polygon }) = (drag.mode, drag.target)
-        {
+        let duplicates = || {
+            let live = self.editor.session.live.as_ref();
+            live.is_some_and(|l| l.params.poly_haul_options.duplicate)
+        };
+        // Tear loosens the polygon the drag heads into, and a duplicated point
+        // cuts it.
+        let takes_one = match drag.mode {
+            PolyHaulMode::Tear => true,
+            PolyHaulMode::Slide => duplicates(),
+            _ => false,
+        };
+        if let (true, HaulTarget::Point { point, polygon }) = (takes_one, drag.target) {
             let way = self.polygon_towards(&drag.camera, (point, polygon), pos - start, r);
             let polygon = way.unwrap_or(polygon);
             drag.target = HaulTarget::Point { point, polygon };
