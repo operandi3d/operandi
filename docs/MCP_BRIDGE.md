@@ -1487,7 +1487,7 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`operandi.rig.relationshipKeyRemove`** — Delete the relationship key at driver (default the driver's current value), one undo step.
   - `piece` (integer, required): The relationship link id.
   - `driver` (number): Driver value of the key.
-- **`operandi.rig.userChannelAdd`** — Add a user channel to item (default the active item), one undo step. type float, distance, angle, percentage, time, integer, boolean, choice, string or divider; mode scalar, xy, xyz, rgb, rgba, uv or uvw (name.X... channels); default (the starting value; there is no value: argument), min, max; choices for a choice.
+- **`operandi.rig.userChannelAdd`** — Add a user channel to item (default the active item), one undo step. type float, distance, angle, percentage, time, integer, boolean, choice, string, divider or colorGradient; mode scalar, xy, xyz, rgb, rgba, uv or uvw (name.X... channels); default (the starting value; there is no value: argument), min, max; choices for a choice.
   - `item` (integer): Item id (default the active item).
   - `name` (string, required): Channel name (no spaces).
   - `display` (string): Display name.
@@ -1515,7 +1515,7 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `item` (integer): Item id (default the active item).
   - `name` (string, required): Channel name.
   - `value` (number): The value: percents 0–1, angles radians, true/false for a boolean.
-  - `text` (string): A String channel's text (instead of value).
+  - `text` (string): A String channel's text, or a Color Gradient channel's keys as JSON (instead of value).
 - **`operandi.channelSet.create`** — Create a channel set from the named or selected channels, one undo step; it becomes the current set and its panel shows over the 3D view.
   - `name` (string): Its name (default Channel Set).
   - `channels` (string): item:name,... (default the channel selection, UIC-119).

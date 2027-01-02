@@ -9,6 +9,7 @@
 //! A hint that can't be read, or that doesn't fit the setting, is left out
 //! and the plain field stays: a bad hint must never hide a working setting.
 use crate::Result;
+use crate::color_gradient;
 pub use crate::render_settings::SettingValue;
 use crate::render_settings::{RenderSettings, is_built_in_renderer};
 use serde::{Deserialize, Serialize};
@@ -103,6 +104,14 @@ pub struct RendererSetting {
         skip_serializing_if = "off"
     )]
     pub folder: bool,
+    /// `string`: the text is a color gradient (`color_gradient.rs`), shown
+    /// as a strip with color keys.
+    #[serde(
+        default,
+        deserialize_with = "hint_or_default",
+        skip_serializing_if = "off"
+    )]
+    pub color_gradient: bool,
 }
 
 /// A button among a renderer's settings (`[[renderer.button]]`, or
@@ -230,6 +239,7 @@ impl RendererSetting {
             file: false,
             extensions: Vec::new(),
             folder: false,
+            color_gradient: false,
         }
     }
 
@@ -259,6 +269,7 @@ impl RendererSetting {
         self.coerce(value)
             .filter(|v| self.choices_change || self.choices.is_empty() || self.offers(v))
             .filter(|v| v.number().is_none_or(|n| self.in_range(n)))
+            .filter(|v| !self.color_gradient || color_gradient::parse(&v.to_string()).is_ok())
     }
 
     /// Whether `rule` names this setting and some value of it that the
@@ -308,7 +319,7 @@ impl RendererSetting {
             }
         }
         let typed = match self.kind {
-            SettingKind::String => return Some(SettingValue::Text(text.to_owned())),
+            SettingKind::String => SettingValue::Text(text.to_owned()),
             SettingKind::Bool => match t.to_ascii_lowercase().as_str() {
                 "true" | "on" | "yes" | "1" => SettingValue::Bool(true),
                 "false" | "off" | "no" | "0" => SettingValue::Bool(false),
@@ -347,6 +358,9 @@ impl RendererSetting {
         if !self.choices.is_empty() {
             let names: Vec<&str> = self.choices.iter().map(|c| c.label.as_str()).collect();
             return format!("one of {}", names.join(", "));
+        }
+        if self.color_gradient {
+            return "a color gradient's keys as JSON".into();
         }
         let kind = self.kind.describe();
         match (self.min, self.max) {
@@ -413,6 +427,15 @@ impl RendererSetting {
         }
         self.file &= self.kind == SettingKind::String && self.choices.is_empty();
         self.folder &= self.file;
+        self.color_gradient &=
+            self.kind == SettingKind::String && self.choices.is_empty() && !self.file;
+        if self.color_gradient {
+            match color_gradient::parse(&self.default.to_string()) {
+                // Written in full, so the same gradient is the same text.
+                Ok(keys) => self.default = SettingValue::Text(color_gradient::text(&keys)),
+                Err(_) => self.color_gradient = false,
+            }
+        }
         for extension in std::mem::take(&mut self.extensions) {
             let extension = extension.trim().trim_start_matches('.');
             if self.file && !self.folder && !extension.is_empty() {

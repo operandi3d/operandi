@@ -288,10 +288,10 @@ mod materials;
 pub use materials::shader_osl;
 #[allow(unused_imports)]
 pub use materials::{
-    blender_principled, colour_math, cycles_noise, cycles_voronoi, dispersion, dot_field,
-    editor_color, gradient, material, material_values, process_occlusion, shader_eval, shader_func,
-    shader_instances, shader_layer_menu, shader_library, shader_tree, shader_wgsl, shading,
-    texture_locator,
+    blender_principled, color_gradient, colour_math, cycles_noise, cycles_voronoi, dispersion,
+    dot_field, editor_color, gradient, material, material_values, process_occlusion, shader_eval,
+    shader_func, shader_instances, shader_layer_menu, shader_library, shader_tree, shader_wgsl,
+    shading, texture_locator,
 };
 pub mod subdivision;
 pub use polygon::*;

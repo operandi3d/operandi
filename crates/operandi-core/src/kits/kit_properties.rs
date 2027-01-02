@@ -236,7 +236,7 @@ impl FieldDecl {
                 }
                 if self.create {
                     self.check_created(channel)?;
-                    if self.kind.as_deref() == Some(super::kit_channel_rows::COLOR) {
+                    if (self.kind.as_deref()).is_some_and(super::kit_channel_rows::only_created) {
                         return Ok(());
                     }
                 }
@@ -430,7 +430,18 @@ command = "Bevel"
         let color = "channel = \"toy.tint\"\nkind = \"color\"\n";
         let good = row(&format!("{color}create = true\ndefault = [1.0, 1, 0.5]")).unwrap();
         assert!(good.properties[0].fields[0].create);
+        let ramp = "channel = \"toy.ramp\"\nkind = \"color_gradient\"\n";
+        let keys = "default = [{ at = 0, out = [0, 0, 0] }, { at = 1, out = [1, 1, 1] }]";
+        assert!(row(&format!("{ramp}create = true")).is_ok());
+        assert!(row(&format!("{ramp}create = true\n{keys}")).is_ok());
         for (rest, says) in [
+            (ramp.to_owned(), "kind \"color_gradient\""),
+            (format!("{ramp}create = true\nmin = 0.0"), "min and max"),
+            (format!("{ramp}create = true\ndefault = []"), "1 to 256"),
+            (
+                format!("{ramp}create = true\ndefault = [{{ at = 2, out = [0, 0, 0] }}]"),
+                "0 to 1",
+            ),
             (color.to_owned(), "kind \"color\""),
             (format!("{color}create = true\nmax = 1.0"), "min and max"),
             (format!("{color}create = true\ndefault = 1.0"), "colour"),

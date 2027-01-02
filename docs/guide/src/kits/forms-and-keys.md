@@ -206,8 +206,9 @@ An item nobody has changed has no such channel, and its row shows the
 `default`. The first change adds a [user channel](../panels/properties.md)
 with that name and sets it, in one undo step. After that it is a user
 channel like any other: saved with the scene, keyed, driven, and still
-there if your kit is removed. `color` is a kind only these rows have; it
-makes a channel with three components, `toy.tint.R`, `.G` and `.B`.
+there if your kit is removed. Two kinds are only for these rows: `color`,
+which makes a channel with three components (`toy.tint.R`, `.G` and `.B`),
+and [`color_gradient`](#colors-over-a-range).
 
 Start the name with your kit's own word and a point, so two kits never
 share one. Changing `default` later changes what untouched items show, but
@@ -215,6 +216,71 @@ not items that already have the channel.
 
 A renderer reads the values of lights from `user_channels` in the
 [render snapshot](ors.md#lights). A missing name means your default.
+
+### Colors over a range
+
+A `color_gradient` row lets people pick colors over a range, for example
+from shadow to highlight:
+
+```toml
+[[properties.field]]
+channel = "toy.accents"
+label = "Accent Colors"
+kind = "color_gradient"
+default = [
+    { at = 0.0, out = [0.02, 0.05, 0.3], shape = "Linear" },
+    { at = 1.0, out = [1.0, 0.6, 0.2] },
+]
+create = true
+```
+
+The row is a strip with its color keys on it. Click a key to show its
+**Color**, **Position**, **Opacity** and **Shape** under the strip, or drag
+it to move it. Middle-click the strip or press **Add Key** to add one;
+**Remove Key** takes away the one you picked.
+
+| In a key | |
+|---|---|
+| `at` | Its position, from 0 to 1. People see a percentage. Your renderer decides what the range stands for. |
+| `out` | Linear RGB, 0 or more, and an alpha from 0 to 1. Leave the alpha out for 1. |
+| `shape` | How the colors run to the next key: `Smooth` (the default), `Linear` or `Stepped`. |
+
+A gradient has 1 to 256 keys. Without a `default` it runs from black to
+white. It can't be keyed over time.
+
+Your renderer gets the same list, in order, with every key in full:
+
+```json
+"user_channels": {"toy.accents": [
+  {"at": 0.0, "out": [0.02, 0.05, 0.3, 1.0], "shape": "Linear"},
+  {"at": 1.0, "out": [1.0, 0.6, 0.2, 1.0], "shape": "Smooth"}]}
+```
+
+To get the color at a position `x`:
+
+1. Before the first key and after the last one, use that key's `out`.
+2. Otherwise take the keys on either side, `a` and `b`, with
+   `w = b.at - a.at` and `t = (x - a.at) / w`. The shape is `a`'s.
+3. `Stepped` is `a.out`, and `Linear` is `a.out + (b.out - a.out) * t`.
+4. `Smooth` does this for each of the four numbers, then keeps the result
+   between `a.out` and `b.out`:
+
+   ```text
+   (2t³ - 3t² + 1) a.out + (t³ - 2t² + t) w slope(a)
+     + (3t² - 2t³) b.out + (t³ - t²) w slope(b)
+   ```
+
+   `slope` of a key is the change in `out` from the key before it to the
+   key after it, divided by the change in `at`. It is 0 for the first and
+   last key.
+
+Scripts set the keys as JSON text:
+`operandi.run("operandi.rig.userChannelSet", item=7, name="toy.accents", text=json.dumps(keys))`.
+
+An Operandi from before this kind won't install a kit that uses it. In a
+kit it already has, it leaves out that section and loads the rest. Set
+[`min_operandi`](manifest.md#which-operandi-min_operandi) to the first
+release that has it, so people are told to update.
 
 ### Buttons
 

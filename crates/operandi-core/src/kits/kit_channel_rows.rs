@@ -14,8 +14,15 @@ use crate::rig::{UserChannel, UserType, mode_components};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-/// The kind only these rows add to those of `[[setting]]`.
+/// The kinds only these rows add to those of `[[setting]]`.
 pub const COLOR: &str = "color";
+/// Colors over 0 to 1 (`color_gradient.rs`).
+pub const COLOR_GRADIENT: &str = "color_gradient";
+
+/// Whether only a row that makes its channel can be of `kind`.
+pub fn only_created(kind: &str) -> bool {
+    matches!(kind, COLOR | COLOR_GRADIENT)
+}
 
 /// The user channel type a row of `kind` keeps its value in.
 fn user_type(kind: &str) -> Option<UserType> {
@@ -28,6 +35,7 @@ fn user_type(kind: &str) -> Option<UserType> {
         "choice" => UserType::Choice,
         "check" => UserType::Boolean,
         "text" => UserType::String,
+        COLOR_GRADIENT => UserType::ColorGradient,
         _ => return None,
     })
 }
@@ -55,18 +63,18 @@ impl FieldDecl {
             return Err(format!("{channel}: a choice has no comma with create"));
         }
         let kind = self.kind.as_deref().unwrap_or_default();
-        if kind != COLOR {
+        if !only_created(kind) {
             return Ok(());
         }
         if self.min.is_some() || self.max.is_some() {
             return Err(format!("{channel}: only a number takes min and max"));
         }
-        check_fields("it", &self.created_field(), &[COLOR])
+        check_fields("it", &self.created_field(), &[COLOR, COLOR_GRADIENT])
     }
 
     /// The lines that add the row's channel to `item`, holding the row's
-    /// default. A colour or text default needs a line of its own, as a
-    /// user channel's default is one number.
+    /// default. A colour, text or gradient default needs a line of its own,
+    /// as a user channel's default is one number.
     pub fn create_lines(&self, item: u64) -> Result<Vec<String>> {
         let (Some(name), Some(field)) = (&self.channel, self.created_field()) else {
             return Err("only a channel row makes a channel".into());
@@ -99,7 +107,7 @@ impl FieldDecl {
     }
 }
 
-/// A row's value as a user channel's number; none for text and colours.
+/// A row's value as a user channel's number; none for what isn't one.
 fn number(value: &Value) -> Option<f64> {
     value
         .as_f64()
@@ -112,6 +120,9 @@ pub fn set_lines(item: u64, name: &str, value: &Value) -> Vec<String> {
         format!("operandi.rig.userChannelSet item:{item} name:{name} {what}:{value}")
     };
     match value {
+        Value::Array(keys) if keys.iter().any(Value::is_object) => {
+            vec![set(name, "text", &quoted(&value.to_string()))]
+        }
         Value::Array(rgb) => rgb
             .iter()
             .zip(["R", "G", "B"])
@@ -132,10 +143,14 @@ pub fn user_channel<'a>(scene: &'a crate::Scene, item: u64, name: &str) -> Optio
 }
 
 /// What `channel` holds now (its keys and links count): a number, a list
-/// with one number for each component, or its text. None for a divider.
+/// with one number for each component, its text or its list of gradient
+/// keys. None for a divider.
 pub fn user_value(scene: &crate::Scene, channel: &UserChannel) -> Option<Value> {
     if channel.ty == UserType::String {
         return Some(json!(channel.text));
+    }
+    if let Some(gradient) = channel.color_gradient() {
+        return Some(crate::color_gradient::value(&gradient));
     }
     let now = |name: &str| {
         let key = ChannelKey::new(channel.item, name);
@@ -183,6 +198,10 @@ mod tests {
     #[test]
     fn every_kind_makes_a_channel_that_holds_it() {
         let colour = toml::Value::Array([1., 0.5, 0.25].map(toml::Value::from).to_vec());
+        let ramp = "x = [{ at = 0.5, out = [4, 0, 0.5] }, { at = 0, out = [1, 1, 1, 0.5] }]"
+            .parse::<toml::Table>()
+            .unwrap()["x"]
+            .clone();
         for (kind, default, next) in [
             ("distance", 0.5.into(), json!(2.)),
             ("angle", 0.5.into(), json!(1.)),
@@ -193,6 +212,11 @@ mod tests {
             ("check", true.into(), json!(0.)),
             ("text", "two words".into(), json!("say \"hi\"")),
             (COLOR, colour, json!([4., 0., 0.125])),
+            (
+                COLOR_GRADIENT,
+                ramp,
+                json!([{"at": 0.25, "out": [0.1, 0.0, 2.5, 1.0], "shape": "Stepped"}]),
+            ),
         ] {
             let mut e = Editor::default();
             let item = e.scene.add_group_locator().unwrap();
@@ -214,6 +238,51 @@ mod tests {
             run(&mut e, set_lines(item, "toy.value", &next));
             assert_eq!(held(&e), next, "{kind}");
         }
+    }
+
+    /// Scripts, saving and undo treat a gradient like any other channel, and
+    /// a scene with one says which Operandi it needs.
+    #[test]
+    fn a_gradient_channel_is_set_saved_and_undone() {
+        let mut e = Editor::default();
+        let item = e.scene.add_group_locator().unwrap();
+        let run = |e: &mut Editor, line: &str| {
+            crate::command_line::run_line(e, line).unwrap_or_else(|| panic!("{line}"))
+        };
+        let add = format!("operandi.rig.userChannelAdd item:{item} name:ramp type:colorGradient");
+        assert!(run(&mut e, &format!("{add} mode:rgb")).is_err());
+        let before = crate::persistence::encode(&e.scene).unwrap();
+        run(&mut e, &add).unwrap();
+        let held = |e: &Editor| user_values(&e.scene, item)["ramp"].clone();
+        let new = crate::color_gradient::value(&crate::color_gradient::new_gradient());
+        assert_eq!(held(&e), new, "black to white");
+
+        let red = json!([{"at": 0.5, "out": [1.0, 0.0, 0.0, 1.0], "shape": "Linear"}]);
+        run(&mut e, &set_lines(item, "ramp", &red)[0]).unwrap();
+        assert_eq!(held(&e), red);
+        let set = format!("operandi.rig.userChannelSet item:{item} name:ramp");
+        for bad in ["value:1", "text:red", "text:[]"] {
+            assert!(run(&mut e, &format!("{set} {bad}")).is_err(), "{bad}");
+        }
+        assert_eq!(held(&e), red, "a wrong value changes nothing");
+        let target = crate::channels::Target::Item(item);
+        let text = crate::channels::get(&e.scene, target, "ramp").unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), red);
+
+        let saved = crate::persistence::encode(&e.scene).unwrap();
+        let opened = crate::persistence::decode(&saved).unwrap();
+        assert_eq!(user_values(&opened, item)["ramp"], red);
+        let version = |file: &[u8]| {
+            let file: Value = serde_json::from_slice(file).unwrap();
+            file["version"].as_u64().unwrap()
+        };
+        let needed = crate::scene_features::version_of("color_gradient_channels").unwrap();
+        assert_eq!(version(&saved), u64::from(needed));
+        assert!(version(&before) < u64::from(needed));
+        e.dispatch(crate::Command::Undo).unwrap();
+        assert_eq!(held(&e), new);
+        e.dispatch(crate::Command::Redo).unwrap();
+        assert_eq!(held(&e), red);
     }
 
     #[test]

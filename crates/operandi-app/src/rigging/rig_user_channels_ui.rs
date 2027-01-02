@@ -8,6 +8,7 @@
 //! one undo step that Auto Key keys like any channel edit.
 use crate::*;
 use operandi_core::animation::ChannelKey;
+use operandi_core::kits::kit_channel_rows;
 use operandi_core::rig::UserType;
 
 impl Operandi {
@@ -78,6 +79,25 @@ impl Operandi {
                 ui.horizontal(|ui| {
                     crate::option_row::label(ui, &label).on_hover_text(&u.name);
                     self.user_text_field(ui, item, u, &mut lines);
+                    remove_button(ui, item, u, &mut lines);
+                });
+                continue;
+            }
+            if let Some(mut gradient) = u.color_gradient() {
+                ui.push_id(("user-gradient", &u.name), |ui| {
+                    let default = operandi_core::color_gradient::new_gradient();
+                    let row = crate::materials::gradient_ui::color_row(
+                        ui,
+                        &label,
+                        &mut gradient,
+                        &default,
+                        &u.name,
+                    );
+                    if row.changed() {
+                        let keys = operandi_core::color_gradient::value(&gradient);
+                        let set = kit_channel_rows::set_lines(item, &u.name, &keys);
+                        self.run_kit_channel_lines(ui, item, &u.name, &set, row.dragged());
+                    }
                     remove_button(ui, item, u, &mut lines);
                 });
                 continue;

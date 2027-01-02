@@ -309,6 +309,33 @@ fn a_bad_hint_is_left_out_and_the_setting_stays() {
 }
 
 #[test]
+fn a_gradient_setting_takes_only_gradients() {
+    let r = listed(
+        "gradient",
+        r#"[
+ {"key": "ramp", "label": "Ramp", "type": "string", "color_gradient": true,
+  "default": "[{\"at\": 1, \"out\": [1, 1, 1]}, {\"at\": 0, \"out\": [0, 0, 0]}]"},
+ {"key": "odd", "label": "Odd", "type": "string", "default": "none", "color_gradient": true},
+ {"key": "n", "label": "N", "type": "float", "default": 1, "color_gradient": true}]"#,
+    );
+    // One that doesn't fit its setting leaves the plain field.
+    let hinted: Vec<bool> = r.settings.iter().map(|s| s.color_gradient).collect();
+    assert_eq!(hinted, [true, false, false]);
+    let ramp = r.setting("ramp").unwrap();
+    let keys = operandi_core::color_gradient::parse(&ramp.default.to_string()).unwrap();
+    assert_eq!(keys.keys[1].out, [1.; 4], "in order, with alpha");
+    assert!(ramp.parse("blue").is_none() && ramp.takes().contains("JSON"));
+    let blue = ramp.parse(r#"[{"at": 0.5, "out": [0, 0, 1]}]"#).unwrap();
+    let mut s = RenderSettings::new_scene();
+    kit_render::set_setting_value(&mut s, &r.id, ramp, &blue).unwrap();
+    assert_eq!(kit_render::setting_value(&s, &r.id, ramp), blue);
+    // What another version of the kit saved there gives way to the default.
+    let values = s.renderer_settings.get_mut(&r.id).unwrap();
+    values.insert("ramp".into(), text("blue"));
+    assert_eq!(kit_render::setting_value(&s, &r.id, ramp), ramp.default);
+}
+
+#[test]
 fn the_commands_list_the_hints_and_take_a_choice_by_name() {
     let r = listed("commands", SETTINGS);
     let _turn = super::kit_renderers::TABLE

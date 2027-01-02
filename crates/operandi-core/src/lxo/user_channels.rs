@@ -143,6 +143,7 @@ pub fn create(
                 choices: Vec::new(),
                 values: Default::default(),
                 text: String::new(),
+                gradient: None,
             };
             if ty == UserType::String {
                 if let Some(Value::Text(t)) = item.channels.get(&def.name) {

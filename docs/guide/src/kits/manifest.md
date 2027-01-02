@@ -306,7 +306,8 @@ the same way:
 | `text` | Text | everywhere |
 | `item` | An item's id | mesh operations, items, materials |
 | `items` | A list of item ids | mesh operations, items, materials |
-| `color` | Three numbers | materials |
+| `color` | Three numbers | materials, [rows that add their channel](forms-and-keys.md#rows-that-add-their-channel) |
+| `color_gradient` | [Color keys](forms-and-keys.md#colors-over-a-range) from 0 to 1 | rows that add their channel |
 | `file` | A path, with a **Browse…** button | panels, settings |
 
 ## [[setting]]
@@ -387,7 +388,7 @@ Choose one of `channel`, `setting` or `material` for each `[[properties.field]]`
 | `setting` | text | - | The `key` of a [`[[setting]]`](#setting). Only `label` and `hint` go with it. |
 | `material` | text | - | Only in a `material_map` section. Unique field name using letters, digits and underscores. These sections accept only `material` rows. |
 | `enabled_by` | text | no | Material fields only. Name an earlier check box in the section. Use `!inherit` to enable the row when **Inherit** is off. |
-| `label`, `kind`, `default`, `min`, `max`, `choices`, `hint` | - | - | For `channel` and `material`, as in `[[setting]]`. All kinds except `file`. `kind` is required. With `create`, also `color`: a linear RGB `default`, no `min` or `max`. |
+| `label`, `kind`, `default`, `min`, `max`, `choices`, `hint` | - | - | For `channel` and `material`, as in `[[setting]]`. All kinds except `file`. `kind` is required. With `create`, also `color` (a linear RGB `default`) and [`color_gradient`](forms-and-keys.md#colors-over-a-range) (a list of keys), both without `min` or `max`. |
 
 `[[properties.button]]`:
 
