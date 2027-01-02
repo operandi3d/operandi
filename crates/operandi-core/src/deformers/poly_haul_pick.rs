@@ -673,11 +673,7 @@ fn slide_edge(source: &Mesh, a: u32, b: u32, vector: DVec3) -> Result<HaulOutcom
         let (from, to) = (source.vertices[v as usize], source.vertices[to as usize]);
         out.vertices[v as usize] = from + (to - from) * share;
     }
-    for f in 0..out.faces.len() {
-        if !out.is_polyline(f) && out.normal(f) == DVec3::ZERO {
-            out.attributes.degenerate_faces.insert(f as u32);
-        }
-    }
+    mark_flat(&mut out);
     out.validate()?;
     Ok(keep(out))
 }
@@ -690,10 +686,10 @@ pub(super) fn slide_copy(source: &Mesh, a: u32, b: u32, vector: DVec3) -> Result
     super::poly_haul_modes::cut_across(source, face, ends).map(keep)
 }
 
-/// Slide with Duplicate on a point: the point stays, and the four-sided
-/// polygon the copy moves over becomes four triangles that meet at the copy
-/// (whole tool, Duplicate). Where the copy is over no such polygon the result
-/// wasn't measured (PHW-19).
+/// Slide with Duplicate on a point: the point stays, and the polygon the drag
+/// heads into becomes one triangle from each of its sides to the copy, wherever
+/// that ends up (whole tool, Duplicate). On the line of a side its triangle has
+/// no area yet, and opens as the copy leaves the line.
 pub(super) fn slide_point_copy(
     source: &Mesh,
     target: HaulTarget,
@@ -712,15 +708,16 @@ pub(super) fn slide_point_copy(
     let f = polygon as usize;
     let ring = &source.faces[f].vertices;
     let copy = source.vertices[point as usize] + vector;
-    if ring.len() != 4 || !ring.contains(&point) || !is_over(source, f, copy) {
-        return Err("Poly Haul: drag the copy over a four-sided polygon at that point".into());
+    if source.is_polyline(f) || !ring.contains(&point) {
+        return Err("Poly Haul: drag the copy towards a polygon at that point".into());
     }
+    let sides = ring.len();
     let added = source.vertices.len() as u32;
     let blend = crate::boolean::corner_blend(source, f, copy);
     let triangle = |i: usize| OutFace {
         template: f,
-        vertices: vec![ring[i], ring[(i + 1) % 4], added],
-        donors: vec![Some((f, i)), Some((f, (i + 1) % 4)), None],
+        vertices: vec![ring[i], ring[(i + 1) % sides], added],
+        donors: vec![Some((f, i)), Some((f, (i + 1) % sides)), None],
         blends: vec![None, None, Some(blend.clone())],
     };
     // The first takes the polygon's place, so the others keep their numbers.
@@ -728,20 +725,21 @@ pub(super) fn slide_point_copy(
         .map(|(g, face)| OutFace::copy(source, g, face.vertices.clone()))
         .collect();
     faces[f] = triangle(0);
-    faces.extend((1..4).map(triangle));
+    faces.extend((1..sides).map(triangle));
     let mut vertices = source.vertices.clone();
     vertices.push(copy);
     let origin = [(added, PointOrigin::Copy(point))];
-    let out = rebuilt_blending(source, vertices, faces, origin.as_slice(), "Poly Haul")?;
+    let mut out = rebuilt_blending(source, vertices, faces, origin.as_slice(), "Poly Haul")?;
+    mark_flat(&mut out);
     out.validate()?;
     Ok(keep(out))
 }
 
-/// Whether `p` is over the inside of polygon `f`, looking along its normal.
-fn is_over(source: &Mesh, f: usize, p: DVec3) -> bool {
-    let (ring, up) = (&source.faces[f].vertices, source.normal(f));
-    (0..ring.len()).all(|i| {
-        let [a, b] = [ring[i], ring[(i + 1) % ring.len()]].map(|v| source.vertices[v as usize]);
-        (b - a).cross(p - a).dot(up) > 0.
-    })
+/// Record the polygons of `mesh` that have no area.
+fn mark_flat(mesh: &mut Mesh) {
+    for f in 0..mesh.faces.len() {
+        if !mesh.is_polyline(f) && mesh.normal(f) == DVec3::ZERO {
+            mesh.attributes.degenerate_faces.insert(f as u32);
+        }
+    }
 }

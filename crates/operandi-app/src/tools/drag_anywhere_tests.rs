@@ -868,6 +868,41 @@ fn poly_haul_duplicates_a_point_over_the_polygon_the_drag_heads_into() {
     }
 }
 
+/// On a cube's top the copy moves on a plane that runs along the squares'
+/// sides, and still goes to the square the drag heads into: a different one
+/// each way (whole tool, Duplicate).
+#[test]
+fn poly_haul_duplicates_a_point_on_a_cubes_top() {
+    let (mut rig, _) = haul_rig(operandi_core::PolyHaulMode::Slide);
+    rig.a.run(Command::Drop);
+    let cube = operandi_core::segmented_cube(DVec3::ZERO, DVec3::ONE, [3, 3, 3]).unwrap();
+    rig.a.editor.scene.active_mut().unwrap().mesh = cube.into();
+    rig.a.camera.target = DVec3::ZERO;
+    rig.a.camera.view = View::Perspective;
+    (rig.a.camera.yaw, rig.a.camera.pitch) = (30_f64.to_radians(), 40_f64.to_radians());
+    rig.a.camera.distance = 4.;
+    rig.activate(Tool::PolyHaul);
+    let mut params = rig.params();
+    params.poly_haul_mode = operandi_core::PolyHaulMode::Slide;
+    params.poly_haul_options.duplicate = true;
+    rig.a.run(Command::Preview(params));
+    let sixth = 1. / 6.;
+    let corner = DVec3::new(sixth, 0.5, sixth);
+    let from = (rig.a.camera.project(corner, rig.a.viewport_rect).unwrap()).0;
+    let mut taken = std::collections::BTreeSet::new();
+    for way in [vec2(1., 0.), vec2(-1., 0.), vec2(0., -1.), vec2(0., 1.)] {
+        for length in [30., 60.] {
+            rig.drag(from, way * length);
+            let mesh = &rig.a.editor.scene.active().unwrap().mesh;
+            let counts = (mesh.vertices.len(), mesh.faces.len());
+            assert_eq!(counts, (57, 57), "{way} {length} {}", rig.a.status);
+            taken.insert(mesh.faces.iter().position(|f| f.vertices.contains(&56)));
+            rig.a.run(Command::Undo);
+        }
+    }
+    assert_eq!(taken.len(), 4);
+}
+
 /// Equal drags haul equally far wherever they start, so two polygons that touch
 /// at a corner share one point at the top (whole tool, Offset 3a).
 #[test]

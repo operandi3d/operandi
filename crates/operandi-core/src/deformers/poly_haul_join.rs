@@ -106,6 +106,10 @@ pub(super) fn joined(source: &Mesh, haul: &Haul<'_>, weights: Option<&[f64]>) ->
     };
     let gathered = gather(source, solid, f, push * gap, inward).ok()?;
     let (mut mesh, _) = boolean_with(&gathered, op, "Poly Haul", true, Kinds::Keep, false).ok()?;
+    // That's for a Boolean's own edges. Extrude refuses a mesh that has one.
+    if crate::slicing::boolean_seam::boolean_seam(source).is_none() {
+        crate::slicing::boolean_seam::set_boolean_seam(&mut mesh, BTreeSet::new());
+    }
     // A haul that reached nothing leaves every other polygon alone.
     let others: Vec<u32> = (0..source.faces.len() as u32).filter(|&o| o != f).collect();
     if still_there(source, &others, &mesh).len() == others.len() {

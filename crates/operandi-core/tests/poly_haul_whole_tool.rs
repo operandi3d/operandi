@@ -506,8 +506,8 @@ fn slide_duplicates_an_edge() {
     }
 }
 
-/// Slide with Duplicate on a point: the point stays and the square the copy
-/// moves over becomes four triangles that meet at it.
+/// Slide with Duplicate on a point: the point stays and the square the drag
+/// heads into becomes four triangles that meet at the copy.
 #[test]
 fn slide_duplicates_a_point() {
     let mut m = cube3();
@@ -552,9 +552,45 @@ fn slide_duplicates_a_point() {
     }
     assert_eq!(round, 4);
     assert_eq!(counts(&run(DVec3::ZERO).unwrap()), (56, 54));
-    // Past the square, or along its side, the result isn't known (PHW-19).
-    assert!(run(dvec3(0.5, 0., -0.1)).is_err());
-    assert!(run(dvec3(0.1, 0., 0.)).is_err());
+    // Wherever the copy ends up: above or below the corner, past the square, or
+    // on the line of its side, where one triangle has no area yet.
+    let ways = [
+        [0., 0.09, 0.],
+        [0., -0.09, 0.],
+        [0.5, 0., -0.1],
+        [0.1, 0., 0.],
+    ];
+    for by in ways.map(DVec3::from) {
+        let r = run(by).unwrap();
+        r.validate().unwrap();
+        assert_eq!(counts(&r), (57, 57), "{by}");
+        assert!(
+            closed(&r) && has(&r, corner) && has(&r, corner + by),
+            "{by}"
+        );
+    }
+}
+
+/// Duplicate takes a polygon with any number of sides.
+#[test]
+fn slide_duplicates_a_point_on_six_sides() {
+    let m = hex();
+    let top = face_at(&m, dvec3(0., 0.5, 0.));
+    let target = HaulTarget::Point {
+        point: m.faces[top as usize].vertices[0],
+        polygon: top,
+    };
+    let options = HaulOptions {
+        duplicate: true,
+        ..Default::default()
+    };
+    let amount = HaulAmount {
+        vector: dvec3(-0.08, -0.03, 0.01),
+        ..Default::default()
+    };
+    let r = with_options(&m, PolyHaulMode::Slide, target, amount, options);
+    assert_eq!(counts(&r), (13, 13));
+    assert!(closed(&r));
 }
 
 /// Bevel on a polygon: left goes out, past the middle it turns inside out,
@@ -698,6 +734,11 @@ fn pushing_through_leaves_a_hole() {
                 .filter(|f| f.material == m.faces[top as usize].material);
             assert_eq!(walls.count(), 4);
             assert_eq!(r.faces, Some(vec![]));
+            // No Boolean seam stays on the mesh, so the next haul works too.
+            assert!(!r.mesh.attributes.has_typed_data());
+            let front = HaulTarget::Polygon(face_at(&r.mesh, dvec3(0., 0., 0.5)));
+            let next = haul(&r.mesh, PolyHaulMode::Extrude, front, amount(0.1));
+            assert_eq!(counts(&next), (60, 60));
             assert_eq!(counts(&run(-0.5).mesh), (60, 58), "{mode:?} {target:?}");
         }
     }

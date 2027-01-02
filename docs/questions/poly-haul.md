@@ -34,12 +34,12 @@ Ids are the whole-tool spec's (2027-01-01, v2). Older entries: Q-PH in
   right drag act like a left one (here it does)? How does the loop follow a drag on an
   edge that goes up the screen (only sideways was tried)? A click on an upright edge of a
   six-sided prism gave no loop in the reference; ours goes round the six sides.
-- **PHW-19 (partly answered 2027-01-02, whole-tool spec v5.3).** Slide with Duplicate on a
-  point: the point stays, and the square the copy moves over becomes four triangles that
-  meet at the copy. One drag was measured. Open: a copy past that square or right along its
-  side, and polygons without four sides. Those refuse here. On an edge the reference gives
-  the copy's end to only one of the two polygons beside it, which leaves three open edges.
-  Ours gives it to both: a deliberate difference, so the mesh stays closed.
+- **PHW-19 (answered 2027-01-02, whole-tool spec v7, Duplicate).** Slide with Duplicate on
+  a point: the polygon the drag heads into on screen becomes one triangle from each of its
+  sides to the copy, wherever the copy ends up. On a six-sided prism the reference once took
+  a side seen edge-on, which reads as a fault; ours takes one that faces the view. On an edge
+  the reference gives the copy's end to only one of the two polygons beside it, which leaves
+  three open edges. Ours gives it to both: a deliberate difference, so the mesh stays closed.
 - **PHW-26 (open).** Bevel with Segments on an edge was measured on a flat surface only: the
   rows are evenly spaced. Where the surface bends at the edge ours rounds it, as Edge
   Bevel does.
