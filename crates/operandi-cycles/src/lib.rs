@@ -38,12 +38,12 @@ mod surface_export;
 pub mod volumes;
 pub use curve_export::Picture;
 use operandi_core::camera_light::{
-    AreaShape, LightFalloff, LightKind, LightSettings, LinkMode, Projection, ShadowType,
+    AreaShape, Frame, LightFalloff, LightKind, LightSettings, LinkMode, Projection, ShadowType,
 };
 use operandi_core::curve_render::CurveUnits;
 pub use operandi_core::material_values::MaterialValue;
 pub use operandi_core::render_outputs::CryptomatteType;
-use operandi_core::scene::Scene;
+use operandi_core::scene::{Item, Scene};
 use operandi_core::shader_eval::{Context, Expr, GraphStack, Input, Principled, SeeThroughKind};
 use operandi_core::shader_tree::{AlphaType, NodeKind, ShaderChannels};
 use operandi_core::sky_placement::SkyReading;
@@ -3154,211 +3154,255 @@ pub fn scene_lights(scene: &Scene) -> Vec<SceneLight> {
     scene
         .items
         .iter()
-        .filter_map(|item| {
-            let light = item.light.as_ref()?;
-            if !light.renders(scene.shows(item))
-                || matches!(
-                    light.kind,
-                    LightKind::Cylinder | LightKind::Mesh | LightKind::Dome
-                )
-            {
-                return None;
-            }
-            let world = scene.world_matrix(item.id).ok()?;
-            let frame = operandi_core::camera_light::Frame::from_matrix(world)?;
-            // The item's scale stretches an area light.
-            let size = [
-                light.width * world.transform_vector3(DVec3::X).length(),
-                light.height * world.transform_vector3(DVec3::Y).length(),
-            ];
-            let area = match light.shape {
-                AreaShape::Rectangular => size[0] * size[1],
-                AreaShape::Elliptical => std::f64::consts::FRAC_PI_4 * size[0] * size[1],
-            };
-            if light.kind == LightKind::Portal {
-                return Some((
-                    item.id,
-                    SceneLight {
-                        shape: LightShape::Portal {
-                            size: size.map(|v| v as f32),
-                            ellipse: light.shape == AreaShape::Elliptical,
-                        },
-                        position: frame.position,
-                        right: frame.right,
-                        up: frame.up,
-                        direction: frame.forward,
-                        strength: [1.0; 3],
-                        cast_shadow: false,
-                        visible_to_camera: false,
-                        affects_diffuse: true,
-                        affects_specular: true,
-                        visible_to_reflection: false,
-                        visible_to_refraction: false,
-                        ies: None,
-                        lightgroup: None,
-                        layers: Vec::new(),
-                        gobo_tan_half: 0.0,
-                        light_membership: None,
-                        shadow_membership: None,
-                        caustics_only: false,
-                    },
-                    true,
-                    0.0,
-                ));
-            }
-            // LP-11: Dissolve dims the light, 100 % is off.
-            let mut scale = light_power(light, area) * (1.0 - light.dissolve);
-            if light.kind == LightKind::Directional && light.sun.enabled {
-                scale = light.sun.strength(light.intensity) * (1.0 - light.dissolve);
-            }
-            let ies = (light.kind == LightKind::Photometric && !light.photometry_file.is_empty())
-                .then(|| {
-                    let text = std::fs::read_to_string(&light.photometry_file).ok()?;
-                    let file = operandi_core::photometry::Photometry::parse(&text).ok()?;
-                    Some((std::sync::Arc::<str>::from(text), file.radiant_intensity()))
-                })
-                .flatten();
-            if let Some((_, file_intensity)) = &ies {
-                scale = if *file_intensity > 0.0 {
-                    light.intensity / file_intensity * (1.0 - light.dissolve)
-                } else {
-                    0.0
-                };
-            }
-            // LM-01 / LM-04.
-            scale *= material_factor(light);
-            let affects_diffuse = light.affect_diffuse > 0.0;
-            let affects_specular = light.affect_specular > 0.0;
-            // Direct Caustics: Affect Caustics' share goes to a copy that
-            // only casts caustics, so it is independent of Affect Diffuse
-            // and Specular (DC-01..03).
-            let caustics = if scene.render.direct_caustics.enabled {
-                light.stored.affect_caustics.clamp(0.0, 1.0)
+        .filter_map(|item| item_light(scene, item, &links))
+        .flat_map(|light| with_copies(light, &links))
+        .collect()
+}
+
+/// A light item's own Cycles light, before its copies (`with_copies`).
+struct ItemLight {
+    item: u64,
+    light: SceneLight,
+    /// Affect Diffuse or Specular is on; off, only the caustics copy counts.
+    lights_surfaces: bool,
+    /// The Affect Caustics share of the caustics-only copy; 0 = no copy.
+    caustics: f64,
+}
+
+/// `item`'s light, or `None` when it gives the render no light of this kind.
+fn item_light(scene: &Scene, item: &Item, links: &LinkSets) -> Option<ItemLight> {
+    let light = item.light.as_ref()?;
+    if !light.renders(scene.shows(item))
+        || matches!(
+            light.kind,
+            LightKind::Cylinder | LightKind::Mesh | LightKind::Dome
+        )
+    {
+        return None;
+    }
+    let world = scene.world_matrix(item.id).ok()?;
+    let frame = Frame::from_matrix(world)?;
+    // The item's scale stretches an area light.
+    let size = [
+        light.width * world.transform_vector3(DVec3::X).length(),
+        light.height * world.transform_vector3(DVec3::Y).length(),
+    ];
+    if light.kind == LightKind::Portal {
+        return Some(ItemLight {
+            item: item.id,
+            light: portal_light(light, &frame, size),
+            lights_surfaces: true,
+            caustics: 0.0,
+        });
+    }
+    let (scale, ies) = light_scale(light, size);
+    // LM-01 / LM-04.
+    let scale = scale * material_factor(light);
+    let affects_diffuse = light.affect_diffuse > 0.0;
+    let affects_specular = light.affect_specular > 0.0;
+    // Direct Caustics: Affect Caustics' share goes to a copy that
+    // only casts caustics, so it is independent of Affect Diffuse
+    // and Specular (DC-01..03).
+    let caustics = if scene.render.direct_caustics.enabled {
+        light.stored.affect_caustics.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let lights_surfaces = affects_diffuse || affects_specular;
+    if scale <= 0.0 || !(lights_surfaces || caustics > 0.0) {
+        return None;
+    }
+    let shape = light_shape(light, size);
+    Some(ItemLight {
+        item: item.id,
+        light: SceneLight {
+            shape,
+            position: frame.position,
+            right: frame.right,
+            up: frame.up,
+            direction: frame.forward,
+            strength: light.color.map(|c| (c * scale) as f32),
+            cast_shadow: light.shadow != ShadowType::None,
+            visible_to_camera: light.visible_to_camera,
+            affects_diffuse,
+            affects_specular,
+            visible_to_reflection: light.stored.visible_to_reflection,
+            visible_to_refraction: light.stored.visible_to_refraction,
+            ies,
+            lightgroup: (!light.lpe_label.is_empty()).then(|| light.lpe_label.clone()),
+            layers: if matches!(shape, LightShape::Spot { .. }) {
+                spot_layers(light)
+            } else {
+                Vec::new()
+            },
+            gobo_tan_half: if matches!(shape, LightShape::Spot { .. }) {
+                (light.cone_angle / 2.0).min(1.5).tan() as f32
             } else {
                 0.0
-            };
-            let lights_surfaces = affects_diffuse || affects_specular;
-            if scale <= 0.0 || !(lights_surfaces || caustics > 0.0) {
-                return None;
-            }
-            let shape = match light.kind {
-                LightKind::Directional => LightShape::Sun {
-                    angle: light.spread_angle as f32,
-                },
-                LightKind::Point => LightShape::Point {
-                    radius: light.radius as f32,
-                },
-                LightKind::Spot => LightShape::Spot {
-                    radius: light.radius as f32,
+            },
+            light_membership: links.membership.get(&item.id).copied(),
+            shadow_membership: links.shadow.get(&item.id).copied(),
+            caustics_only: false,
+        },
+        lights_surfaces,
+        caustics,
+    })
+}
+
+/// A portal area light (LP-PO).
+fn portal_light(light: &LightSettings, frame: &Frame, size: [f64; 2]) -> SceneLight {
+    SceneLight {
+        shape: LightShape::Portal {
+            size: size.map(|v| v as f32),
+            ellipse: light.shape == AreaShape::Elliptical,
+        },
+        position: frame.position,
+        right: frame.right,
+        up: frame.up,
+        direction: frame.forward,
+        strength: [1.0; 3],
+        cast_shadow: false,
+        visible_to_camera: false,
+        affects_diffuse: true,
+        affects_specular: true,
+        visible_to_reflection: false,
+        visible_to_refraction: false,
+        ies: None,
+        lightgroup: None,
+        layers: Vec::new(),
+        gobo_tan_half: 0.0,
+        light_membership: None,
+        shadow_membership: None,
+        caustics_only: false,
+    }
+}
+
+/// The light's power with Dissolve, Physical Sun and its IES file, and that
+/// file's text. `size` is an area light's, scaled by its item.
+fn light_scale(light: &LightSettings, size: [f64; 2]) -> (f64, Option<std::sync::Arc<str>>) {
+    let area = match light.shape {
+        AreaShape::Rectangular => size[0] * size[1],
+        AreaShape::Elliptical => std::f64::consts::FRAC_PI_4 * size[0] * size[1],
+    };
+    // LP-11: Dissolve dims the light, 100 % is off.
+    let mut scale = light_power(light, area) * (1.0 - light.dissolve);
+    if light.kind == LightKind::Directional && light.sun.enabled {
+        scale = light.sun.strength(light.intensity) * (1.0 - light.dissolve);
+    }
+    let ies = (light.kind == LightKind::Photometric && !light.photometry_file.is_empty())
+        .then(|| {
+            let text = std::fs::read_to_string(&light.photometry_file).ok()?;
+            let file = operandi_core::photometry::Photometry::parse(&text).ok()?;
+            Some((std::sync::Arc::<str>::from(text), file.radiant_intensity()))
+        })
+        .flatten();
+    if let Some((_, file_intensity)) = &ies {
+        scale = if *file_intensity > 0.0 {
+            light.intensity / file_intensity * (1.0 - light.dissolve)
+        } else {
+            0.0
+        };
+    }
+    (scale, ies.map(|(text, _)| text))
+}
+
+/// The Cycles shape of a light that isn't a portal.
+fn light_shape(light: &LightSettings, size: [f64; 2]) -> LightShape {
+    match light.kind {
+        LightKind::Directional => LightShape::Sun {
+            angle: light.spread_angle as f32,
+        },
+        LightKind::Point => LightShape::Point {
+            radius: light.radius as f32,
+        },
+        LightKind::Spot => LightShape::Spot {
+            radius: light.radius as f32,
+            size: light.cone_angle as f32,
+            blend: light.spot_blend() as f32,
+        },
+        LightKind::Area => LightShape::Area {
+            size: size.map(|v| v as f32),
+            ellipse: light.shape == AreaShape::Elliptical,
+        },
+        // LP-PH-03/04: the glowing part's size softens it; a cone
+        // under 180° limits it like a spot (Cycles spots stop at
+        // 180°), wider is a point light.
+        LightKind::Photometric => {
+            let radius = (0.5 * light.width.max(light.height)) as f32;
+            if light.cone_angle < std::f64::consts::PI - 1e-6 {
+                LightShape::Spot {
+                    radius,
                     size: light.cone_angle as f32,
                     blend: light.spot_blend() as f32,
-                },
-                LightKind::Area => LightShape::Area {
-                    size: size.map(|v| v as f32),
-                    ellipse: light.shape == AreaShape::Elliptical,
-                },
-                // LP-PH-03/04: the glowing part's size softens it; a cone
-                // under 180° limits it like a spot (Cycles spots stop at
-                // 180°), wider is a point light.
-                LightKind::Photometric => {
-                    let radius = (0.5 * light.width.max(light.height)) as f32;
-                    if light.cone_angle < std::f64::consts::PI - 1e-6 {
-                        LightShape::Spot {
-                            radius,
-                            size: light.cone_angle as f32,
-                            blend: light.spot_blend() as f32,
-                        }
-                    } else {
-                        LightShape::Point { radius }
-                    }
                 }
-                LightKind::Portal | LightKind::Cylinder | LightKind::Mesh | LightKind::Dome => {
-                    unreachable!("handled above")
-                }
-            };
-            Some((
-                item.id,
-                SceneLight {
-                    shape,
-                    position: frame.position,
-                    right: frame.right,
-                    up: frame.up,
-                    direction: frame.forward,
-                    strength: light.color.map(|c| (c * scale) as f32),
-                    cast_shadow: light.shadow != ShadowType::None,
-                    visible_to_camera: light.visible_to_camera,
-                    affects_diffuse,
-                    affects_specular,
-                    visible_to_reflection: light.stored.visible_to_reflection,
-                    visible_to_refraction: light.stored.visible_to_refraction,
-                    ies: ies.map(|(text, _)| text),
-                    lightgroup: (!light.lpe_label.is_empty()).then(|| light.lpe_label.clone()),
-                    layers: if matches!(shape, LightShape::Spot { .. }) {
-                        light
-                            .layers
-                            .iter()
-                            .filter(|l| l.enabled && !l.image.is_empty())
-                            .map(|l| (l.image.clone(), mix_type(l.blend), l.opacity as f32))
-                            .collect()
-                    } else {
-                        Vec::new()
-                    },
-                    gobo_tan_half: if matches!(shape, LightShape::Spot { .. }) {
-                        (light.cone_angle / 2.0).min(1.5).tan() as f32
-                    } else {
-                        0.0
-                    },
-                    light_membership: links.membership.get(&item.id).copied(),
-                    shadow_membership: links.shadow.get(&item.id).copied(),
-                    caustics_only: false,
-                },
-                lights_surfaces,
-                caustics,
-            ))
-        })
-        .flat_map(|(id, light, lights_surfaces, caustics)| {
-            // The caustics-only copy: it reaches surfaces only through
-            // glass, has no shape for rays to hit and is never seen.
-            let caustic = (caustics > 0.0).then(|| SceneLight {
-                strength: light.strength.map(|c| c * caustics as f32),
-                cast_shadow: true,
-                visible_to_camera: false,
-                affects_diffuse: true,
-                affects_specular: true,
-                visible_to_reflection: false,
-                visible_to_refraction: false,
-                caustics_only: true,
-                ..light.clone()
-            });
-            if !lights_surfaces {
-                return caustic.into_iter().collect::<Vec<_>>();
+            } else {
+                LightShape::Point { radius }
             }
-            // Shader item v1: copies for surfaces that scale direct light
-            // or ignore shadows.
-            let copies: Vec<SceneLight> = links
-                .variants
-                .iter()
-                .filter(|v| v.light == id)
-                .map(|v| SceneLight {
-                    strength: light.strength.map(|c| c * v.direct as f32),
-                    light_membership: Some(v.membership),
-                    shadow_membership: Some(if v.receive_shadows {
-                        light
-                            .shadow_membership
-                            .or(light.light_membership)
-                            .unwrap_or(u64::MAX)
-                    } else {
-                        0
-                    }),
-                    ..light.clone()
-                })
-                .collect();
-            std::iter::once(light)
-                .chain(copies)
-                .chain(caustic)
-                .collect::<Vec<_>>()
-        })
+        }
+        LightKind::Portal | LightKind::Cylinder | LightKind::Mesh | LightKind::Dome => {
+            unreachable!("handled by item_light")
+        }
+    }
+}
+
+/// A spot's enabled image layers: image, Cycles Mix type, opacity.
+fn spot_layers(light: &LightSettings) -> Vec<(String, u32, f32)> {
+    light
+        .layers
+        .iter()
+        .filter(|l| l.enabled && !l.image.is_empty())
+        .map(|l| (l.image.clone(), mix_type(l.blend), l.opacity as f32))
         .collect()
+}
+
+/// The item's light with its copies for shader rules and Direct Caustics.
+fn with_copies(item_light: ItemLight, links: &LinkSets) -> Vec<SceneLight> {
+    let ItemLight {
+        item,
+        light,
+        lights_surfaces,
+        caustics,
+    } = item_light;
+    // The caustics-only copy: it reaches surfaces only through
+    // glass, has no shape for rays to hit and is never seen.
+    let caustic = (caustics > 0.0).then(|| SceneLight {
+        strength: light.strength.map(|c| c * caustics as f32),
+        cast_shadow: true,
+        visible_to_camera: false,
+        affects_diffuse: true,
+        affects_specular: true,
+        visible_to_reflection: false,
+        visible_to_refraction: false,
+        caustics_only: true,
+        ..light.clone()
+    });
+    if !lights_surfaces {
+        return caustic.into_iter().collect::<Vec<_>>();
+    }
+    // Shader item v1: copies for surfaces that scale direct light
+    // or ignore shadows.
+    let copies: Vec<SceneLight> = links
+        .variants
+        .iter()
+        .filter(|v| v.light == item)
+        .map(|v| SceneLight {
+            strength: light.strength.map(|c| c * v.direct as f32),
+            light_membership: Some(v.membership),
+            shadow_membership: Some(if v.receive_shadows {
+                light
+                    .shadow_membership
+                    .or(light.light_membership)
+                    .unwrap_or(u64::MAX)
+            } else {
+                0
+            }),
+            ..light.clone()
+        })
+        .collect();
+    std::iter::once(light)
+        .chain(copies)
+        .chain(caustic)
+        .collect::<Vec<_>>()
 }
 
 /// Mesh-light prototypes that render as a light, so their mesh doesn't
