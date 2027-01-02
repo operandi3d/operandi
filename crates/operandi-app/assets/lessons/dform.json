@@ -1,0 +1,197 @@
+{
+  "title": "DForm: a horn from a post",
+  "about": "DForm",
+  "scene": [
+    "Cube",
+    "tool.attr prim.cube position1 -0.65",
+    "tool.attr prim.cube size0 1.5",
+    "tool.attr prim.cube size1 0.3",
+    "tool.attr prim.cube size2 1.5",
+    "Apply",
+    "Drop",
+    "Cylinder",
+    "tool.attr prim.cylinder position1 0.6",
+    "tool.attr prim.cylinder radius0 0.27",
+    "tool.attr prim.cylinder radius1 1.1",
+    "tool.attr prim.cylinder radius2 0.27",
+    "tool.attr prim.cylinder radial_sides 16",
+    "tool.attr prim.cylinder radial_segments 16",
+    "Apply",
+    "Drop"
+  ],
+  "goal": "Turn the post into a curved horn, thin at the tip. Leave its base as it is.",
+  "finished": "Done. Taper and bend came from one tool. Next time, drag the top ring's line to twist, or double-click the curve to add a ring.",
+  "steps": [
+    {
+      "text": "Switch to Polygons ({key:Polygons}).",
+      "why": "The post and its base are one mesh. Here you can pick only the post.",
+      "at": "Polygons",
+      "show": [
+        "Polygons"
+      ],
+      "done": {
+        "mode": "Polygons"
+      }
+    },
+    {
+      "text": "Double-click the post.",
+      "why": "A double-click takes the whole piece. DForm changes only what is selected, so the base stays put.",
+      "short": "Press {key:Polygons} and double-click the post.",
+      "at": "3D View",
+      "mark": {
+        "polygon": 263
+      },
+      "show": [
+        "operandi.select.elements layer:1 type:polygon mode:set numbers:6-263"
+      ],
+      "done": {
+        "mode": "Polygons",
+        "selected": 258
+      },
+      "hints": [
+        {
+          "if": {
+            "tool": "DForm",
+            "selected": 0
+          },
+          "say": "Nothing is selected, so DForm would bend the base too. Drop it ({key:Drop}) and double-click the post."
+        },
+        {
+          "if": {
+            "mode": "Polygons",
+            "selected": 1
+          },
+          "say": "That's one polygon. Double-click to take the whole post."
+        },
+        {
+          "if": {
+            "mode": "Polygons",
+            "selected": 6
+          },
+          "say": "That's the base. Double-click the post."
+        },
+        {
+          "if": {
+            "mode": "Polygons",
+            "selected": 264
+          },
+          "say": "The base is selected too. Double-click the post alone."
+        }
+      ]
+    },
+    {
+      "text": "Start DForm ({key:DForm}).",
+      "why": "A box fits itself round the post. You see the curve up its middle, a ring at each end and a ball on top.",
+      "at": "DForm",
+      "show": [
+        "DForm"
+      ],
+      "done": {
+        "tool": "DForm",
+        "selected": 258
+      }
+    },
+    {
+      "text": "Drag the green square on the top ring in toward the post.",
+      "why": "Each ring sets how wide the mesh is there. The bottom ring stays as it is, so the post gets thinner toward the top.",
+      "short": "Start DForm ({key:DForm}) and drag the top ring's green square in toward the post.",
+      "at": "3D View",
+      "mark": {
+        "handle": "Size"
+      },
+      "mouse": {
+        "drag": "left"
+      },
+      "show": [
+        "tool.attr operandi.bendBox ringSize 0.94",
+        "tool.attr operandi.bendBox ringSize 0.88",
+        "tool.attr operandi.bendBox ringSize 0.82",
+        "tool.attr operandi.bendBox ringSize 0.76",
+        "tool.attr operandi.bendBox ringSize 0.7",
+        "tool.attr operandi.bendBox ringSize 0.64",
+        "tool.attr operandi.bendBox ringSize 0.58",
+        "tool.attr operandi.bendBox ringSize 0.52",
+        "tool.attr operandi.bendBox ringSize 0.46",
+        "tool.attr operandi.bendBox ringSize 0.4",
+        "tool.attr operandi.bendBox ringSize 0.34",
+        "tool.attr operandi.bendBox ringSize 0.28",
+        "tool.attr operandi.bendBox ringSize 0.22"
+      ],
+      "done": {
+        "selected": 258,
+        "areaUnder": 3.1
+      },
+      "hints": [
+        {
+          "if": {
+            "selected": 258,
+            "heightUnder": 0.59
+          },
+          "say": "That bends the post, which comes next. First drag the green square on the top ring in toward the post."
+        }
+      ]
+    },
+    {
+      "text": "Drag the ball sideways until the tip points to the side.",
+      "why": "The ball bends. The mesh is fixed at the bottom ring and keeps its length.",
+      "short": "Drag the ball sideways until the tip points to the side.",
+      "at": "3D View",
+      "mark": {
+        "handle": "Strength"
+      },
+      "mouse": {
+        "drag": "right"
+      },
+      "show": [
+        "tool.attr operandi.bendBox strength 6",
+        "tool.attr operandi.bendBox strength 12",
+        "tool.attr operandi.bendBox strength 18",
+        "tool.attr operandi.bendBox strength 24",
+        "tool.attr operandi.bendBox strength 30",
+        "tool.attr operandi.bendBox strength 36",
+        "tool.attr operandi.bendBox strength 42",
+        "tool.attr operandi.bendBox strength 48",
+        "tool.attr operandi.bendBox strength 54",
+        "tool.attr operandi.bendBox strength 60",
+        "tool.attr operandi.bendBox strength 66",
+        "tool.attr operandi.bendBox strength 72",
+        "tool.attr operandi.bendBox strength 78"
+      ],
+      "done": {
+        "selected": 258,
+        "areaUnder": 3.1,
+        "heightUnder": 0.5
+      },
+      "hints": [
+        {
+          "if": {
+            "tool": "none"
+          },
+          "say": "DForm is closed. Start it again ({key:DForm}), then drag the ball."
+        },
+        {
+          "if": {
+            "tool": "DForm",
+            "heightUnder": 0.59
+          },
+          "say": "Bend it further, until the tip points to the side."
+        }
+      ]
+    },
+    {
+      "text": "Drop the tool ({key:Drop}).",
+      "why": "That keeps the horn.",
+      "short": "Press {key:Drop}.",
+      "at": "Drop",
+      "show": [
+        "Drop"
+      ],
+      "done": {
+        "tool": "none",
+        "selected": 258,
+        "areaUnder": 3.1,
+        "heightUnder": 0.5
+      }
+    }
+  ]
+}

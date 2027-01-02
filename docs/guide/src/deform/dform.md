@@ -3,7 +3,7 @@
 
 **DForm** bends, tapers, bulges and twists the selection inside a box that fits itself round it. A curve runs up the middle of the box, with a **ring** at each end; you can add more rings between them. Every part has its own handle.
 
-DForm has taken the place of [Bend](bend.md), [Taper](taper.md), [Twist](twist.md) and [Bulge](bulge.md) on the tool tab. Those tools still work: type their name on the command line. DForm was first called Bend++, and that name still works in Find, shortcuts and scripts.
+DForm has taken the place of [Bend](bend.md), [Taper](taper.md), [Twist](twist.md) and [Bulge](bulge.md) on the tool tab. Those tools still work: type their name on the command line. To learn DForm by doing, start its [lesson](../interface/tips.md#lessons). DForm was first called Bend++, and that name still works in Find, shortcuts and scripts.
 
 ## How to use
 
