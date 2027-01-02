@@ -106,6 +106,13 @@ pub struct EdgeBevelOptions {
     /// away from the source edge (on), or the Offset along the side edge
     /// (off, like Edge Bevel's Inset). Edge Bevel ignores it.
     pub parallel: bool,
+    /// Edge Bevel: each strip keeps the full width at a corner, its sides
+    /// running on until they cross (on), as Edge Chamfer's Parallel does, or
+    /// each corner point moves the width along the corner (off, EB-FOLD-03,
+    /// as measured). Off here; the tool starts with it on (the maintainer,
+    /// 2027-01-02), also where its remembered values are older than it.
+    #[serde(default = "tool_starts_even")]
+    pub even_width: bool,
     /// Edge Chamfer: the whole chamfer stops as soon as two sliding points
     /// meet on an unselected edge, or one reaches its far end; in Mode Width
     /// each point stops by itself (CSE-01..13, `edge_chamfer_stop.rs`).
@@ -148,6 +155,7 @@ impl Default for EdgeBevelOptions {
             mode: EdgeBevelMode::Inset,
             shape: EdgeBevelShape::Round,
             parallel: true,
+            even_width: false,
             stop_at_edge: true,
             auto_weld: false,
             edge_end: EdgeEnd::Profile,
@@ -160,6 +168,11 @@ impl Default for EdgeBevelOptions {
             stack_step: false,
         }
     }
+}
+
+/// Even Width where the Edge Bevel tool starts from scratch.
+fn tool_starts_even() -> bool {
+    true
 }
 
 /// What Edge Bevel / Edge Chamfer keep between uses besides the width,
@@ -177,7 +190,10 @@ impl Default for EdgeBevelPreset {
         Self {
             segments: 1,
             depth: 100.,
-            options: Default::default(),
+            options: EdgeBevelOptions {
+                even_width: tool_starts_even(),
+                ..Default::default()
+            },
         }
     }
 }
@@ -426,6 +442,7 @@ fn near_bad_edges(
         use_material: settings.options.use_material,
         material: settings.options.material.clone(),
         stack_step: settings.options.stack_step,
+        even_width: settings.options.even_width,
         ..EdgeBevelOptions::default()
     };
     if settings.rows != 1 || settings.options != measured {

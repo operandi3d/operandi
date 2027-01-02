@@ -381,6 +381,8 @@ mod edge_bevel_corner_data;
 mod edge_bevel_corner_measured;
 #[path = "edge_bevel_corner_pattern.rs"]
 mod edge_bevel_corner_pattern;
+#[path = "edge_bevel_even_width.rs"]
+mod edge_bevel_even_width;
 #[path = "edge_bevel_folds.rs"]
 mod edge_bevel_folds;
 #[path = "edge_bevel_hole.rs"]

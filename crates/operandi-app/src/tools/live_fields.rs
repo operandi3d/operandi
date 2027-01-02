@@ -1877,6 +1877,7 @@ fn edge_bevel_form(
     edge_bevel_shape_fields(p, f, user, bevel, (profiled, round), corner_shape);
     if bevel {
         mitering_style_field(p, f, round);
+        even_width_field(f);
         auto_weld_field(f, "Stop the bevel where its new points meet, and join them");
     } else {
         edge_chamfer_fields(f);
@@ -2077,6 +2078,18 @@ fn mitering_style_field(p: &Parameters, f: &mut Form, round: bool) {
         )
         .enabled_if(round && p.chamfer.segments >= 2, "Mitering Style fills corners of rounded strips: use Round with Segments 2 or more")
         .tip("How bevelled strips meet at a corner. Default: a rounded corner, rows wrapping around in an even grid. Neutral: a rounded corner whose lines run straight up into it. Uniform: rows nest as smooth arches under a pointed arch. Pinch: rows meet in V seams under an arch pinched to a spike"),
+    );
+}
+
+fn even_width_field(f: &mut Form) {
+    f.field(
+        check(
+            "edge_bevel_even_width",
+            "Even Width",
+            |p| p.edge_bevel.even_width,
+            |p, on| p.edge_bevel.even_width = on,
+        )
+        .tip("Keep every strip as wide as the value you typed, sharp corners included; off makes strips narrower toward a sharp corner"),
     );
 }
 

@@ -353,6 +353,21 @@ fn edge_bevel_auto_weld_script_attribute() {
     assert_eq!(a.status, "0");
 }
 
+/// Edge Bevel's Even Width (the maintainer, 2027-01-02): on from the start,
+/// and switched by script.
+#[test]
+fn edge_bevel_even_width_script_attribute() {
+    let edges = mesh(&box_app()).edges().to_vec();
+    let mut a = live(Mode::Edge, Tool::EdgeBevel, |a| {
+        a.editor.scene.selection.edges = edges.into();
+    });
+    a.execute("tool.attr edge.bevel evenWidth ?");
+    assert_eq!(a.status, "1");
+    a.execute("tool.attr edge.bevel evenWidth off");
+    a.execute("tool.attr edge.bevel evenWidth ?");
+    assert_eq!(a.status, "0");
+}
+
 /// Edge Bevel's Mitering Style dropdown (2026-11-24; Corner Pattern until
 /// 2026-11-25): Default first and the default (2026-11-26), set by script,
 /// and Uniform and Pinch fill the corner where the box's three edges meet

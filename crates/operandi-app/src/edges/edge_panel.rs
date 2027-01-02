@@ -382,6 +382,7 @@ fn edge_bevel_attribute(p: &operandi_core::Parameters, attr: &str) -> String {
         },
         "stopatedge" => (o.stop_at_edge as u8).to_string(),
         "autoweld" => (o.auto_weld as u8).to_string(),
+        "evenwidth" => (o.even_width as u8).to_string(),
         "edgeend" => match o.edge_end {
             EdgeEnd::Profile => "profile".into(),
             EdgeEnd::TriangleFan => "triangleFan".into(),
@@ -471,6 +472,7 @@ impl Operandi {
                 // Script units: 0–1, or a value with % (map percent).
                 "depth" => p.chamfer.depth = operandi_core::command_names::script_percent(value)?,
                 "parallel" if !bevel => o.parallel = flag()?,
+                "evenwidth" if bevel => o.even_width = flag()?,
                 "boundextend" | "boundaryextend" if !bevel => o.boundary_extend = flag()?,
                 // Loop Slide was removed (Jason, 2026-12-03): old scripts
                 // that set it still run, and the bevel keeps its width.
