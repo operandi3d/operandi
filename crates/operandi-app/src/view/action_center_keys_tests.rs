@@ -123,38 +123,107 @@ fn escape_clears_the_action_center_then_the_selection() {
     assert!(a.editor.scene.selection.vertices.is_empty(), "{}", a.status);
 }
 
-/// Esc clears a falloff first (FO-02), then the Action Center.
-#[test]
-fn escape_clears_a_falloff_before_the_action_center() {
-    let ctx = Context::default();
-    let mut a = selected_box_with(&ctx, "action center local");
-    let local = a.editor.action_context;
+fn add_falloff(a: &mut Operandi) {
     a.run(Command::SpatialFalloff(Some(Falloff::Radial(
         RadialFalloff::default(),
     ))));
+    assert!(a.editor.spatial_falloff.is_some());
+}
+
+/// ESC-01 (#3308): one layer per press: the tool, then the falloff and the
+/// Action Center together, then the components, then the items.
+#[test]
+fn escape_drops_tool_then_falloff_and_center_then_selection_then_items() {
+    let ctx = Context::default();
+    let mut a = selected_box_with(&ctx, "action center local");
+    let local = a.editor.action_context;
+    add_falloff(&mut a);
+    a.activate(Tool::Move);
+    assert!(a.editor.session.has_active_task());
+
+    escape(&mut a, &ctx);
+    assert!(!a.editor.session.has_active_task(), "{}", a.status);
+    assert!(a.editor.spatial_falloff.is_some(), "the falloff stays");
+    assert_eq!(a.editor.action_context, local);
+
     escape(&mut a, &ctx);
     assert_eq!(a.editor.spatial_falloff, None);
-    assert_eq!(a.editor.action_context, local);
+    assert_eq!(a.editor.action_context, ActionContext::default());
+    assert_eq!(a.status, "Cleared: Falloff, Action Center");
+    assert!(!a.editor.scene.selection.vertices.is_empty());
+
     escape(&mut a, &ctx);
+    assert!(a.editor.scene.selection.vertices.is_empty(), "{}", a.status);
+    assert!(a.editor.scene.selection.item.is_some());
+
+    escape(&mut a, &ctx);
+    assert_eq!(a.editor.scene.selection.item, None, "{}", a.status);
+}
+
+/// ESC-12, ESC-15: Constrain to Background stays while Esc drops the tool,
+/// then goes in the same press as the falloff and the Action Center.
+#[test]
+fn escape_clears_the_background_constraint_with_the_falloff_and_center() {
+    let ctx = Context::default();
+    let mut a = selected_box_with(&ctx, "action center local");
+    add_falloff(&mut a);
+    a.toggle_background_constraint();
+    a.activate(Tool::Move);
+    escape(&mut a, &ctx);
+    assert!(!a.editor.session.has_active_task(), "{}", a.status);
+    assert!(a.editor.background_constraint.is_some(), "{}", a.status);
+    assert!(a.editor.spatial_falloff.is_some());
+    escape(&mut a, &ctx);
+    assert_eq!(a.editor.background_constraint, None, "{}", a.status);
+    assert_eq!(a.editor.spatial_falloff, None);
     assert_eq!(a.editor.action_context, ActionContext::default());
     assert!(!a.editor.scene.selection.vertices.is_empty());
 }
 
-/// A tool on is dropped first (SC-080): Esc drops it and keeps the Action
-/// Center, the next Esc clears the Action Center, the selection stays.
+/// ESC-12: a falloff the tool brought itself goes in the tool's own press.
 #[test]
-fn escape_drops_a_tool_before_the_action_center() {
+fn escape_drops_soft_move_with_its_own_falloff() {
     let ctx = Context::default();
     let mut a = selected_box_with(&ctx, "action center local");
-    let local = a.editor.action_context;
-    a.activate(Tool::Move);
-    assert!(a.editor.session.has_active_task());
+    a.clear_action_center();
+    a.execute("soft move");
+    assert!(a.editor.session.has_active_task(), "{}", a.status);
+    assert!(a.editor.spatial_falloff.is_some(), "{}", a.status);
     escape(&mut a, &ctx);
     assert!(!a.editor.session.has_active_task(), "{}", a.status);
-    assert_eq!(a.editor.action_context, local);
-    escape(&mut a, &ctx);
-    assert_eq!(a.editor.action_context, ActionContext::default());
+    assert_eq!(a.editor.spatial_falloff, None, "{}", a.status);
     assert!(!a.editor.scene.selection.vertices.is_empty());
+}
+
+/// Tools that aren't editor tasks go first too: with an Action Center and a
+/// falloff set, Esc leaves the tool and keeps both (ESC-01, #3309).
+#[test]
+fn escape_drops_side_tools_before_the_falloff_and_action_center() {
+    type Setup = (&'static str, fn(&mut Operandi));
+    let tools: [Setup; 4] = [
+        ("weld", |a| a.vertex_weld = true),
+        ("sculpt", |a| {
+            a.sculpt.brush = Some(operandi_core::sculpt::SculptBrush::Push)
+        }),
+        ("skeleton", |a| a.execute("operandi.skel.tool")),
+        ("pose", |a| a.execute("operandi.pose.tool")),
+    ];
+    for (name, start) in tools {
+        let ctx = Context::default();
+        let mut a = selected_box_with(&ctx, "action center local");
+        let local = a.editor.action_context;
+        add_falloff(&mut a);
+        start(&mut a);
+        let on = |a: &Operandi| a.any_tool_on() || a.rig_tool_active();
+        assert!(on(&a), "{name} on: {}", a.status);
+        escape(&mut a, &ctx);
+        assert!(!on(&a), "{name} dropped: {}", a.status);
+        assert!(a.editor.spatial_falloff.is_some(), "{name}");
+        assert_eq!(a.editor.action_context, local, "{name}");
+        escape(&mut a, &ctx);
+        assert_eq!(a.editor.spatial_falloff, None, "{name}");
+        assert_eq!(a.editor.action_context, ActionContext::default(), "{name}");
+    }
 }
 
 /// #1814 (checked in Modo 17.1, factory keymap): the key of the Action

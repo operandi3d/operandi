@@ -344,13 +344,13 @@ fn audit_extra_keys() -> Vec<Binding> {
         )
     }));
     // Poly Haul's modes on the keypad while the tool is active (measured
-    // 2026-12-22). 3 is Add Loop's, which isn't built (Q-PH-05), so it
-    // keeps its everyday key.
+    // 2026-12-22).
     keys.extend(
         [
             (0, "offset"),
             (1, "extrude"),
             (2, "split"),
+            (3, "{add loop}"),
             (4, "scale"),
             (5, "bevel"),
         ]

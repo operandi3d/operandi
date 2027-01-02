@@ -12,11 +12,11 @@
 //! - SC-080: Esc cancels the current operation first, else drops the
 //!   selection. The order, one step per press: a field being edited
 //!   cancels its edit (UIC-51, in the field); an open menu, pie or
-//!   popover closes; a drag in progress cancels; the background
-//!   constraint and the falloff clear (their own rules); then, over a 3D
+//!   popover closes; a drag in progress cancels; then, over a 3D
 //!   view, Esc drops the active tool like Q (UIC-24, UIC-66; Create's
-//!   scratch points are cancelled instead); with no tool on, it drops
-//!   the selection of the selection mode ("Drop Selection", which the
+//!   scratch points are cancelled instead); with no tool on, it clears the
+//!   falloff, the Action Center and Constrain to Background in one press
+//!   (ESC-12); then it drops the selection of the selection mode ("Drop Selection", which the
 //!   input map holds, so it can be rebound), or, when that is empty,
 //!   every selected item and material row (ESC-01/02). The tool drop follows SS-U03's
 //!   factory-map rule: moving or unbinding Drop Cube, or putting another
@@ -132,6 +132,37 @@ impl Operandi {
                         .chain(&self.text_editors)
                         .any(|&id| m.had_focus_last_frame(id))
             })
+    }
+
+    /// Esc over a view clears what is set up around the tools next: a
+    /// falloff, an Action Center or Constrain to Background is on, and no
+    /// tool is, as the tool goes first (ESC-12).
+    pub(crate) fn escape_clears_tool_setup(&self) -> bool {
+        (self.editor.spatial_falloff.is_some()
+            || self.editor.action_context != ActionContext::default()
+            || self.editor.background_constraint.is_some())
+            && !self.any_tool_on()
+            && !self.rig_tool_active()
+    }
+
+    /// Clears every falloff layer, the Action Center and Constrain to
+    /// Background in one press (ESC-12). The constraint keeps its settings
+    /// for the next time (MC-04).
+    pub(crate) fn clear_tool_setup(&mut self) {
+        let mut cleared = Vec::new();
+        if self.editor.spatial_falloff.is_some() {
+            self.run(Command::SpatialFalloff(None));
+            cleared.push("Falloff");
+        }
+        if self.editor.action_context != ActionContext::default() {
+            self.clear_action_center();
+            cleared.push("Action Center");
+        }
+        if self.editor.background_constraint.is_some() {
+            self.toggle_background_constraint();
+            cleared.push("Constrain to Background");
+        }
+        self.status = format!("Cleared: {}", cleared.join(", "));
     }
 
     /// "Drop Selection" (`select.drop`, Esc with no tool on): clears one

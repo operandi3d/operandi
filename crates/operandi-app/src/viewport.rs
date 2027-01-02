@@ -47,6 +47,7 @@ mod pointer_input;
 mod pointer_press;
 mod pointer_press_gesture;
 mod pointer_release;
+mod poly_haul_handle;
 pub(crate) mod precision_handles;
 pub(crate) mod replica_boxes;
 mod scale_haul;

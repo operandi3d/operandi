@@ -126,7 +126,10 @@ tests only the crates it can break; a train tests everything.
 
 On a quiet machine all 19,194 tests and the kits took 18 minutes with the
 build folder kept and 32 from scratch (2027-01-02); the Mac check beside it
-takes 13 to 20. Beside a bug fixer batch it hasn't been measured.
+takes 13 to 20. Beside a bug fixer batch the tests alone took 23 minutes instead of 12, and
+a test with a time limit missed it. So up to five failed tests run once more
+on their own, and the result names them ("passed only when run again
+alone"). Say so when you report the landing.
 
 ## What the merge check is made of
 

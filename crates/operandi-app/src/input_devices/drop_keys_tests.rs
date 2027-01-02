@@ -481,3 +481,51 @@ fn escape_skips_an_empty_component_selection() {
         assert!(a.editor.scene == scene, "{mode:?}: nothing left to drop");
     }
 }
+
+/// #3309: the Rig tab's Skeleton and Pose tools left by Esc over a view
+/// and by Q, like every other tool, and Esc kept the selection that press.
+#[test]
+fn escape_and_q_drop_the_skeleton_and_pose_tools() {
+    for (line, key_name) in [
+        ("operandi.skel.tool", Key::Escape),
+        ("operandi.skel.tool", Key::Q),
+        ("operandi.pose.tool", Key::Escape),
+        ("operandi.pose.tool", Key::Q),
+    ] {
+        let ctx = context();
+        let mut a = selected_box(Mode::Item);
+        frame(&mut a, &ctx, vec![]);
+        a.execute(line);
+        let on = |a: &Operandi| a.skeleton_active() || a.pose_active();
+        assert!(on(&a), "{line} turned on: {}", a.status);
+        let item = a.editor.scene.selection.item;
+        let at = over_view(&a);
+        move_to(&mut a, &ctx, at);
+        tap(&mut a, &ctx, key_name);
+        assert!(!on(&a), "{key_name:?} drops {line}: {}", a.status);
+        assert_eq!(a.editor.scene.selection.item, item, "the item stays");
+    }
+}
+
+/// #3309, #1814, FO-02: with a falloff and an Action Center set, Esc drops
+/// the Skeleton or Pose tool first and keeps them for a later press.
+#[test]
+fn escape_drops_a_rig_tool_before_falloff_and_action_center() {
+    for line in ["operandi.skel.tool", "operandi.pose.tool"] {
+        let ctx = context();
+        let mut a = selected_box(Mode::Item);
+        frame(&mut a, &ctx, vec![]);
+        a.execute("Action Center Origin");
+        let set = a.editor.action_context;
+        assert_ne!(set, ActionContext::default(), "{}", a.status);
+        a.execute("Falloff Linear");
+        assert!(a.editor.spatial_falloff.is_some(), "{}", a.status);
+        a.execute(line);
+        let at = over_view(&a);
+        move_to(&mut a, &ctx, at);
+        tap(&mut a, &ctx, Key::Escape);
+        assert!(!a.rig_tool_active(), "the first Esc drops {line}");
+        assert_eq!(a.editor.action_context, set, "and keeps the center");
+        assert!(a.editor.spatial_falloff.is_some(), "and the falloff");
+    }
+}

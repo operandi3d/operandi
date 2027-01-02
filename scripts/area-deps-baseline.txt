@@ -358,6 +358,7 @@ core/deformers -> core/materials
 core/deformers -> core/meshops
 core/deformers -> core/polygons
 core/deformers -> core/scene_items
+core/deformers -> core/slicing
 core/deformers -> core/tools
 core/deformers -> core/transforms
 core/duplication -> core/commands
@@ -602,6 +603,7 @@ core/selections -> core/commands
 core/selections -> core/edges
 core/selections -> core/editor
 core/selections -> core/geometry
+core/selections -> core/meshops
 core/selections -> core/polygons
 core/selections -> core/scene_items
 core/selections -> core/tools

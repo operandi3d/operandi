@@ -12,9 +12,8 @@
 //! along its normal and neighbouring polygons stretch to follow. Topology,
 //! tags and every attribute are unchanged; only point positions move.
 //!
-//! Provisional (Q-PH-01, every mode's geometry is open): the per-piece
-//! average direction and the viewport drag gain. Reset sets Offset 0 (PH-D0).
-//! The other eight modes, the mode list and the boolean union are not built.
+//! Provisional (Q-PH-01): the per-piece average direction. Reset sets Offset 0
+//! (PH-D0). The modes are in `poly_haul_modes.rs`.
 use crate::{Mesh, Result};
 use glam::DVec3;
 use std::collections::{BTreeMap, BTreeSet};

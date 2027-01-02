@@ -153,6 +153,9 @@ impl Operandi {
         if l.tool == Tool::Tweak {
             return self.element_handles(r);
         }
+        if l.tool == Tool::PolyHaul {
+            return self.poly_haul_handles(r);
+        }
         if card.kind == HandleKind::None {
             return Vec::new();
         }

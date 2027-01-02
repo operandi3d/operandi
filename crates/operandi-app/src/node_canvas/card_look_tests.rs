@@ -60,12 +60,13 @@ fn the_card_look_is_off_by_default_and_on_every_node_graph_level() {
     assert!(CanvasStyle::default().paint.card.is_none());
     // Plan 3.5 (NG-90b): the material board and the Node Material graph
     // take it too.
-    assert!(
-        crate::nodes::node_board_canvas::board_style()
-            .paint
-            .card
-            .is_some()
-    );
+    let _ = eframe::egui::Context::default().run(Default::default(), |ctx| {
+        eframe::egui::CentralPanel::default().show(ctx, |ui| {
+            let rig = crate::rigging::schematic_canvas::rig_style(ui);
+            let board = crate::nodes::node_board_canvas::board_style(rig);
+            assert!(board.paint.card.is_some());
+        });
+    });
     assert!(
         crate::nodes::node_graph_canvas::graph_style()
             .paint

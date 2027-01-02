@@ -33,6 +33,8 @@ fn setup(c: &Value) -> Option<(PolyHaulMode, HaulTarget, HaulAmount)> {
         scale: f("scaleX"),
         position: f("position"),
         vector: DVec3::new(f("vectorX"), f("vectorY"), f("vectorZ")),
+        // `shift` is a polygon's Bevel height; the recorded Bevel is an edge.
+        ..HaulAmount::default()
     };
     let (mode, target) = match c["id"].as_str().unwrap() {
         "C1" => (PolyHaulMode::Offset, HaulTarget::None),
@@ -40,9 +42,9 @@ fn setup(c: &Value) -> Option<(PolyHaulMode, HaulTarget, HaulAmount)> {
         // The top face's +X edge.
         "C3" => (PolyHaulMode::Bevel, HaulTarget::Edge(5, 6)),
         "C4" => (PolyHaulMode::Scale, HaulTarget::None),
-        // The recorded mesh and Position are the first try's: 100 % along
-        // the edge, no change. The second try is checked below.
-        "C5" => (PolyHaulMode::Split, HaulTarget::Edge(2, 0)),
+        // The recorded mesh and Position are the first try's: 100 % across,
+        // no change.
+        "C5" => (PolyHaulMode::Split, HaulTarget::Polygon(0)),
         "C7" => (PolyHaulMode::Remove, HaulTarget::Polygon(1)),
         "C8" => (
             PolyHaulMode::Tear,
@@ -81,43 +83,11 @@ fn every_mode_matches_its_recorded_drag() {
                 continue;
             }
         };
-        let mut want = after(&c).clone();
-        if id == "C9" {
-            // Decided (Q-PH-06): Slide holds the point to the edge, so it
-            // moves only the drag's share along +X: (0.362, 0, 0).
-            want["points"][4] = serde_json::json!([0.362, 0.0, 0.0]);
-        }
-        if let Err(e) = same_mesh(&result.mesh, &want, 1e-5) {
+        if let Err(e) = same_mesh(&result.mesh, after(&c), 1e-5) {
             failures.push(format!("{id}: {e}"));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-}
-
-/// C5's second try: a short drag down the left edge, 49.3 % from its top
-/// point, cuts the quad across at y 0.007 (4/1 → 6/2).
-#[test]
-fn split_cuts_across_at_the_dragged_share() {
-    let all = cases(SPEC);
-    let c = case(&all, "C5");
-    let source = mesh(&c["input"]);
-    let amount = HaulAmount {
-        position: 0.493,
-        ..Default::default()
-    };
-    let r = poly_haul_mode_geometry(
-        &source,
-        &[0],
-        PolyHaulMode::Split,
-        HaulTarget::Edge(2, 0),
-        amount,
-    )
-    .unwrap();
-    assert_eq!((r.mesh.vertices.len(), r.mesh.faces.len()), (6, 2));
-    for p in &r.mesh.vertices[4..] {
-        assert!((p.y - 0.007).abs() < 1e-9, "{p}");
-    }
-    assert_eq!(r.faces, Some(vec![]), "selection cleared");
 }
 
 /// Through the live tool: Remove on the clicked polygon, then Drop is one

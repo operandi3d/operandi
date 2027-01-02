@@ -24,7 +24,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// The newest edition of the factory keys. Files saved before editions
 /// existed count as edition 0.
-pub const EDITION: u32 = 13;
+pub const EDITION: u32 = 14;
 
 /// Input Map rows that got their factory key in an edition.
 const ROWS: &[(u32, &str)] = &[
@@ -103,6 +103,11 @@ const EXTRAS: &[(u32, &str, &str)] = &[
     (5, "Numpad4", "tool.attr poly.haul poly-haul-mode scale"),
     (5, "Numpad5", "tool.attr poly.haul poly-haul-mode bevel"),
     (12, "Ctrl+E", "Bend"),
+    (
+        14,
+        "Numpad3",
+        "tool.attr poly.haul poly-haul-mode {add loop}",
+    ),
 ];
 
 /// The rows that are new to a file saved with edition `seen`.

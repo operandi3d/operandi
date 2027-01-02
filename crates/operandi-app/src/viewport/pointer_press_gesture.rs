@@ -233,15 +233,10 @@ impl Operandi {
             }
         } else if l.tool == Tool::SketchExtrude && modifiers.is_none() {
             self.sketch_stroke_press(pos, r)
-        } else if l.tool == Tool::PolyHaul && modifiers.shift_only() {
-            // As with Extrude, keep this stage. The next haul starts at
-            // zero on its result, with its own press and drag.
-            self.continue_on_press()
-        } else if l.tool == Tool::PolyHaul && modifiers.is_none() {
-            // Selection modes: a drag anywhere (Jason,
-            // 2026-11-04; DRAG-Q01). Element modes: the
-            // element under the pointer.
-            self.begin_poly_haul(&l, pos, r)
+        } else if l.tool == Tool::PolyHaul
+            && let Some(kind) = self.poly_haul_press(&l, press)
+        {
+            kind
         } else if l.tool.is_smooth_shift() && modifiers.shift && !modifiers.ctrl && !modifiers.alt {
             // Keeps this step; the next drag shapes the new one. The click
             // itself adds nothing (UIC-77).

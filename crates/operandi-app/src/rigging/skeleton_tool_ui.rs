@@ -158,6 +158,25 @@ impl Operandi {
         self.skeleton.on && crate::anim_switch::enabled()
     }
 
+    /// The Skeleton or the Pose tool is on: Q and Esc drop it like any
+    /// other tool (SC-078, SC-080; #3309).
+    pub(crate) fn rig_tool_active(&self) -> bool {
+        self.skeleton_active() || self.pose_active()
+    }
+
+    /// Turns the Skeleton and Pose tools off, as their toolbox buttons do
+    /// on a second click. The joints and pins stay.
+    pub(crate) fn drop_rig_tool(&mut self) {
+        self.status = if self.skeleton_active() {
+            "Skeleton tool off".into()
+        } else {
+            "Pose tool off".into()
+        };
+        self.skeleton.on = false;
+        self.skeleton.current = None;
+        self.pose.on = false;
+    }
+
     /// The joint whose screen position is within `PICK` of `pos`, nearest
     /// first.
     fn pick_joint(&self, pos: Pos2, r: Rect) -> Option<u64> {

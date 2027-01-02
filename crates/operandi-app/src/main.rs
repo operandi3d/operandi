@@ -3536,35 +3536,14 @@ impl Operandi {
         if self.drop_mesh_op_drag_keys(ctx) {
             return true;
         }
-        // SPEC-BACKGROUND-CONSTRAINT: Esc over a view with no tool edit in
-        // progress gets rid of the background constraint.
-        if self.escape_clears_background_constraint()
+        // ESC-12: with no tool on, one Esc clears everything set up around
+        // it (falloff, Action Center, Constrain to Background) and leaves
+        // the selection (#1814, #3308).
+        if self.escape_clears_tool_setup()
             && self.escape_acts_here(ctx)
             && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
         {
-            self.toggle_background_constraint();
-            ctx.request_repaint();
-            return true;
-        }
-        // FO-02: Esc over a view with no tool edit in progress clears the
-        // falloff.
-        if self.escape_clears_falloff()
-            && self.escape_acts_here(ctx)
-            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
-        {
-            self.run(Command::SpatialFalloff(None));
-            self.status = "Falloff cleared".into();
-            ctx.request_repaint();
-            return true;
-        }
-        // #1814: Esc over a view with no tool on sets the Action Center to
-        // (none) and leaves the selection; the next Esc clears the
-        // selection.
-        if self.escape_clears_action_center()
-            && self.escape_acts_here(ctx)
-            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
-        {
-            self.clear_action_center();
+            self.clear_tool_setup();
             ctx.request_repaint();
             return true;
         }
@@ -3592,8 +3571,13 @@ impl Operandi {
         // CV-01/02/04: Q (the Drop binding) and Esc drop a Draw tool, a
         // Create utility or a sculpt brush like other tools (Space did that
         // before CV-03): the curve stays, the tool goes. Esc only over the
-        // viewport, as for Weld, so panels keep theirs.
-        if self.draw.is_some() || self.utility.is_some() || self.sculpt.brush.is_some() {
+        // viewport, as for Weld, so panels keep theirs. The Rig tab's
+        // Skeleton and Pose tools drop the same way (#3309).
+        if self.draw.is_some()
+            || self.utility.is_some()
+            || self.sculpt.brush.is_some()
+            || self.rig_tool_active()
+        {
             let drop_chord = self.bindings.get("Drop").cloned().unwrap_or_default();
             let over_view = self.escape_acts_here(ctx);
             let hit = ctx.input(|i| {
@@ -3618,8 +3602,10 @@ impl Operandi {
                     self.drop_utility();
                 } else if self.sculpt.brush.is_some() {
                     self.drop_sculpt();
-                } else {
+                } else if self.draw.is_some() {
                     self.drop_draw();
+                } else {
+                    self.drop_rig_tool();
                 }
                 ctx.request_repaint();
                 return true;

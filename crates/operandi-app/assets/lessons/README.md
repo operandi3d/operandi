@@ -9,15 +9,15 @@ shipped. Nothing in it touches the user's scene or settings.
 
 ```json
 {
-  "title": "Bevel: a raised, tapered top",
+  "title": "Bevel: a rim and a recess",
   "about": "Bevel",
   "scene": ["Cube Unit"],
-  "goal": "Give the cube a raised top that is smaller than its base.",
-  "finished": "Done. That's a bevel.",
+  "goal": "Turn the cube into a block with a rim and a recess.",
+  "finished": "Done. The same two drags make keys, trays and frames.",
   "steps": [
     {
       "text": "Switch to Polygons ({key:Polygons}).",
-      "why": "Bevel works on polygons, so a click has to pick one.",
+      "why": "Bevel works on whole polygons here.",
       "at": "Polygons",
       "show": ["Polygons"],
       "done": { "mode": "Polygons" }

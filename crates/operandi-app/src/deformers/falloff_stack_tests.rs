@@ -277,7 +277,7 @@ fn a_tool_that_ignores_the_falloff_greys_it_and_keeps_it() {
     let (_, at) = handles_of(&a, 0)[0];
     assert!(!shapes.iter().any(|s| paints_a_handle(&s.shape, at)));
     assert_eq!(a.falloff_hit(at, a.viewport_rect), None);
-    assert!(!a.escape_clears_falloff());
+    assert!(!a.escape_clears_tool_setup());
 
     let p = crate::falloff_panel::FalloffFields::params(&a).unwrap();
     let form = crate::falloff_panel::FalloffFields::form(&a, &p);

@@ -80,8 +80,26 @@ impl Editor {
         Ok(())
     }
 
+    /// Picking another Poly Haul mode keeps the haul just dragged; the next
+    /// drag works on it. Typed values with nothing picked take the new mode.
+    pub(super) fn keep_haul_on_new_mode(&mut self, mut p: Parameters) -> Result<Parameters> {
+        let hauled = self.session.live.as_ref().is_some_and(|l| {
+            l.tool == Tool::PolyHaul
+                && l.applied
+                && l.params.poly_haul_mode != p.poly_haul_mode
+                && l.params.poly_haul_target != crate::HaulTarget::None
+                && l.base != self.scene
+        });
+        if hauled {
+            self.handle_continue()?;
+            p.start_next_haul();
+        }
+        Ok(p)
+    }
+
     /// Poly Haul.
     pub(super) fn preview_poly_haul(&self, scene: &mut Scene, p: &Parameters) -> Result<()> {
+        let (mode, options) = (p.haul_mode(), p.poly_haul_options);
         let selected = scene.selection.faces.clone();
         let item = scene.active().ok_or("Select a mesh for Poly Haul")?;
         let local = scene.world_matrix(item.id)?.inverse();
@@ -90,31 +108,41 @@ impl Editor {
             vector: local.transform_vector3(p.poly_haul_amount.vector),
             ..p.poly_haul_amount
         };
-        let untouched = p.poly_haul_target == crate::HaulTarget::None
-            && !(p.poly_haul_mode.uses_selection() && !selected.is_empty());
+        let untouched = match p.poly_haul_target {
+            crate::HaulTarget::None => !mode.uses_selection() || selected.is_empty(),
+            crate::HaulTarget::Selection => selected.is_empty(),
+            _ => false,
+        };
         // Nothing to act on yet (no selection, or no drag started on
         // an element): the base scene stays.
         if !untouched {
             let symmetry = self.active_symmetry();
             let weights = self.falloff_weights(scene, item.id)?;
-            let splits = match (p.poly_haul_mode, p.poly_haul_target) {
-                (crate::PolyHaulMode::Split, crate::HaulTarget::Polygon(f)) => Some(f),
+            let splits = match (mode, p.poly_haul_target) {
+                (crate::PolyHaulMode::Split, crate::HaulTarget::Polygon(f)) => Some((f, None)),
+                (
+                    crate::PolyHaulMode::Split,
+                    crate::HaulTarget::SideThenPolygon { side, polygon },
+                ) => Some((polygon, Some(side))),
                 _ => None,
             };
             let mut output = match splits {
                 // Cuts the mirror polygon too.
-                Some(f) => crate::poly_haul_modes::split_picked_polygon(
+                Some((f, side)) => crate::poly_haul_modes::split_picked_polygon(
                     &item.mesh,
                     f,
+                    side,
                     amount.position,
+                    options.spin,
                     symmetry,
                 )?,
-                None => crate::poly_haul_mode_weighted(
+                None => crate::poly_haul_mode_with(
                     &item.mesh,
                     &selected,
-                    p.poly_haul_mode,
+                    mode,
                     p.poly_haul_target,
                     amount,
+                    options,
                     weights.as_deref(),
                 )?,
             };
@@ -127,7 +155,7 @@ impl Editor {
                     &output.mesh,
                     p.poly_haul_target,
                     symmetry,
-                    p.poly_haul_mode == crate::PolyHaulMode::Tear,
+                    mode == crate::PolyHaulMode::Tear,
                 )
             };
             if let Some(target) = splits.is_none().then(partner).flatten() {
@@ -138,9 +166,7 @@ impl Editor {
                 let faces = output.faces.clone().unwrap_or_else(|| selected.to_vec());
                 // The mirrored polygon runs the other way round.
                 let target = match target {
-                    crate::HaulTarget::Edge(a, b)
-                        if p.poly_haul_mode == crate::PolyHaulMode::Tear =>
-                    {
+                    crate::HaulTarget::Edge(a, b) if mode == crate::PolyHaulMode::Tear => {
                         crate::HaulTarget::Edge(b, a)
                     }
                     other => other,
@@ -152,13 +178,16 @@ impl Editor {
                         .map(|&v| output.mesh.vertices[v as usize])
                         .collect()
                 });
-                let weights = weights.map(|w| weights_after(&item.mesh, &w, &output.mesh));
-                output = crate::poly_haul_mode_weighted(
+                let weights = weights.map(|w| {
+                    crate::deformers::poly_haul_falloff::weights_after(&item.mesh, &w, &output.mesh)
+                });
+                output = crate::poly_haul_mode_with(
                     &output.mesh,
                     &faces,
-                    p.poly_haul_mode,
+                    mode,
                     target,
                     mirrored,
+                    options,
                     weights.as_deref(),
                 )?;
                 if output.faces.is_none() {
@@ -360,18 +389,4 @@ impl Editor {
         }
         Ok(())
     }
-}
-
-/// The falloff `weights` of `before`'s points, for the points of `after`, the
-/// same mesh with one side hauled. A point still in its place keeps its weight;
-/// one that moved goes by its number; a new one counts whole.
-fn weights_after(before: &crate::Mesh, weights: &[f64], after: &crate::Mesh) -> Vec<f64> {
-    let place = |p: &DVec3| p.to_array().map(f64::to_bits);
-    let known: std::collections::HashMap<_, _> =
-        before.vertices.iter().map(place).zip(weights).collect();
-    let weight = |(v, p): (usize, &DVec3)| {
-        let found = known.get(&place(p)).copied().or(weights.get(v));
-        found.copied().unwrap_or(1.)
-    };
-    after.vertices.iter().enumerate().map(weight).collect()
 }

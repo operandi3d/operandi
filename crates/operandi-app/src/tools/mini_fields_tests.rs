@@ -126,6 +126,17 @@ fn every_tool_has_mini_properties() {
             check((*id).to_owned(), &a);
         }
     }
+    // Poly Haul shows only the current mode's settings.
+    for mode in operandi_core::PolyHaulMode::ALL {
+        let a = started(|a| {
+            a.activate(Tool::PolyHaul);
+            if let Some(mut p) = a.editor.session.live.as_ref().map(|l| l.params.clone()) {
+                p.poly_haul_mode = mode;
+                a.run(Command::Preview(p));
+            }
+        });
+        check(format!("Poly Haul {mode:?}"), &a.unwrap());
+    }
     assert!(missing.is_empty(), "no Mini Properties: {missing:?}");
     // Every listed key names a field of its tool (in some variant), so a
     // renamed field can't drop out of the short view unnoticed.

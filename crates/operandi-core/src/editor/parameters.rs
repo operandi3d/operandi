@@ -14,6 +14,11 @@ pub struct Parameters {
     pub poly_haul_offset: f64,
     /// Poly Haul's mode (spec poly-haul-modes-2026-11-06).
     pub poly_haul_mode: crate::PolyHaulMode,
+    /// What the haul in hand does where a key or button changed it: Shift
+    /// makes Offset an Extrude, the middle button cuts. The mode stays.
+    /// One use only: not kept in tool memory (tool_memory.rs).
+    #[serde(skip)]
+    pub poly_haul_once: Option<crate::PolyHaulMode>,
     /// The element the drag started on, for the element modes.
     /// One use only: not kept in tool memory (tool_memory.rs).
     #[serde(skip)]
@@ -23,6 +28,8 @@ pub struct Parameters {
     /// One use only: not kept in tool memory (tool_memory.rs).
     #[serde(skip)]
     pub poly_haul_amount: crate::HaulAmount,
+    /// The modes' settings, kept from one haul to the next.
+    pub poly_haul_options: crate::HaulOptions,
     /// One use only: not kept in tool memory (tool_memory.rs).
     #[serde(skip)]
     pub sketch_path: Vec<DVec3>,
@@ -225,8 +232,10 @@ impl Default for Parameters {
             edge_bevel: crate::EdgeBevelPreset::default().options,
             poly_haul_offset: 0.,
             poly_haul_mode: Default::default(),
+            poly_haul_once: None,
             poly_haul_target: Default::default(),
             poly_haul_amount: Default::default(),
+            poly_haul_options: Default::default(),
             sketch_path: Vec::new(),
             sketch_precision: 30.,
             smooth_shift: Default::default(),

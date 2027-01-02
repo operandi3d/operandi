@@ -75,14 +75,58 @@ changes, in any selection mode.
 
 | Mode | Works on | Drag |
 |---|---|---|
-| **Offset** | a polygon | Up or down moves it. Sides that meet their neighbour squarely stretch; the others get new walls. |
+| **Offset** | a polygon | Up or down moves it out or in. Sides that meet their neighbor squarely stretch; the others, and sides on an open border, get new walls. |
 | **Extrude** | a polygon | Up or down moves it, with new walls on every side each time. |
-| **Bevel** | a polygon, edge or point | Right insets a polygon; up bevels an edge or point. |
-| **Scale** | a polygon or edge | Left or right. |
-| **Split** | a four-sided polygon or an edge | Click a polygon to cut it in half; drag left or right on it to move the cut. On an edge, the polygon is cut across from where you drag. |
-| **Remove** | a polygon, edge or point | Click it. Removing an edge or point joins the polygons round it. |
-| **Tear** | an edge or point | Pulls it loose from its neighbours. |
-| **Slide** | an edge or point | Moves it along the edges beside it. |
+| **Bevel** | a polygon, edge or point | On a polygon, right insets and left goes outward; then drag the arrow on it for its height. Up bevels an edge or point. |
+| **Scale** | a polygon or edge | Right grows it, left shrinks it. |
+| **Split** | a polygon, or an edge or corner first | Click a polygon to cut it in half; drag left or right on it to move the cut. To cut from a place on an edge, click there, then click the polygon. To join two corners, click one, then the other. |
+| **Add Loop** | an edge | Click it to add a loop all the way round, where you clicked; drag left or right to slide the loop along. Each click adds another. |
+| **Remove** | a polygon, edge or point | Click it. Removing an edge or point joins the polygons round it. An edge on an open border stays. |
+| **Tear** | an edge or point | Pulls it loose from its neighbors. On a point that several polygons share, drag toward the polygon you want to tear. |
+| **Slide** | an edge or point | Moves a point freely, and an edge along the edges beside it. |
+
+**Tear** and **Slide** follow the pointer. In a flat view such as **Top** or
+**Right** they move in that view's plane. In **Perspective** they move up, down
+and sideways in the world, never in depth (along **Z**).
+
+Tool Properties shows the settings of the mode you are in:
+
+| Mode | Setting | What it does |
+|---|---|---|
+| **Bevel** | **Segments** | Cuts the new sides into this many rows. |
+| **Bevel** | **Group** | Raises selected neighbors together, with one outline. Off, each goes on its own. |
+| **Bevel** | **Square Corner** | Leaves a small square at each corner of an inset polygon. |
+| **Split** | **Spin** | Starts the cut on the next side round, for each step. On a square, **1** cuts it the other way. |
+| **Add Loop** | **Both Sides** | Adds a second loop, mirrored about the middle of the edge. |
+| **Add Loop** | **Split at the Middle** | Keeps the loop halfway along, wherever you click or drag. |
+| **Slide** | **Duplicate** | Leaves the edge where it is and slides a copy. |
+
+Push a polygon of a closed object right through to the other side with **Offset** or
+**Extrude** and it leaves a clean hole. An object with open edges, or a
+[falloff](../deform/index.md), gets no hole: the polygons pass through each other.
+
+You can also type the amount of the last drag there, such as **Offset** or
+**Position**.
+
+### Hauling several polygons
+
+Turn on **Select Through** (**;**). Now a click or a drag on the mesh only
+selects, and **Shift** adds, without leaving the tool. An arrow stands on the
+selected polygons in **Offset**, **Extrude** and **Bevel**: drag it to haul them
+all together, with no walls between neighbors.
+
+### Keys and buttons
+
+You don't have to change the mode for the two most common switches:
+
+| Gesture | What it does |
+|---|---|
+| **Shift**-drag in **Offset** | Extrudes: new walls on every side. |
+| Middle-click a polygon in **Offset**, **Extrude**, **Bevel** or **Scale** | Cuts it in half, as a click in **Split** does. |
+
+In **Tear** and **Slide**, a middle-click on a point cuts the polygon there in
+half too. A drag with the right mouse button does the same as the left one in
+every mode.
 
 A drag that starts off the mesh in **Offset**, **Extrude** or **Scale**
 hauls the selected polygons instead.
@@ -91,12 +135,12 @@ hauls the selected polygons instead.
 
 With **Poly Haul** active, release the mouse and drag again to haul from
 the current result. Each new haul keeps the previous edit as its own undo
-step. You can also **Shift**-click to keep the current result.
+step. Changing the **Mode** keeps it too, and the next drag goes on from there.
 In **Extrude** mode, dragging the same polygon again adds another step;
 in **Offset** mode it just moves further.
 
 While **Poly Haul** is active, the numeric keypad picks its **Mode**:
-**0** Offset, **1** Extrude, **2** Split, **4** Scale and **5** Bevel. The
+**0** Offset, **1** Extrude, **2** Split, **3** Add Loop, **4** Scale and **5** Bevel. The
 keys only change the mode; drag to use it. Drop the tool and they do their
 usual jobs again.
 

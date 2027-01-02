@@ -26,6 +26,8 @@ scripts/whats-new/make_whats_new.py; keep the two in step):
      ("What's new: skip" leaves it off).
   3. the title, minus "(#220)"-style references.
 
+A line that starts with "Oops" is listed first.
+
 Only features and bug fixes are posted: a pull request that changes no
 shipped file (program or assets under crates/ or kits/, tests excluded) is
 left off, so docs, CI, agent files (AGENTS.md, .claude/), scripts and
@@ -237,6 +239,8 @@ def wording(pr, words, names):
 
 
 def lines(prs, words, names):
+    """One line per pull request, in number order, except that a line starting
+    with "Oops" (owning up to a mistake in the last build) goes to the top."""
     out, issues = [], []
     for pr in prs:
         text = wording(pr, words, names)
@@ -246,6 +250,7 @@ def lines(prs, words, names):
         for n in CLOSES.findall(pr.get("body") or ""):
             if n not in issues and n != str(pr["number"]):
                 issues.append(n)
+    out.sort(key=lambda line: not line.startswith("- Oops"))  # stable: the rest keep their order
     return out, issues
 
 

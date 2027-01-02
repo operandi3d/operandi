@@ -19,7 +19,10 @@ blends smoothly into place.
 - Type a falloff value and press **Enter**, or drag the arrows at the
   end of its field, and the tool's result updates at once (a **Noise**
   falloff's **Scale** sets the size of its lumps).
-- **Esc** in the view clears the falloff while no edit is in progress.
+- **Esc** in the view drops the tool first and keeps the falloff, so you can
+  switch tools with the same falloff. With no tool on, **Esc** clears the
+  falloff, sets the **Action Center** to **(none)** and turns **Constrain to
+  Background** off, all in one press.
 - Falloffs also shape the [Cube](../modeling/cube.md),
   [Sphere](../modeling/sphere.md) and [Cylinder](../modeling/cylinder.md)
   while you make them.

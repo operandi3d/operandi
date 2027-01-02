@@ -12,6 +12,9 @@
 //! Bridge uses the same selection gesture; a press off its mesh applies
 //! or adjusts the bridge (UIC-78, #1951).
 //!
+//! Poly Haul works like the component modes, in every mode of its own: its
+//! arrow hauls the selection (`poly_haul_handle.rs`).
+//!
 //! Item mode (unchanged, 2026-12-19): a plain press on an item that isn't
 //! selected selects it and the same drag moves it; a press on a selected
 //! item drags the selection; Shift or Ctrl add or remove (2026-12-20).
@@ -26,7 +29,8 @@ use super::pointer_press::Press;
 use super::*;
 
 pub(crate) enum SelectThroughTool {
-    Transform(Tool),
+    /// A transform tool or Poly Haul.
+    Live(Tool),
     Bridge,
 }
 
@@ -78,7 +82,7 @@ impl Operandi {
             if !self.editor.scene.shown_active_meshes().contains(&item) {
                 return None;
             }
-            return Some(self.select_through_paint(SelectThroughTool::Transform(l.tool), press));
+            return Some(self.select_through_paint(SelectThroughTool::Live(l.tool), press));
         }
         if add_or_remove {
             // Over an element only; in empty space Shift and Ctrl keep
@@ -101,7 +105,7 @@ impl Operandi {
     /// and the press starts the selection drag a press with no tool starts
     /// (click picks, drag paints, Shift adds, Ctrl removes). The release
     /// brings `tool` back (`select_through_resume`).
-    fn select_through_paint(
+    pub(super) fn select_through_paint(
         &mut self,
         tool: SelectThroughTool,
         press: Press,
@@ -115,7 +119,7 @@ impl Operandi {
 
     pub(super) fn resume_select_through(&mut self) {
         match self.select_through_resume.take() {
-            Some(SelectThroughTool::Transform(tool)) => self.activate(tool),
+            Some(SelectThroughTool::Live(tool)) => self.activate(tool),
             Some(SelectThroughTool::Bridge) => self.run(Command::ArmBridge),
             None => {}
         }

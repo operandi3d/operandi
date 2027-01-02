@@ -371,6 +371,8 @@ impl Editor {
                     .ok_or("Activate Poly Haul first")?;
                 let mut p = live.params.clone();
                 p.poly_haul_offset = 0.;
+                p.poly_haul_amount = Default::default();
+                p.poly_haul_options = Default::default();
                 self.dispatch(Command::Preview(p))?;
             }
             Command::ResetSketchExtrude => {
@@ -471,6 +473,7 @@ impl Editor {
                         .get_mut::<crate::transform_duplicate::TransformDuplicatePreset>() =
                         p.transform_duplicate;
                 }
+                let p = self.keep_haul_on_new_mode(p)?;
                 if let Err(error) = self.preview(p, false) {
                     if let Some(live) = self.session.live.as_mut()
                         && (matches!(live.tool, Tool::Bevel | Tool::TwistBevel | Tool::Extrude)

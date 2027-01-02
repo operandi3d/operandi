@@ -2,26 +2,35 @@
 //! 2026-12-22, MOUSE-RESULTS PH, PH2 and PH3): only that element changes,
 //! whatever is selected.
 //!
-//! * Offset: the polygon moves along its normal. A side whose neighbour
-//!   stands square to it stretches; any other side gets a new wall.
+//! * Offset: the polygon moves along its normal, out or in. A side whose
+//!   neighbour stands square to it stretches; any other side gets a new wall,
+//!   an open border included (whole tool, measured by hand 2027-01-01).
 //! * Extrude: the same with a wall on every side.
-//! * Bevel: a polygon is inset; an edge is bevelled (`poly_haul_modes.rs`);
+//! * Bevel: a polygon is inset or, to the left, outset, and raised by its
+//!   handle; an edge is bevelled (`poly_haul_modes.rs`);
 //!   a point becomes a polygon, its new points selected.
 //! * Scale: a polygon about its centre, an edge about its middle.
 //! * Remove: a polygon goes; an edge or point goes and the polygons round it
-//!   join.
+//!   join. An edge on an open border stays.
 //! * Tear: an edge of one polygon comes loose.
 //! * Slide: an edge slides on its neighbours' lines, no further than their
 //!   far points, and nothing is merged there. The reference moved it only
 //!   one way; why isn't known, so it goes both ways here (Q-PH-1932B).
 use super::poly_haul_falloff::is_still;
-use super::poly_haul_modes::{HaulAmount, HaulOutcome, HaulTarget, PolyHaulMode, keep};
+use super::poly_haul_modes::{
+    HaulAmount, HaulOptions, HaulOutcome, HaulTarget, PolyHaulMode, keep,
+};
 use crate::{Mesh, Result};
 use glam::DVec3;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
-/// How near square two polygons must be (the cosine between their normals).
-const SQUARE: f64 = 1e-3;
+/// How far a side may lean from square and still stretch, in degrees: the
+/// reference's default Push Angle Limit.
+const PUSH_ANGLE_LIMIT: f64 = 1.;
+
+/// A pushed-in corner this near a side (metres), and this far from its ends
+/// (share of the side), lies on it.
+const ON_SIDE: f64 = 1e-9;
 
 /// The haul of a picked element, or `None` where the mode's older rule in
 /// `poly_haul_modes.rs` applies.
@@ -31,6 +40,7 @@ pub(super) fn picked_geometry(
     mode: PolyHaulMode,
     target: HaulTarget,
     amount: HaulAmount,
+    options: HaulOptions,
     weights: Option<&[f64]>,
 ) -> Option<Result<HaulOutcome>> {
     use PolyHaulMode as M;
@@ -39,15 +49,18 @@ pub(super) fn picked_geometry(
     }
     Some(match (mode, target) {
         // No inset yet: a ring of polygons without area helps nobody.
+        (M::Bevel, HaulTarget::Polygon(f)) => {
+            bevel_polygons(source, &[f], amount, options, weights).map(|r| keep(r.mesh))
+        }
+        (M::Bevel, HaulTarget::Selection) => {
+            bevel_polygons(source, selected, amount, options, weights)
+        }
         (M::Bevel, target) if target != HaulTarget::None && amount.inset <= 0. => {
             Ok(keep(source.clone()))
         }
         (M::Offset, HaulTarget::Polygon(f)) => offset(source, selected, f, amount.offset, weights),
         (M::Extrude, HaulTarget::Polygon(f)) => {
             extrude(source, f, amount.offset, weights).map(|mesh| hauled(source, selected, f, mesh))
-        }
-        (M::Bevel, HaulTarget::Polygon(f)) => {
-            super::poly_haul_falloff::inset(source, f, amount.inset, weights).map(keep)
         }
         (M::Bevel, HaulTarget::Point { point, .. }) => {
             bevel_point(source, point, amount.inset, weights)
@@ -60,7 +73,9 @@ pub(super) fn picked_geometry(
             amount,
         ),
         (M::Scale, HaulTarget::Edge(a, b)) => scale_edge(source, a, b, amount.scale),
-        (M::Remove, target) if target != HaulTarget::None => remove(source, selected, target),
+        (M::Remove, target) if !matches!(target, HaulTarget::None | HaulTarget::Selection) => {
+            remove(source, selected, target)
+        }
         (M::Tear, HaulTarget::Edge(a, b)) => tear_edge(source, a, b, amount.vector),
         (M::Slide, HaulTarget::Edge(a, b)) => slide_edge(source, a, b, amount.vector),
         _ => return None,
@@ -71,12 +86,16 @@ pub(super) fn picked_geometry(
 fn check(source: &Mesh, target: HaulTarget) -> Result<()> {
     let point = |v: u32| (v as usize) < source.vertices.len();
     let ok = match target {
-        HaulTarget::None => true,
-        HaulTarget::Edge(a, b) => point(a) && point(b),
+        HaulTarget::None | HaulTarget::Selection => true,
+        HaulTarget::Edge(a, b) | HaulTarget::Points(a, b) => point(a) && point(b),
         HaulTarget::Point { point: v, polygon } => {
             point(v) && (polygon as usize) < source.faces.len()
         }
         HaulTarget::Polygon(f) => (f as usize) < source.faces.len(),
+        HaulTarget::SideThenPolygon {
+            side: (a, b),
+            polygon,
+        } => point(a) && point(b) && (polygon as usize) < source.faces.len(),
     };
     if !ok {
         return Err("Poly Haul: that element no longer exists".into());
@@ -105,18 +124,18 @@ fn hauled(source: &Mesh, selected: &[u32], f: u32, mesh: Mesh) -> HaulOutcome {
 
 /// The `selected` polygons of `source` that are in `after` with the same
 /// corners in the same places.
-fn still_there(source: &Mesh, selected: &[u32], after: &Mesh) -> Vec<u32> {
+pub(super) fn still_there(source: &Mesh, selected: &[u32], after: &Mesh) -> Vec<u32> {
     if selected.is_empty() {
         return Vec::new();
     }
-    let ring = |mesh: &Mesh, f: usize| -> Vec<[u64; 3]> {
+    let ring = |mesh: &Mesh, f: usize| -> Vec<Place> {
         mesh.faces[f]
             .vertices
             .iter()
-            .map(|&v| mesh.vertices[v as usize].to_array().map(f64::to_bits))
+            .map(|&v| place(mesh.vertices[v as usize]))
             .collect()
     };
-    let places: std::collections::HashMap<_, _> = (0..after.faces.len())
+    let places: HashMap<_, _> = (0..after.faces.len())
         .map(|f| (ring(after, f), f as u32))
         .collect();
     selected
@@ -141,7 +160,46 @@ fn extrude(source: &Mesh, f: u32, distance: f64, weights: Option<&[f64]>) -> Res
         return Ok(source.clone());
     }
     let offset = normal(source, f)? * distance;
-    super::poly_haul_falloff::extruded(source, &[f], offset, weights).map(|r| r.mesh)
+    if let Some(holed) = super::poly_haul_join::hole_through(source, &[f], offset, weights) {
+        return Ok(holed);
+    }
+    let raised = super::poly_haul_falloff::extruded(source, &[f], offset, weights)?;
+    let caps = raised.faces.unwrap_or_default();
+    super::poly_haul_join::meeting_corners(raised.mesh, &caps)
+}
+
+/// Bevel on polygons: inset or outset by Inset and raised by Shift.
+fn bevel_polygons(
+    source: &Mesh,
+    faces: &[u32],
+    amount: HaulAmount,
+    options: HaulOptions,
+    weights: Option<&[f64]>,
+) -> Result<HaulOutcome> {
+    let HaulAmount { inset, shift, .. } = amount;
+    // Nothing yet: a ring of polygons without area helps nobody.
+    if inset == 0. && shift == 0. {
+        return Ok(keep(source.clone()));
+    }
+    if let [f] = *faces
+        && shift == 0.
+        && options.segments == 1
+        && !options.square_corner
+    {
+        return super::poly_haul_falloff::inset(source, f, inset, weights).map(keep);
+    }
+    let bevel = crate::BevelOptions {
+        segments: options.segments,
+        // Without an inset there is no room for the squares.
+        square: options.square_corner && inset != 0.,
+        falloff: crate::BevelFalloff::Vertex,
+        ..Default::default()
+    };
+    let r = crate::bevel_geometry(source, faces, shift, inset, options.group, &bevel, weights)?;
+    Ok(HaulOutcome {
+        faces: Some(r.selected),
+        ..keep(r.mesh)
+    })
 }
 
 fn offset(
@@ -151,41 +209,275 @@ fn offset(
     distance: f64,
     weights: Option<&[f64]>,
 ) -> Result<HaulOutcome> {
-    let up = normal(source, f)?;
-    // The sides that stretch, and whether every side has a neighbour.
-    let ring = &source.faces[f as usize].vertices;
-    let mut stretch = Vec::new();
-    let mut surrounded = true;
-    for i in 0..ring.len() {
-        let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
-        let lean = (0..source.faces.len())
-            .filter(|&g| g != f as usize && !source.is_polyline(g))
-            .find(|&g| has_edge(&source.faces[g].vertices, a, b))
-            .map(|g| source.normal(g).normalize_or_zero().dot(up));
-        match lean {
-            Some(d) if d.abs() <= SQUARE => stretch.push((a, b)),
-            Some(_) => {}
-            None => surrounded = false,
-        }
-    }
-    // Not measured, so the older stretch stays: a polygon on an open rim,
-    // and pushing in one with both kinds of side (Q-PH-1932A).
-    let mixed = !stretch.is_empty() && stretch.len() < ring.len();
-    if !surrounded || stretch.len() == ring.len() || (mixed && distance < 0.) {
-        let mesh = crate::poly_haul::poly_haul_weighted(source, &[f], distance, weights)?;
+    let (mesh, _) = offset_piece(source, &[f], distance, weights)?;
+    if mesh.faces.len() == source.faces.len() {
+        // Every side stretched: the same polygons, moved.
         return Ok(HaulOutcome {
             faces: selected.contains(&f).then(Vec::new),
             ..keep(mesh)
         });
     }
-    let mut mesh = extrude(source, f, distance, weights)?;
+    let holed = offset_through(source, &[f], distance, weights, &mesh);
+    Ok(hauled(source, selected, f, holed.unwrap_or(mesh)))
+}
+
+/// Offset pushed right through: `walled` is the result with the polygons left
+/// passing through each other. Only with walls on every side is there a hole.
+fn offset_through(
+    source: &Mesh,
+    faces: &[u32],
+    distance: f64,
+    weights: Option<&[f64]>,
+    walled: &Mesh,
+) -> Option<Mesh> {
+    let &[f] = faces else { return None };
+    let sides = source.faces[f as usize].vertices.len();
+    if walled.faces.len() != source.faces.len() + sides {
+        return None;
+    }
+    let push = normal(source, f).ok()? * distance;
+    super::poly_haul_join::hole_through(source, faces, push, weights)
+}
+
+/// Offset on the selected polygons: each connected piece moves along its own
+/// normal, with the walls of a single polygon round its outline and none
+/// between neighbors. They stay selected.
+pub(super) fn offset_selection(
+    source: &Mesh,
+    selected: &[u32],
+    distance: f64,
+    weights: Option<&[f64]>,
+) -> Result<HaulOutcome> {
+    // The checks a whole selection needs, and the plain move where every side
+    // stretches.
+    let mesh = crate::poly_haul::poly_haul_weighted(source, selected, distance, weights)?;
+    if distance == 0. {
+        return Ok(keep(mesh));
+    }
+    let mut pieces = pieces(source, selected);
+    if let [piece] = pieces.as_slice() {
+        let (mesh, caps) = offset_piece(source, piece, distance, weights)?;
+        if let Some(holed) = offset_through(source, piece, distance, weights, &mesh) {
+            return Ok(HaulOutcome {
+                faces: Some(Vec::new()),
+                ..keep(holed)
+            });
+        }
+        return Ok(HaulOutcome {
+            faces: Some(caps),
+            ..keep(mesh)
+        });
+    }
+    let mut mesh = source.clone();
+    let mut weights = weights.map(<[f64]>::to_vec);
+    let mut done: Vec<u32> = Vec::new();
+    while let Some(piece) = pieces.pop() {
+        let (next, caps) = offset_piece(&mesh, &piece, distance, weights.as_deref())?;
+        // The pieces share no points, so the others are where they were.
+        for other in &mut pieces {
+            *other = still_there(&mesh, other, &next);
+        }
+        done = still_there(&mesh, &done, &next);
+        done.extend(caps);
+        weights = weights.map(|w| super::poly_haul_falloff::weights_after(&mesh, &w, &next));
+        mesh = next;
+    }
+    done.sort_unstable();
+    Ok(HaulOutcome {
+        faces: Some(done),
+        ..keep(mesh)
+    })
+}
+
+/// `faces` in groups that share no points.
+fn pieces(source: &Mesh, faces: &[u32]) -> Vec<Vec<u32>> {
+    let faces: BTreeSet<u32> = faces.iter().copied().collect();
+    let mut users: HashMap<u32, Vec<u32>> = Default::default();
+    for &f in &faces {
+        for &v in &source.faces[f as usize].vertices {
+            users.entry(v).or_default().push(f);
+        }
+    }
+    let mut left = faces;
+    let mut out = Vec::new();
+    while let Some(first) = left.pop_first() {
+        let mut piece = vec![first];
+        let mut at = 0;
+        while let Some(&f) = piece.get(at) {
+            at += 1;
+            let near = source.faces[f as usize].vertices.iter();
+            for &g in near.flat_map(|v| &users[v]) {
+                if left.remove(&g) {
+                    piece.push(g);
+                }
+            }
+        }
+        piece.sort_unstable();
+        out.push(piece);
+    }
+    out
+}
+
+/// Polygons `piece`, which hang together, moved along their normal, and where
+/// they are afterwards.
+fn offset_piece(
+    source: &Mesh,
+    piece: &[u32],
+    distance: f64,
+    weights: Option<&[f64]>,
+) -> Result<(Mesh, Vec<u32>)> {
+    let up = (piece.iter())
+        .map(|&f| source.normal(f as usize))
+        .sum::<DVec3>()
+        .try_normalize()
+        .ok_or("Poly Haul: that polygon has no area")?;
+    let square = PUSH_ANGLE_LIMIT.to_radians().sin();
+    // The outline's sides that stretch. One with no neighbour gets a wall.
+    let sides = |f: u32| {
+        let ring = &source.faces[f as usize].vertices;
+        (0..ring.len()).map(move |i| (ring[i], ring[(i + 1) % ring.len()]))
+    };
+    let own: HashSet<(u32, u32)> = piece.iter().flat_map(|&f| sides(f)).collect();
+    let inside: BTreeSet<u32> = piece.iter().copied().collect();
+    let mut lean: HashMap<(u32, u32), f64> = Default::default();
+    for g in (0..source.faces.len() as u32).filter(|g| !inside.contains(g)) {
+        if source.is_polyline(g as usize) {
+            continue;
+        }
+        for (a, b) in sides(g) {
+            let side = [(b, a), (a, b)].into_iter().find(|s| own.contains(s));
+            if let Some(side) = side {
+                let to = || source.normal(g as usize).normalize_or_zero().dot(up);
+                lean.entry(side).or_insert_with(to);
+            }
+        }
+    }
+    let outline: Vec<(u32, u32)> = (piece.iter().flat_map(|&f| sides(f)))
+        .filter(|&(a, b)| !own.contains(&(b, a)))
+        .collect();
+    let mut stretch: Vec<(u32, u32)> = (outline.iter().copied())
+        .filter(|side| lean.get(side).is_some_and(|d| d.abs() <= square))
+        .collect();
+    if stretch.len() == outline.len() || distance == 0. {
+        let mesh = crate::poly_haul::poly_haul_weighted(source, piece, distance, weights)?;
+        return Ok((mesh, piece.to_vec()));
+    }
+    let raised = super::poly_haul_falloff::extruded(source, piece, up * distance, weights)?;
+    let caps = raised.faces.unwrap_or_else(|| piece.to_vec());
     // A side the falloff doesn't reach got no wall to join to its neighbour.
     stretch.retain(|&(a, b)| !(is_still(weights, a) && is_still(weights, b)));
-    if distance != 0. && !stretch.is_empty() {
-        // A wall in line with its neighbour is that neighbour, stretched.
-        mesh = crate::edge_delete_geometry(&mesh, &stretch)?;
+    if stretch.is_empty() {
+        let mesh = super::poly_haul_join::meeting_corners(raised.mesh, &caps)?;
+        return Ok((mesh, caps));
     }
-    Ok(hauled(source, selected, f, mesh))
+    // A wall in line with its neighbour is that neighbour, stretched.
+    let mesh = crate::edge_delete_geometry(&raised.mesh, &stretch)?;
+    let points: BTreeSet<u32> = outline.iter().flat_map(|&(a, b)| [a, b]).collect();
+    let corners = (points.iter())
+        .map(|&v| place(source.vertices[v as usize]))
+        .collect();
+    let mesh = without_spikes(mesh, &corners)?;
+    let caps = still_there(&raised.mesh, &caps, &mesh);
+    let mesh = super::poly_haul_join::meeting_corners(mesh, &caps)?;
+    Ok((mesh, caps))
+}
+
+/// `mesh` after a polygon with its corners at `corners` was pushed in. A
+/// stretched neighbour got shorter, but where a wall starts it still runs up
+/// to the old corner and back down the same line. Here it stops at the new
+/// corner, and the polygon beside it gets that point on its side, so the
+/// surface stays closed.
+fn without_spikes(mut mesh: Mesh, corners: &HashSet<Place>) -> Result<Mesh> {
+    // A corner has at most two stretched neighbours.
+    for _ in 0..corners.len() * 2 {
+        let Some(spike) = find_spike(&mesh, corners) else {
+            return Ok(mesh);
+        };
+        mesh = cut_spike(&mesh, &spike)?;
+    }
+    Ok(mesh)
+}
+
+/// A point's exact place.
+type Place = [u64; 3];
+
+fn place(p: DVec3) -> Place {
+    p.to_array().map(f64::to_bits)
+}
+
+/// Polygon `face` runs from `from` to `tip` and back to `back`, which lies
+/// `share` of the way from `from` to `tip`.
+struct Spike {
+    face: usize,
+    from: u32,
+    tip: u32,
+    back: u32,
+    share: f64,
+}
+
+fn find_spike(mesh: &Mesh, corners: &HashSet<Place>) -> Option<Spike> {
+    let at = |v: u32| mesh.vertices[v as usize];
+    let share = |from: u32, tip: u32, back: u32| {
+        let (line, way) = (at(tip) - at(from), at(back) - at(from));
+        let share = way.dot(line) / line.length_squared();
+        let inside = share > ON_SIDE && share < 1. - ON_SIDE;
+        (inside && way.distance(line * share) < ON_SIDE).then_some(share)
+    };
+    mesh.faces.iter().enumerate().find_map(|(face, f)| {
+        let ring = &f.vertices;
+        let n = ring.len();
+        (0..n)
+            .filter(|&i| corners.contains(&place(at(ring[i]))))
+            .find_map(|i| {
+                let (tip, before, after) = (ring[i], ring[(i + n - 1) % n], ring[(i + 1) % n]);
+                [(before, after), (after, before)]
+                    .into_iter()
+                    .find_map(|(from, back)| {
+                        share(from, tip, back).map(|share| Spike {
+                            face,
+                            from,
+                            tip,
+                            back,
+                            share,
+                        })
+                    })
+            })
+    })
+}
+
+fn cut_spike(mesh: &Mesh, spike: &Spike) -> Result<Mesh> {
+    // A point there on every polygon with that side carries their corner
+    // data; `back` then takes its place.
+    let (mut cut, added) = crate::add_point(mesh, spike.from, spike.tip, spike.share)?;
+    for crease in &mut cut.attributes.creases {
+        for end in [&mut crease.a, &mut crease.b] {
+            if *end == added {
+                *end = spike.back;
+            }
+        }
+        (crease.a, crease.b) = (crease.a.min(crease.b), crease.a.max(crease.b));
+    }
+    let faces = cut.faces.iter().enumerate().map(|(f, face)| {
+        let spiked = f == spike.face;
+        let kept = |v: u32| !(spiked && (v == added || v == spike.tip));
+        let corners = || (0..face.vertices.len()).filter(|&c| kept(face.vertices[c]));
+        let moved = |v: u32| if v == added { spike.back } else { v };
+        crate::edge_commands::OutFace {
+            template: f,
+            vertices: corners().map(|c| moved(face.vertices[c])).collect(),
+            donors: corners().map(|c| Some((f, c))).collect(),
+            blends: Vec::new(),
+        }
+    });
+    let out = crate::edge_commands::rebuild(
+        &cut,
+        cut.vertices.clone(),
+        faces.collect(),
+        &[],
+        "Poly Haul",
+    )?;
+    let used: BTreeSet<u32> = [added].into();
+    Ok(crate::mesh_cleanup::remove_unreferenced(&out, Some(&used))?.mesh)
 }
 
 fn has_edge(ring: &[u32], a: u32, b: u32) -> bool {
@@ -235,6 +527,8 @@ fn remove(source: &Mesh, selected: &[u32], target: HaulTarget) -> Result<HaulOut
             out.validate()?;
             out
         }
+        // An open border has no second polygon to join.
+        HaulTarget::Edge(a, b) if on_border(source, a, b) => source.clone(),
         HaulTarget::Edge(a, b) => crate::edge_delete_geometry(source, &[(a, b)])?,
         HaulTarget::Point { point, .. } => {
             let round: Vec<_> = source
@@ -242,15 +536,34 @@ fn remove(source: &Mesh, selected: &[u32], target: HaulTarget) -> Result<HaulOut
                 .into_iter()
                 .filter(|&(a, b)| a == point || b == point)
                 .collect();
-            crate::edge_delete_geometry(source, &round)?
+            // On an open border the polygons join and the border closes up.
+            let (border, inner): (Vec<_>, Vec<_>) =
+                (round.iter()).partition(|&&(a, b)| on_border(source, a, b));
+            let joins = if border.is_empty() || inner.is_empty() {
+                round
+            } else {
+                inner
+            };
+            crate::edge_delete_geometry(source, &joins)?
         }
-        HaulTarget::None => return Err("Poly Haul: click what to remove".into()),
+        HaulTarget::None
+        | HaulTarget::Selection
+        | HaulTarget::Points(..)
+        | HaulTarget::SideThenPolygon { .. } => {
+            return Err("Poly Haul: click what to remove".into());
+        }
     };
     let faces = still_there(source, selected, &mesh);
     Ok(HaulOutcome {
         faces: Some(faces),
         ..keep(mesh)
     })
+}
+
+/// Whether the side between `a` and `b` is on one polygon only.
+fn on_border(source: &Mesh, a: u32, b: u32) -> bool {
+    let rings = source.faces.iter().map(|face| &face.vertices);
+    rings.filter(|ring| has_edge(ring, a, b)).count() == 1
 }
 
 fn tear_edge(source: &Mesh, a: u32, b: u32, vector: DVec3) -> Result<HaulOutcome> {
@@ -267,40 +580,60 @@ fn tear_edge(source: &Mesh, a: u32, b: u32, vector: DVec3) -> Result<HaulOutcome
     Ok(keep(mesh))
 }
 
-fn slide_edge(source: &Mesh, a: u32, b: u32, vector: DVec3) -> Result<HaulOutcome> {
+/// Where a sliding edge goes: the polygon it slides over, and each end with
+/// the far end of its side there and how much of that side it takes.
+struct Slid {
+    face: usize,
+    ends: [(u32, u32, f64); 2],
+}
+
+/// Both ends keep to their neighbours' lines, over the polygon that best
+/// matches the drag, and stop at the far points.
+fn slid(source: &Mesh, a: u32, b: u32, vector: DVec3) -> Result<Slid> {
     if !vector.is_finite() {
         return Err("Poly Haul Slide must be finite".into());
     }
     let at = |v: u32| source.vertices[v as usize];
-    // How far each end may go on each neighbouring polygon: its side there.
+    let reach = |(from, to): (u32, u32)| (at(to) - at(from)).normalize_or_zero().dot(vector);
     let sides = source
         .faces
         .iter()
         .enumerate()
         .filter(|(f, _)| !source.is_polyline(*f))
-        .filter_map(|(_, face)| {
+        .filter_map(|(f, face)| {
             let ring = &face.vertices;
             let n = ring.len();
             let i = (0..n).find(|&i| {
                 let (x, y) = (ring[i], ring[(i + 1) % n]);
                 (x, y) == (a, b) || (x, y) == (b, a)
             })?;
-            let (from, to) = (ring[i], ring[(i + 1) % n]);
-            Some([
-                (from, at(ring[(i + n - 1) % n]) - at(from)),
-                (to, at(ring[(i + 2) % n]) - at(to)),
-            ])
+            let first = (ring[i], ring[(i + n - 1) % n]);
+            let second = (ring[(i + 1) % n], ring[(i + 2) % n]);
+            Some((f, [first, second]))
         });
-    let reach = |line: DVec3| line.normalize_or_zero().dot(vector);
-    let best = sides
-        .max_by(|x, y| {
-            let score = |s: &[(u32, DVec3); 2]| s.iter().map(|&(_, line)| reach(line)).sum::<f64>();
+    let (face, sides) = sides
+        .max_by(|(_, x), (_, y)| {
+            let score = |s: &[(u32, u32); 2]| reach(s[0]) + reach(s[1]);
             score(x).total_cmp(&score(y))
         })
         .ok_or("Poly Haul: that edge is on no polygon")?;
+    let ends = sides.map(|(from, to)| {
+        let length = at(from).distance(at(to));
+        let share = if length > 0. {
+            (reach((from, to)) / length).clamp(0., 1.)
+        } else {
+            0.
+        };
+        (from, to, share)
+    });
+    Ok(Slid { face, ends })
+}
+
+fn slide_edge(source: &Mesh, a: u32, b: u32, vector: DVec3) -> Result<HaulOutcome> {
     let mut out = source.clone();
-    for (v, line) in best {
-        out.vertices[v as usize] += line.normalize_or_zero() * reach(line).clamp(0., line.length());
+    for (v, to, share) in slid(source, a, b, vector)?.ends {
+        let (from, to) = (source.vertices[v as usize], source.vertices[to as usize]);
+        out.vertices[v as usize] = from + (to - from) * share;
     }
     for f in 0..out.faces.len() {
         if !out.is_polyline(f) && out.normal(f) == DVec3::ZERO {
@@ -309,4 +642,12 @@ fn slide_edge(source: &Mesh, a: u32, b: u32, vector: DVec3) -> Result<HaulOutcom
     }
     out.validate()?;
     Ok(keep(out))
+}
+
+/// Slide with Duplicate: the edge stays, and a copy of it cuts the polygon it
+/// slides over.
+pub(super) fn slide_copy(source: &Mesh, a: u32, b: u32, vector: DVec3) -> Result<HaulOutcome> {
+    check(source, HaulTarget::Edge(a, b))?;
+    let Slid { face, ends } = slid(source, a, b, vector)?;
+    super::poly_haul_modes::cut_across(source, face, ends).map(keep)
 }

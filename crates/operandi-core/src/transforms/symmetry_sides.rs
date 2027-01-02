@@ -387,7 +387,8 @@ pub fn mirrored_haul_target(
         Some((mine, theirs))
     };
     match target {
-        HaulTarget::None => None,
+        // Split cuts both sides in one go, and a selection is on both.
+        HaulTarget::None | HaulTarget::Selection | HaulTarget::SideThenPolygon { .. } => None,
         HaulTarget::Edge(a, b) => {
             let ends = [mirrored(a)?, mirrored(b)?];
             let mine = own(&ends)?;
@@ -409,15 +410,29 @@ pub fn mirrored_haul_target(
             let found = find(&end)?[0];
             // Only Tear cares which polygon; another haul may have changed
             // the one both points share.
+            let on = |face: &crate::Face| face.vertices.contains(&found);
             let theirs = polygon(f).map(|(_, theirs)| theirs).or_else(|| {
-                let on = |face: &crate::Face| face.vertices.contains(&found);
-                let any = after.faces.iter().position(on)?;
-                (!tears).then_some(any as u32)
+                // A torn polygon across the plane is its own partner, and
+                // isn't where it was any more. Tear keeps the polygons' order.
+                let own = after.faces.get(f as usize).is_some_and(on);
+                if tears {
+                    return own.then_some(f);
+                }
+                Some(after.faces.iter().position(on)? as u32)
             })?;
             Some(HaulTarget::Point {
                 point: found,
                 polygon: theirs,
             })
+        }
+        HaulTarget::Points(a, b) => {
+            let ends = [mirrored(a)?, mirrored(b)?];
+            let mine = own(&ends)?;
+            if (mine[0].min(mine[1]), mine[0].max(mine[1])) == (a.min(b), a.max(b)) {
+                return None;
+            }
+            let found = find(&ends)?;
+            Some(HaulTarget::Points(found[0], found[1]))
         }
         HaulTarget::Polygon(f) => {
             let (mine, theirs) = polygon(f)?;
@@ -426,10 +441,10 @@ pub fn mirrored_haul_target(
     }
 }
 
-/// Quad `f`'s mirror partner, with its corners in the order of `f`'s own.
+/// Polygon `f`'s mirror partner, with its corners in the order of `f`'s own.
 /// `None` with Symmetry off, when `f` is its own mirror (across the plane)
 /// or has no partner.
-pub(crate) fn mirrored_quad(base: &Mesh, f: u32, symmetry: Symmetry) -> Option<(u32, [u32; 4])> {
+pub(crate) fn mirrored_polygon(base: &Mesh, f: u32, symmetry: Symmetry) -> Option<(u32, Vec<u32>)> {
     symmetry.axis?;
     let tolerance = match_tolerance(base);
     let ring = &base.faces.get(f as usize)?.vertices;
@@ -443,7 +458,7 @@ pub(crate) fn mirrored_quad(base: &Mesh, f: u32, symmetry: Symmetry) -> Option<(
         .collect::<Option<_>>()?;
     let theirs = &base.faces[partner as usize].vertices;
     let whole = twins.iter().all(|v| theirs.contains(v));
-    (partner != f && whole).then_some((partner, twins.try_into().ok()?))
+    (partner != f && whole).then_some((partner, twins))
 }
 
 /// A selection sorted by side for one-shot commands that pair elements

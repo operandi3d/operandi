@@ -6551,7 +6551,8 @@ provisional until the measured v2.
   where the tool put it. Nothing in between: it stays where the tool put it.
 - **BG-Q10 Esc.** Esc over a view clears it when no tool edit is in progress
   (no applied live tool, empty Pen draft, no Draw tool or brush) and does
-  nothing else; an armed tool stays for the next Esc.
+  nothing else; an armed tool stays for the next Esc. *Replaced 2027-01-02
+  by BG-Q14 (`questions/background-constraint.md`): the tool goes first.*
 - **BG-Q11 Names.** *Answered (registry thread, 2026-11-13).* The tool is
   `const.bg` (`tool.set const.bg on`, which the Edit ▸ Snapping entry
   runs); attrs geometry, bkgOffset, negative, dblSided, handle, target.
@@ -6582,7 +6583,8 @@ provisional Operandi choices.
   turning one on or off never changes the other.
 - **MC-Q4 Esc.** Provisional: only with no tool edit in progress (no
   applied live tool, empty Pen draft, no Draw tool or brush), as BG-Q10;
-  the settings are kept for the next turn-on.
+  the settings are kept for the next turn-on. *Replaced 2027-01-02 by
+  BG-Q14: the tool goes first.*
 - Saved settings: everything but Target Item (it names an item of one
   scene) is kept in `mesh-constraint-preferences.json`; the on/off state
   starts off each launch. Is the on state meant to survive a relaunch?
@@ -10495,7 +10497,7 @@ Built from BEHAVIOR-TOPOLOGY-PEN (2026-11-20) on branch topology-pen. These are 
 ## Q and Esc as general keys (SC-078, SC-080) — 2026-11-21 (branch claude/project-thread-s4394q)
 - SCQ-ESC-1 (provisional): SC-080 says Esc "cancels the current operation; else drops the selection", the bible (UIC-24, UIC-66) says Esc drops the active tool. Built as one step per press: a field edit cancels (UIC-51), menus/drags/background constraint/falloff as before, then over a view the active tool drops keeping its edit (Create cancels its scratch points), then the selection of the selection mode drops (`select.drop`, input-map "Drop Selection", one undo step). Esc acts only over a 3D view (UIC-70). Unclear: whether "cancel the current operation" should undo an applied tool edit instead of keeping it.
 - SCQ-ESC-2 (provisional): `select.drop` takes no arguments yet; the name map's `type` and `mask` values aren't given.
-- SCQ-ESC-3 (2026-12-23, ESC-01..10): Esc's component, item and Shader Tree layers built as measured, over views, the Items list, the Shader Tree and Properties. Known differences: our components belong to the selected item, so after the items drop, what the other component modes held comes back only with Undo (ESC-04 keeps it); VP-04 keeps one mesh active, not all that were (ESC-06); a falloff clears before an armed tool (FO-02) and takes its own press beside the Action Center, where ESC-01 clears the tool first and those two together.
+- SCQ-ESC-3 (2026-12-23, ESC-01..10): Esc's component, item and Shader Tree layers built as measured, over views, the Items list, the Shader Tree and Properties. Known differences: our components belong to the selected item, so after the items drop, what the other component modes held comes back only with Undo (ESC-04 keeps it); VP-04 keeps one mesh active, not all that were (ESC-06). Since 2027-01-02 the tool goes before the falloff, and the falloff and the Action Center go in one press, as ESC-01 (#3308).
 
 ## Missing tools group 9: Vertex Normal Tools + Guides (G9-VERTEX-NORMALS-GUIDES v1) — 2026-11-21 (branch vertex-normals-guides, provisional)
 - VN-Q1 (provisional): Recalculate weights each polygon by area × corner angle (either off with Area / Angle Weighting), modelled on Blender's Weighted Normal; Sum Co-Planar Areas groups polygons within Coplanar Tolerance and adds their weights. With Full Weighting off, a corner whose largest coplanar group has more than 3× the next group's area takes that direction alone (Face Influence); on, the plain weighted average. High Quality Normals has no effect. Area and Full Weighting are linked as the spec says.
@@ -11453,13 +11455,13 @@ Emboss press (SF-25). 75 of the 146 reference cases match
 - **DT-Q16** (slow step answered by v0.3 DT-24, built 2026-12-05: 66.7 px) DT-13: "on the shape" is the box's screen outline (the bounding rectangle of its eight corners), and the slow X step is 100 px from one case (DT-Q4). The Input Map's Advanced "Cube segment detent" (session only, starts at 12) now scales both steps, 12 = as measured; the row should go or be renamed when `input_map_window` and `with_environment` are next split. *Provisional.*
 - **DT-Q17** (answered by v0.3 DT-25, built 2026-12-05: reach 25 px, between the measured 20 reused and 30 not; the reference's pull with Merge off, which may be a snapping setting, isn't built) DT-15: the 5 px reach is measured; a click reuses the nearest visible point of the Pen's mesh, and Drop welds new points that land on old ones. Typed points weld only when exactly on an old point. *Provisional.*
 
-- **Q-PH-1932A.** Poly Haul Offset on one polygon keeps the older stretch in two cases nobody has measured: a polygon on an open rim, and pushing in one that has both square and flat neighbours.
-- **Q-PH-1932B.** The reference slid an edge only one way in every drag tried; the cause isn't known, so Slide goes both ways. A sliding point still keeps to one edge (Q-PH-06).
+- **Q-PH-1932A (answered 2027-01-01, whole-tool spec, Offset 3 and 6).** Poly Haul Offset on one polygon: an open rim gets walls like any other side, and pushing in one that has both square and flat neighbours walls the flat sides, as pulling out does.
+- **Q-PH-1932B.** The reference slid an edge only one way in every drag tried; the cause isn't known, so Slide goes both ways. A sliding point moves freely with the drag (measured 2027-01-02; replaces Q-PH-06's answer).
 - **Q-PH-1932C, deliberate difference.** Bevel on an edge puts the new points where measured, but leaves out the four polygons of no size the reference makes at the ends (59 polygons there, 55 here).
-- **Q-PH-1932D (Split answered, PH5; built, branch poly-haul-split-polygon).** The corner order decides Split's cut on a polygon: first to third side, counted from the second side to the fourth. Provisional: how far the cut moves for a drag (two drags measured), that dragging right always counts up, and that polygons without four corners are refused (not measured). With Symmetry the mirror polygon gets the mirrored cut, not its own corner order's. Push Angle Limit isn't built; its effect is unknown.
+- **Q-PH-1932D (Split answered, PH5; built, branch poly-haul-split-polygon).** The corner order decides Split's cut on a polygon: first to third side, counted from the second side to the fourth. Provisional: how far the cut moves for a drag (two drags measured), that dragging right always counts up, Any number of sides answered 2027-01-02 (PHW-11, `docs/questions/poly-haul.md`). With Symmetry the mirror polygon gets the mirrored cut, not its own corner order's. Push Angle Limit isn't built; its effect is unknown.
 - **Q-PH-1932E, deliberate difference.** A drag from empty space hauls the selected polygons (Jason, 2026-11-04, DRAG-Q01); the reference does nothing.
-- **Q-PH-1932F.** Remove on a point beside an open border also takes the border points left with only two edges, as Edge Delete does; only a point away from any border was measured (one point goes, its polygons join).
-- **Q-PH-836, provisional.** After a changed haul, Shift+click keeps that edit and readies the same mode at its default drag amounts. The next drag supplies a fresh target in element modes. The Poly Haul specs mention Shift as a temporary mode modifier in Offset but give no rule for a Shift-click after a haul. How should the two gestures be distinguished if that modifier is wired?
+- **Q-PH-1932F.** Remove on a point beside an open border also takes the border points left with only two edges, as Edge Delete does; only a point away from any border was measured (one point goes, its polygons join). On an open border (measured 2027-01-02): an edge stays; a point goes and its polygons join.
+- **Q-PH-836 (answered 2027-01-02, whole-tool spec section 2. A Shift-drag in Offset extrudes; in every other mode Shift changes nothing. Any press keeps the last haul).** After a changed haul, Shift+click keeps that edit and readies the same mode at its default drag amounts. The next drag supplies a fresh target in element modes. The Poly Haul specs mention Shift as a temporary mode modifier in Offset but give no rule for a Shift-click after a haul. How should the two gestures be distinguished if that modifier is wired?
 
 ## Drag-tool parity v0.3 Ctrl+Shift drags (spec drag-tools-2026-12-05 DT-20, DT-23, branch edge-vertex-ctrl-shift)
 

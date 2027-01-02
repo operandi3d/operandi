@@ -341,6 +341,13 @@ fn poly_haul_acts_on_what_is_under_the_pointer() {
         (M::Split, polygon, Vec2::ZERO, Some((18, 10))),
         (M::Split, polygon, up, Some((18, 10))),
         (M::Split, polygon, right, Some((18, 10))),
+        (M::Split, edge, Vec2::ZERO, None),
+        (M::Split, edge, right, None),
+        (M::Split, point, Vec2::ZERO, None),
+        (M::AddLoop, edge, Vec2::ZERO, Some((20, 12))),
+        (M::AddLoop, edge, right, Some((20, 12))),
+        (M::AddLoop, polygon, right, None),
+        (M::AddLoop, point, right, None),
     ];
     let mut wrong = Vec::new();
     for kind in [Mode::Vertex, Mode::Edge, Mode::Polygon] {
@@ -373,6 +380,491 @@ fn poly_haul_acts_on_what_is_under_the_pointer() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A rig in `mode`, looking at the grid with nothing selected, and where its
+/// middle polygon shows.
+fn haul_rig(mode: operandi_core::PolyHaulMode) -> (Rig, Pos2) {
+    let mut rig = Rig::new(Mode::Polygon);
+    rig.a.editor.scene.selection.faces = Vec::new().into();
+    rig.a.camera.target = DVec3::new(1.5, 1.5, 0.);
+    rig.activate(Tool::PolyHaul);
+    let mut params = rig.params();
+    params.poly_haul_mode = mode;
+    rig.a.run(Command::Preview(params));
+    let middle = DVec3::new(1.5, 1.5, 0.);
+    let at = rig.a.camera.project(middle, rig.a.viewport_rect).unwrap().0;
+    (rig, at)
+}
+
+fn drag_with(rig: &mut Rig, from: Pos2, by: Vec2, button: PointerButton, modifiers: Modifiers) {
+    let press = |pos, pressed| Event::PointerButton {
+        pos,
+        button,
+        pressed,
+        modifiers,
+    };
+    rig.frame(vec![Event::PointerMoved(from)]);
+    rig.frame(vec![press(from, true)]);
+    if by != Vec2::ZERO {
+        for step in 1..=4 {
+            rig.frame(vec![Event::PointerMoved(from + by * (step as f32 / 4.))]);
+        }
+    }
+    rig.frame(vec![press(from + by, false)]);
+}
+
+/// Whole tool, section 2: what the keys and the other buttons do.
+#[test]
+fn poly_haul_keys_and_buttons() {
+    use PointerButton::{Middle, Primary, Secondary};
+    use operandi_core::PolyHaulMode as M;
+    let (right, up) = (vec2(60., 0.), vec2(0., -60.));
+    let none = Modifiers::NONE;
+    let ctrl = Modifiers { ctrl: true, ..none };
+    let ctrl_shift = Modifiers {
+        ctrl: true,
+        shift: true,
+        ..none
+    };
+    let (walls, cut, same) = ((20, 13), (18, 10), (16, 9));
+    let mut cases = vec![
+        // Nothing but a drag counts on the right button.
+        (M::Offset, Vec2::ZERO, Secondary, none, same),
+        (M::Split, Vec2::ZERO, Secondary, none, same),
+        (M::Split, right, Middle, none, cut),
+    ];
+    for (mode, by, made) in [
+        (M::Offset, up, walls),
+        (M::Extrude, up, walls),
+        (M::Bevel, right, walls),
+        (M::Scale, right, same),
+    ] {
+        cases.push((mode, by, Secondary, none, made));
+        cases.push((mode, by, Middle, none, cut));
+        cases.push((mode, Vec2::ZERO, Middle, none, cut));
+        for keys in [Modifiers::SHIFT, ctrl, ctrl_shift] {
+            cases.push((mode, by, Primary, keys, made));
+        }
+    }
+    for (mode, by, button, keys, expected) in cases {
+        let (mut rig, at) = haul_rig(mode);
+        let before = rig.a.editor.scene.active().unwrap().mesh.clone();
+        drag_with(&mut rig, at, by, button, keys);
+        let mesh = rig.a.editor.scene.active().unwrap().mesh.clone();
+        let what = format!("{mode:?} {by:?} {button:?} {keys:?}: {}", rig.a.status);
+        assert_eq!((mesh.vertices.len(), mesh.faces.len()), expected, "{what}");
+        assert_eq!(
+            *mesh != *before,
+            by != Vec2::ZERO || button == Middle,
+            "{what}"
+        );
+        assert_eq!(rig.params().poly_haul_mode, mode, "{what}");
+        // A middle cut stays in the middle, however far it is dragged.
+        if button == Middle && mode != M::Split {
+            assert_eq!(rig.params().poly_haul_amount.position, 0.5);
+        }
+    }
+}
+
+/// Whole tool, section 2, on points and edges: keys and the right button
+/// change nothing, and middle cuts the polygon in half from a point only.
+#[test]
+fn poly_haul_keys_and_buttons_on_points_and_edges() {
+    use PointerButton::{Middle, Primary, Secondary};
+    use operandi_core::PolyHaulMode as M;
+    let (point, edge) = (DVec3::new(1., 1., 0.), DVec3::new(1.5, 1., 0.));
+    let by = vec2(40., 30.);
+    let result = |mode, place: DVec3, button, keys, by| {
+        let (mut rig, _) = haul_rig(mode);
+        let at = rig.a.camera.project(place, rig.a.viewport_rect).unwrap().0;
+        drag_with(&mut rig, at, by, button, keys);
+        rig.a.editor.scene.active().unwrap().mesh.clone()
+    };
+    let none = Modifiers::NONE;
+    for mode in [M::Tear, M::Slide, M::Remove] {
+        for place in [point, edge] {
+            let plain = result(mode, place, Primary, none, by);
+            for keys in [Modifiers::SHIFT, Modifiers::CTRL] {
+                assert_eq!(result(mode, place, Primary, keys, by), plain, "{mode:?}");
+            }
+            assert_eq!(result(mode, place, Secondary, none, by), plain, "{mode:?}");
+            let middle = result(mode, place, Middle, none, by);
+            let cuts = mode != M::Remove && place == point;
+            let expected = if cuts { (18, 10) } else { (16, 9) };
+            let counts = (middle.vertices.len(), middle.faces.len());
+            assert_eq!(counts, expected, "{mode:?} {place}");
+        }
+        let still = result(mode, point, Secondary, none, Vec2::ZERO);
+        assert_eq!((still.vertices.len(), still.faces.len()), (16, 9));
+    }
+}
+
+/// Shift in Offset adds a step where a plain drag goes on with the walls there
+/// are, and each drag undoes on its own.
+#[test]
+fn poly_haul_shift_extrudes_after_an_offset() {
+    use operandi_core::PolyHaulMode as M;
+    let (mut rig, at) = haul_rig(M::Offset);
+    let up = vec2(0., -40.);
+    let faces = |rig: &Rig| rig.a.editor.scene.active().unwrap().mesh.faces.len();
+    rig.drag(at, up);
+    rig.drag(at, up);
+    assert_eq!(faces(&rig), 13);
+    drag_with(&mut rig, at, up, PointerButton::Primary, Modifiers::SHIFT);
+    assert_eq!(faces(&rig), 17);
+    rig.drag(at, up);
+    assert_eq!(faces(&rig), 17, "back to Offset");
+    // One drag at a time, and the tool stays on.
+    for left in [17, 13, 13, 9] {
+        rig.a.run(Command::Undo);
+        assert_eq!(faces(&rig), left, "{}", rig.a.status);
+        assert_eq!(rig.params().poly_haul_mode, M::Offset);
+    }
+    for back in [13, 13, 17] {
+        rig.a.run(Command::Redo);
+        assert_eq!(faces(&rig), back, "{}", rig.a.status);
+    }
+    rig.drag(at, up);
+    assert_eq!(faces(&rig), 17);
+}
+
+/// Add Loop cuts where the edge is clicked; 30 points right is a tenth of the
+/// edge to the right, and up and down do nothing.
+#[test]
+fn poly_haul_loops_follow_the_pointer() {
+    let edges = [DVec3::new(1.25, 1., 0.), DVec3::new(1.25, 2., 0.)];
+    for place in edges {
+        for (by, moved) in [(0., 0.), (30., 0.1), (60., 0.2)] {
+            let (mut rig, _) = haul_rig(operandi_core::PolyHaulMode::AddLoop);
+            let from = rig.a.camera.project(place, rig.a.viewport_rect).unwrap().0;
+            rig.drag(from, vec2(by, 20.));
+            let mesh = &rig.a.editor.scene.active().unwrap().mesh;
+            let end = DVec3::new(place.x + moved, 3., 0.);
+            let cut = mesh.vertices.iter().any(|p| p.distance(end) < 0.01);
+            assert!(cut, "{place} {by}: {}", rig.a.status);
+        }
+    }
+}
+
+/// A rig in `mode` seen at an angle, so a polygon's arrow shows.
+fn turned_haul_rig(mode: operandi_core::PolyHaulMode) -> (Rig, Pos2) {
+    let (mut rig, _) = haul_rig(mode);
+    rig.a.camera.view = View::Perspective;
+    (rig.a.camera.yaw, rig.a.camera.pitch) = (0.4, 0.6);
+    rig.frame(vec![]);
+    let middle = DVec3::new(1.5, 1.5, 0.);
+    let at = rig.a.camera.project(middle, rig.a.viewport_rect).unwrap().0;
+    (rig, at)
+}
+
+/// After an inset the arrow on the polygon sets its height: the same haul, the
+/// inset kept. A drag to the left goes outward.
+#[test]
+fn poly_haul_bevel_has_a_height_arrow() {
+    let (mut rig, at) = turned_haul_rig(operandi_core::PolyHaulMode::Bevel);
+    let r = rig.a.viewport_rect;
+    assert!(rig.a.handles(r).is_empty());
+    rig.drag(at, vec2(24., 0.));
+    let inset = rig.params().poly_haul_amount.inset;
+    assert!(inset > 0. && rig.params().poly_haul_amount.shift == 0.);
+    let arrow = rig.a.handles(r);
+    let [(_, from, to, _)] = arrow.as_slice() else {
+        panic!("{arrow:?}");
+    };
+    let way = *to - *from;
+    rig.drag(*from + way / 2., way);
+    let amount = rig.params().poly_haul_amount;
+    assert!(
+        amount.inset == inset && amount.shift > 0.,
+        "{}",
+        rig.a.status
+    );
+    let mesh = &rig.a.editor.scene.active().unwrap().mesh;
+    assert_eq!((mesh.vertices.len(), mesh.faces.len()), (20, 13));
+    let high = mesh.vertices.iter().filter(|p| p.z == amount.shift).count();
+    assert_eq!(high, 4);
+    // A press on the polygon itself is a new haul, outward this time.
+    let at = rig.a.camera.project(mesh.center(4), r).unwrap().0;
+    rig.drag(at, vec2(-24., 0.));
+    let amount = rig.params().poly_haul_amount;
+    assert!(amount.inset < 0. && amount.shift == 0.);
+    assert_eq!(rig.a.editor.scene.active().unwrap().mesh.faces.len(), 17);
+}
+
+/// With Select Through on the arrow hauls the selected polygons, and a press
+/// on the mesh only selects, in every mode.
+#[test]
+fn poly_haul_selects_through() {
+    use operandi_core::PolyHaulMode as M;
+    let counts = |rig: &Rig| {
+        let mesh = &rig.a.editor.scene.active().unwrap().mesh;
+        (mesh.vertices.len(), mesh.faces.len())
+    };
+    for (mode, made) in [(M::Offset, 15), (M::Extrude, 15), (M::Bevel, 15)] {
+        let (mut rig, _) = turned_haul_rig(mode);
+        let r = rig.a.viewport_rect;
+        rig.a.selection_preferences.select_through = true;
+        assert!(rig.a.handles(r).is_empty(), "nothing selected");
+        let on = |rig: &Rig, x: f64| {
+            let p = DVec3::new(x, 1.5, 0.);
+            rig.a.camera.project(p, r).unwrap().0
+        };
+        let (first, second) = (on(&rig, 1.5), on(&rig, 2.5));
+        rig.drag(first, Vec2::ZERO);
+        drag_with(
+            &mut rig,
+            second,
+            Vec2::ZERO,
+            PointerButton::Primary,
+            Modifiers::SHIFT,
+        );
+        assert_eq!(counts(&rig), (16, 9), "{mode:?}: {}", rig.a.status);
+        assert_eq!(rig.a.editor.scene.selection.faces.len(), 2, "{mode:?}");
+        assert_eq!(rig.params().poly_haul_mode, mode);
+        let arrow = rig.a.handles(r);
+        let [(_, from, to, _)] = arrow.as_slice() else {
+            panic!("{mode:?} {arrow:?}");
+        };
+        rig.drag(from.lerp(*to, 0.5), *to - *from);
+        assert_eq!(counts(&rig).1, made, "{mode:?}: {}", rig.a.status);
+    }
+    for mode in [M::Scale, M::Split, M::AddLoop, M::Remove, M::Tear, M::Slide] {
+        let (mut rig, at) = turned_haul_rig(mode);
+        rig.a.selection_preferences.select_through = true;
+        rig.drag(at, vec2(20., 0.));
+        assert_eq!(counts(&rig), (16, 9), "{mode:?}");
+        assert!(!rig.a.editor.scene.selection.faces.is_empty(), "{mode:?}");
+        assert_eq!(rig.params().poly_haul_mode, mode);
+    }
+}
+
+/// Only Shift alone extrudes in Offset. The Mac reports its Ctrl key as `ctrl`
+/// alone, Windows and Linux as `command` too.
+#[test]
+fn poly_haul_ctrl_shift_stays_offset() {
+    use crate::poly_haul_drag::mode_with_keys;
+    use operandi_core::PolyHaulMode as M;
+    let mac = Modifiers::CTRL | Modifiers::SHIFT;
+    for keys in [mac, mac | Modifiers::COMMAND, Modifiers::CTRL] {
+        assert_eq!(mode_with_keys(M::Offset, keys), Some(M::Offset), "{keys:?}");
+    }
+    assert_eq!(
+        mode_with_keys(M::Offset, Modifiers::SHIFT),
+        Some(M::Extrude)
+    );
+}
+
+/// Another mode keeps the last haul and the next drag works on it.
+#[test]
+fn poly_haul_keeps_the_haul_when_the_mode_changes() {
+    use operandi_core::PolyHaulMode as M;
+    let (mut rig, at) = haul_rig(M::Offset);
+    rig.drag(at, vec2(0., -40.));
+    let hauled = rig.a.editor.scene.active().unwrap().mesh.clone();
+    rig.a.execute("tool.attr poly.haul poly-haul-mode extrude");
+    assert_eq!(rig.params().poly_haul_mode, M::Extrude, "{}", rig.a.status);
+    assert_eq!(rig.a.editor.scene.active().unwrap().mesh, hauled);
+    rig.drag(at, vec2(0., -40.));
+    assert_eq!(
+        rig.a.editor.scene.active().unwrap().mesh.faces.len(),
+        17,
+        "{}",
+        rig.a.status
+    );
+}
+
+/// Split: two clicks on corners of one polygon join them, with no new points.
+/// Corners without a polygon in common start a new pair.
+#[test]
+fn poly_haul_split_joins_two_clicked_corners() {
+    let corner = |x: f64, y: f64| DVec3::new(x, y, 0.);
+    let cases = [
+        (vec![corner(1., 1.), corner(2., 2.)], (16, 10)),
+        (vec![corner(1., 1.), corner(2., 1.)], (16, 9)),
+        (
+            vec![corner(0., 0.), corner(2., 1.), corner(1., 2.)],
+            (16, 10),
+        ),
+    ];
+    for (places, expected) in cases {
+        let mut rig = Rig::new(Mode::Polygon);
+        rig.a.camera.target = DVec3::new(1.5, 1.5, 0.);
+        rig.activate(Tool::PolyHaul);
+        let mut params = rig.params();
+        params.poly_haul_mode = operandi_core::PolyHaulMode::Split;
+        rig.a.run(Command::Preview(params));
+        for &place in &places {
+            let at = rig.a.camera.project(place, rig.a.viewport_rect);
+            rig.drag(at.unwrap().0, Vec2::ZERO);
+        }
+        let mesh = &rig.a.editor.scene.active().unwrap().mesh;
+        assert_eq!((mesh.vertices.len(), mesh.faces.len()), expected);
+    }
+}
+
+/// Split: an edge, then a polygon that has it, cuts across from the clicked
+/// place. Edges alone do nothing, and another polygon gets its plain cut.
+#[test]
+fn poly_haul_split_cuts_from_a_clicked_edge() {
+    let at = |x: f64, y: f64| DVec3::new(x, y, 0.);
+    let (edge, polygon) = (at(1.25, 1.), at(1.5, 1.5));
+    let level = [at(1.25, 1.), at(1.25, 2.)];
+    let cases = [
+        (vec![edge], (16, 9), None),
+        (vec![edge, at(2., 1.5)], (16, 9), None),
+        (vec![edge, polygon], (18, 10), Some(level)),
+        (vec![at(2., 1.5), edge, polygon], (18, 10), Some(level)),
+        (vec![edge, at(1.5, 2.5)], (18, 10), None),
+    ];
+    for (places, expected, ends) in cases {
+        let mut rig = Rig::new(Mode::Polygon);
+        rig.a.camera.target = DVec3::new(1.5, 1.5, 0.);
+        rig.activate(Tool::PolyHaul);
+        let mut params = rig.params();
+        params.poly_haul_mode = operandi_core::PolyHaulMode::Split;
+        rig.a.run(Command::Preview(params));
+        for &place in &places {
+            let at = rig.a.camera.project(place, rig.a.viewport_rect);
+            rig.drag(at.unwrap().0, Vec2::ZERO);
+        }
+        let mesh = &rig.a.editor.scene.active().unwrap().mesh;
+        let counts = (mesh.vertices.len(), mesh.faces.len());
+        assert_eq!(counts, expected, "{places:?}: {}", rig.a.status);
+        for end in ends.iter().flatten() {
+            let near = |p: &&DVec3| p.distance(*end) < 0.01;
+            assert!(mesh.vertices.iter().any(|p| near(&p)), "{places:?} {end}");
+        }
+    }
+}
+
+/// Tear and Slide keep a point under the pointer: on the world's X/Y plane in
+/// Perspective, however it is turned, and on the view's own plane elsewhere.
+#[test]
+fn poly_haul_tears_and_slides_on_the_views_plane() {
+    use operandi_core::PolyHaulMode as M;
+    let front = |p: DVec3| p;
+    let right = |p: DVec3| DVec3::new(0., p.x, p.y);
+    let top = |p: DVec3| DVec3::new(p.y, 0., p.x);
+    type Turn = fn(DVec3) -> DVec3;
+    let views: [(View, f64, Turn, DVec3); 5] = [
+        (View::Front, 0., front, DVec3::Z),
+        (View::Perspective, 0.5, front, DVec3::Z),
+        (View::Perspective, -1., front, DVec3::Z),
+        (View::Right, 0., right, DVec3::X),
+        (View::Top, 0., top, DVec3::Y),
+    ];
+    for mode in [M::Tear, M::Slide] {
+        for (view, yaw, turned, plane) in views {
+            let mut rig = Rig::new(Mode::Polygon);
+            let mut mesh = grid();
+            for p in mesh.vertices.iter_mut() {
+                *p = turned(*p);
+            }
+            rig.a.editor.scene.active_mut().unwrap().mesh = mesh.into();
+            rig.a.camera.view = view;
+            (rig.a.camera.yaw, rig.a.camera.pitch) = (yaw, 0.4);
+            rig.a.camera.target = turned(DVec3::new(1.5, 1.5, 0.));
+            rig.activate(Tool::PolyHaul);
+            let mut params = rig.params();
+            params.poly_haul_mode = mode;
+            rig.a.run(Command::Preview(params));
+            let r = rig.a.viewport_rect;
+            let from = turned(DVec3::new(1., 1., 0.));
+            let from = rig.a.camera.project(from, r).unwrap().0;
+            let by = vec2(35., -25.);
+            rig.drag(from, by);
+            let mesh = &rig.a.editor.scene.active().unwrap().mesh;
+            let moved = mesh.vertices[if mode == M::Tear { 16 } else { 5 }];
+            let what = format!("{mode:?} {view:?} {yaw}: {moved}");
+            assert!(moved.dot(plane).abs() < 1e-9, "{what}");
+            let shown = rig.a.camera.project(moved, r).unwrap().0;
+            assert!(shown.distance(from + by) < 1., "{what}");
+        }
+    }
+}
+
+/// Tear takes the polygon the drag heads into from the point, whichever one
+/// was pressed (whole tool, Tear 1a).
+#[test]
+fn poly_haul_tears_the_polygon_the_drag_heads_into() {
+    let torn = |turn: glam::DQuat, yaw: f64, by: Vec2| {
+        let (mut rig, _) = haul_rig(operandi_core::PolyHaulMode::Tear);
+        let mut mesh = grid();
+        for p in mesh.vertices.iter_mut() {
+            *p = turn * *p;
+        }
+        rig.a.run(Command::Drop);
+        rig.a.editor.scene.active_mut().unwrap().mesh = mesh.into();
+        rig.activate(Tool::PolyHaul);
+        let mut params = rig.params();
+        params.poly_haul_mode = operandi_core::PolyHaulMode::Tear;
+        rig.a.run(Command::Preview(params));
+        if yaw != 0. {
+            rig.a.camera.view = View::Perspective;
+            (rig.a.camera.yaw, rig.a.camera.pitch) = (yaw, 0.3);
+        }
+        let point = turn * DVec3::new(1., 1., 0.);
+        let from = rig.a.camera.project(point, rig.a.viewport_rect).unwrap().0;
+        // Pressed a little inside one polygon or the other.
+        let found: Vec<Vec<usize>> = [vec2(2., 2.), vec2(-2., -2.)]
+            .into_iter()
+            .map(|off| {
+                rig.drag(from + off, by);
+                let mesh = &rig.a.editor.scene.active().unwrap().mesh;
+                assert_eq!(mesh.vertices.len(), 17, "{}", rig.a.status);
+                let has = |f: &usize| mesh.faces[*f].vertices.contains(&16);
+                let found = (0..mesh.faces.len()).filter(has).collect();
+                rig.a.run(Command::Undo);
+                found
+            })
+            .collect();
+        assert_eq!(found[0], found[1], "{by}");
+        found[0].clone()
+    };
+    for yaw in [0., 0.4] {
+        for (by, polygon) in [
+            (vec2(40., -30.), 4),
+            (vec2(-40., -30.), 3),
+            (vec2(40., 30.), 1),
+            (vec2(-40., 30.), 0),
+        ] {
+            assert_eq!(
+                torn(glam::DQuat::IDENTITY, yaw, by),
+                [polygon],
+                "{yaw} {by}"
+            );
+        }
+    }
+    // Seen from behind, left and right trade places.
+    let behind = glam::DQuat::from_rotation_y(std::f64::consts::PI);
+    assert_eq!(torn(behind, 0., vec2(40., -30.)), [3]);
+}
+
+/// Equal drags haul equally far wherever they start, so two polygons that touch
+/// at a corner share one point at the top (whole tool, Offset 3a).
+#[test]
+fn poly_haul_equal_drags_meet_at_a_shared_corner() {
+    use operandi_core::PolyHaulMode as M;
+    let (up, down) = (vec2(0., -60.), vec2(0., 60.));
+    for (second, by) in [(M::Offset, up), (M::Offset, down), (M::Extrude, down)] {
+        // Places on screen that are rounded in different ways.
+        for target in (0..16).map(|i| f64::from(i) * 0.123) {
+            let (mut rig, _) = haul_rig(M::Offset);
+            rig.a.camera.target = DVec3::new(1.5 - target, 1.5 + target, 0.);
+            for (mode, middle) in [(M::Offset, 1.5), (second, 0.5)] {
+                let mut params = rig.params();
+                params.poly_haul_mode = mode;
+                rig.a.run(Command::Preview(params));
+                let middle = DVec3::new(middle, middle, 0.);
+                let at = rig.a.camera.project(middle, rig.a.viewport_rect);
+                rig.drag(at.unwrap().0, by);
+            }
+            let mesh = &rig.a.editor.scene.active().unwrap().mesh;
+            let counts = (mesh.vertices.len(), mesh.faces.len());
+            assert_eq!(counts, (23, 17), "{second:?} {target}: {}", rig.a.status);
+        }
+    }
 }
 
 #[test]
