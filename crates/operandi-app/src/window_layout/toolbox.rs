@@ -1297,6 +1297,11 @@ impl Operandi {
                         ui.spacing_mut().item_spacing.x = spacing;
                         for &tool in row {
                             self.toolbox_button(ui, tool, vec2(width, cell_height()), true);
+                            // Show Me Where finds it here, not on another
+                            // tab's form (#3314).
+                            if let Some(&rect) = self.toolbox_rects.get(tool.label()) {
+                                self.place_of(ui, [tool.label()], rect);
+                            }
                         }
                     });
                 }
@@ -1354,6 +1359,7 @@ impl Operandi {
             ..CommandButton::row(ui, "Mesh Cleanup", "Mesh Cleanup...", ButtonStyle::Centered)
         };
         let cleanup = self.command_button(ui, cleanup);
+        self.place_of(ui, ["Mesh Cleanup"], cleanup.rect);
         if cleanup.clicked() && !self.has_modal() {
             self.open_mesh_cleanup();
         }
@@ -1367,6 +1373,7 @@ impl Operandi {
             ..CommandButton::row(ui, "New Mesh", "New Mesh", ButtonStyle::Centered)
         };
         let new_mesh = self.command_button(ui, new_mesh);
+        self.place_of(ui, ["New Mesh"], new_mesh.rect);
         if new_mesh.clicked() && !self.has_modal() {
             self.new_mesh_here();
         }
