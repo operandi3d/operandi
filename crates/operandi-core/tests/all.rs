@@ -848,6 +848,8 @@ mod material_graph;
 mod material_graphs_saved;
 #[path = "material_rename.rs"]
 mod material_rename;
+#[path = "math_multi_own_values.rs"]
+mod math_multi_own_values;
 #[path = "merge_align.rs"]
 mod merge_align;
 #[path = "merge_holes.rs"]

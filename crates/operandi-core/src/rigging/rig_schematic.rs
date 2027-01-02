@@ -110,6 +110,7 @@ pub fn is_offer(scene: &Scene, n: &Node, port: &str) -> bool {
         rig::modifier(&p.kind).is_some_and(|kind| {
             kind.more == MoreInputs::Choices && kind.inputs.iter().all(|i| i.name != port)
         }) && !p.names.contains_key(&format!("in.{port}"))
+            && !rig::own_values(p).iter().any(|(n, _)| n == port)
     })
 }
 
@@ -301,6 +302,10 @@ fn build_rig(scene: &Scene) -> Schematic {
             for n in &named {
                 add_port(&mut node.inputs, n);
             }
+            // Inputs with a value of their own are in use (NG-25a).
+            for (n, _) in rig::own_values(p) {
+                add_port(&mut node.inputs, &n);
+            }
         }
         for (port, item, item_port) in &inputs {
             add_port(&mut node.inputs, port);
@@ -320,7 +325,8 @@ fn build_rig(scene: &Scene) -> Schematic {
             });
         }
         if rig::modifier(&p.kind).is_some_and(|n| n.more == MoreInputs::Choices) {
-            let wired: Vec<String> = inputs.iter().map(|(port, ..)| port.clone()).collect();
+            let mut wired: Vec<String> = inputs.iter().map(|(port, ..)| port.clone()).collect();
+            wired.extend(rig::own_values(p).into_iter().map(|(n, _)| n));
             if let Some(port) = next_choice(&node.inputs, &wired) {
                 node.inputs.push(port);
             }
