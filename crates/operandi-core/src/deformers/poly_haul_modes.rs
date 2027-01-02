@@ -399,9 +399,14 @@ fn cut_across(source: &Mesh, face: usize, sides: [(u32, u32); 2], position: f64)
     crate::polygon_split::cut_face(&mesh, face, p, q)
 }
 
-/// The one point of `ring` between `a` and `b`, if they have one.
+/// The one point of `ring` between `a` and `b`, if they have one. On a
+/// triangle the third corner isn't: they have their side between them.
 fn point_between(ring: &[u32], a: u32, b: u32) -> Option<u32> {
     let n = ring.len();
+    let side = |i: usize| (ring[i], ring[(i + 1) % n]);
+    if (0..n).any(|i| side(i) == (a, b) || side(i) == (b, a)) {
+        return None;
+    }
     (0..n).find_map(|i| {
         let (before, after) = (ring[(i + n - 1) % n], ring[(i + 1) % n]);
         ((before, after) == (a, b) || (before, after) == (b, a)).then_some(ring[i])
