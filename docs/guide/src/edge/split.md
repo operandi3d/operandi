@@ -39,45 +39,55 @@ After Split nothing stays selected.
 
 Mark an edge as hard and smooth shading breaks there, in the views, in
 renders and in exports that carry normals. The mesh isn't cut and needs no
-vertex normal map. Type these commands in the command field:
+vertex normal map. Only the edges you pick change; the rest of the mesh keeps
+its look.
 
-| Command | What it does |
+Open the **Game** tool set and find **Hard Edges**, or open **Vertex Normal
+Tools** and use its **Smoothing** tab:
+
+- **Harden** marks edges as hard. **Soften** makes them soft again.
+- **Select Hard** and **Select Soft** select the edges that are marked, or all
+  the others.
+- **Convert to Hard Edges** marks every edge where the shading already breaks.
+
+Right-click (or hold) **Harden** or **Soften** to choose which edges change:
+
+| Choice | Edges |
 |---|---|
-| `hardedge.set` | Marks edges as hard. |
-| `hardedge.set soft` | Makes them soft again. |
-| `hardedge.select` | Selects the hard edges. `hardedge.select soft` selects all the others. Add `mode:add` or `mode:remove` to change the selection you have. |
-
-Which edges `hardedge.set` changes depends on the selection mode:
-
-| Mode | Edges |
-|---|---|
-| **Edges** | The selected edges. |
+| **Automatic** | Follows the selection mode: **Vertices**, **Edges** or **Polygons** below. In **Items** mode, every edge. |
 | **Vertices** | Every edge that touches a selected point. |
-| **Polygons** | The outline of the selected polygons. Edges inside the selection always go soft, and the open border of the mesh stays as it was. |
-| **Items** | Every edge. |
+| **Edges** | The selected edges. With polygons selected, their outline. |
+| **Endpoints** | Only edges with both end points selected. With polygons selected, their outline and the edges inside. |
+| **Polygons** | **Harden** marks the outline of the selected polygons, and the edges inside go soft. **Soften** softens both. |
+| **Polygon Boundary** | The outline of the selected polygons and nothing else. |
+| **by Angle** | **Harden** takes edges folded more than **Angle**, **Soften** takes edges folded less. Only the selected edges, if you have some. |
+| **UV Boundary** | **Harden** takes the borders of the UV islands, **Soften** takes the edges that aren't one. |
+| **Harden Edges, Soften Others** | The selected edges go hard and every other edge goes soft. |
 
-With nothing selected, every edge changes. In **Polygons** mode every polygon
-counts instead, so all edges go soft except the open border. With several
-meshes selected, each one uses its own selection.
+With nothing selected, most of these take every edge. **Polygons** counts every
+polygon then, so all edges go soft except the open border, and **Polygon
+Boundary** does nothing. The open border of a mesh never counts as an outline.
+With several meshes selected, each one uses its own selection.
+
+**Angle** starts at 40° and is the same setting as **Angle** under **Options**
+in **Vertex Normal Tools**.
+
+The commands are `hardedge.set` (`hardedge.set soft` to soften) and
+`hardedge.select`. Add `mode:`, `clear:true` and `angle:` to choose as above.
 
 - One hard edge in the middle of a surface looks the same as before at both
   its ends, because the shading blends round the other side. Mark a line of
   edges, or a closed loop, to see a clear break.
 - A vertex normal map wins. While the mesh has one, hard edges don't change
-  how it looks.
+  how it looks. **Toggle Vertex Normal Maps** takes the map off.
 - Subdivision surfaces ignore hard edges. Freezing keeps them, on the smaller
   edges.
 - To shade as if there were none, turn off **Crease by Hard Edges** under
   **Smoothing** in **Properties**.
 
-These marks are separate from the hard edges in **Vertex Normal Tools**, which
-only shape the vertex normal map.
-
-To harden by angle for a game export, open the **Game** tool set. Under
-**Hard Edges**, set **Angle**, then right-click **Harden** and choose
-**Harden by Angle**: every edge sharper than the angle goes hard, or only the
-selected edges if you have some. It starts at 40° and is the same setting as
-**Angle** under **Options** in **Vertex Normal Tools**.
+**Recalculate Vertex Normals** is different: it rebuilds the normal map of the
+whole mesh, whatever is selected, and smooths everywhere except across hard
+edges. Harden the edges you want to keep crisp first.
 
 ## Related
 

@@ -279,7 +279,8 @@ fn toggle_convert_and_rename() {
         },
     )
     .unwrap();
-    assert_eq!(hard_edges(&mesh(&e)).len(), 12);
+    let marked = hard_edge_map::hard_edges(&mesh(&e)).map_or(0, |m| m.len());
+    assert_eq!(marked, 12);
     run(&mut e, NormalRequest::ToggleMaps(ToggleMaps::On)).unwrap();
     e.dispatch(Command::VertexNormals(Box::new(NormalCommand {
         request: NormalRequest::Rename,

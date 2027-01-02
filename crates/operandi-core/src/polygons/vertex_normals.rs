@@ -190,12 +190,25 @@ fn corner_angle(mesh: &Mesh, f: usize, c: usize) -> f64 {
 /// surface corner of `mesh`, splitting at hard edges (with Harden Edges)
 /// and smoothing-group borders (with Harden Smoothing Groups).
 pub fn recalculate(mesh: &Mesh, o: &NormalOptions) -> Result<Mesh> {
+    rebuild(mesh, o, hard_edges(mesh))
+}
+
+/// [`recalculate`] that also keeps the edges marked with `hardedge.set`
+/// sharp, as the Recalculate button does. The reference's command ignores
+/// those marks (KC-60); the maintainer chose to keep them (2027-01-02), or
+/// Recalculate would smooth over what Harden just did.
+pub fn recalculate_keeping_marks(mesh: &Mesh, o: &NormalOptions) -> Result<Mesh> {
+    let mut hard = hard_edges(mesh);
+    hard.extend(crate::hard_edge_map::hard_edges(mesh).into_iter().flatten());
+    rebuild(mesh, o, hard)
+}
+
+/// The normal map rebuilt, splitting at `hard` while Harden Edges is on.
+fn rebuild(mesh: &Mesh, o: &NormalOptions, mut hard: BTreeSet<(u32, u32)>) -> Result<Mesh> {
     o.validate()?;
-    let hard = if o.harden_edges {
-        hard_edges(mesh)
-    } else {
-        BTreeSet::new()
-    };
+    if !o.harden_edges {
+        hard.clear();
+    }
     let normals: Vec<DVec3> = (0..mesh.faces.len()).map(|f| mesh.normal(f)).collect();
     let around = mesh.point_faces();
     let mut rows: Vec<crate::NormalRow> = Vec::with_capacity(mesh.faces.len());
@@ -462,7 +475,7 @@ fn sharper_than(mesh: &Mesh, among: &BTreeSet<(u32, u32)>, degrees: f64) -> BTre
 
 /// UV seams of the current UV map: edges whose two polygons give either
 /// end a different UV.
-fn uv_seams(mesh: &Mesh, map: Option<&str>) -> BTreeSet<(u32, u32)> {
+pub(crate) fn uv_seams(mesh: &Mesh, map: Option<&str>) -> BTreeSet<(u32, u32)> {
     let Some(rows) = map.and_then(|m| mesh.uv_maps.get(m)).or_else(|| {
         crate::scene_items::vertex_map_order::first_uv_map_name(mesh)
             .and_then(|n| mesh.uv_maps.get(n))
@@ -646,23 +659,18 @@ pub fn toggle_maps(mesh: &Mesh, mode: ToggleMaps, o: &NormalOptions) -> Result<M
         out.attributes.normal_map_order.clear();
         return Ok(out);
     }
-    recalculate(mesh, o)
+    recalculate_keeping_marks(mesh, o)
 }
 
-/// VN-9 Convert to Hard Edges: every edge where shading splits (by the
-/// normal map when there is one, else the smoothing angle and groups)
-/// joins HardEdges. Remove Smoothing Groups clears the groups after.
-pub fn convert_to_hard_edges(
-    mesh: &Mesh,
-    smoothing: &crate::shading::SmoothingSettings,
-    remove_groups: bool,
-) -> Result<Mesh> {
+/// The edges where shading splits: by the normal map when there is one,
+/// else the smoothing angle, groups and hard edges.
+fn split_edges(mesh: &Mesh, smoothing: &crate::shading::SmoothingSettings) -> BTreeSet<(u32, u32)> {
     let shading = crate::shading::mesh_corner_normals(mesh, smoothing);
     let normal_at = |f: usize, v: u32| -> Option<DVec3> {
         let c = mesh.faces[f].vertices.iter().position(|&x| x == v)?;
         custom_corner_normal(mesh, f, c).or_else(|| shading.get(f)?.get(c).copied())
     };
-    let mut hard = hard_edges(mesh);
+    let mut split_at = BTreeSet::new();
     for (&(a, b), fs) in mesh.edge_faces().iter() {
         if fs.len() < 2 {
             continue;
@@ -672,11 +680,41 @@ pub fn convert_to_hard_edges(
             _ => false,
         };
         if split(a) || split(b) {
-            hard.insert((a, b));
+            split_at.insert((a, b));
         }
     }
+    split_at
+}
+
+/// The Mesh Stack step's Convert to Hard Edges: every edge where shading
+/// splits joins HardEdges. Remove Smoothing Groups clears the groups after.
+pub fn convert_to_hard_edges(
+    mesh: &Mesh,
+    smoothing: &crate::shading::SmoothingSettings,
+    remove_groups: bool,
+) -> Result<Mesh> {
+    let mut hard = hard_edges(mesh);
+    hard.extend(split_edges(mesh, smoothing));
     let mut out = mesh.clone();
     set_hard(&mut out, hard);
+    if remove_groups {
+        out.attributes.smoothing_labels.clear();
+    }
+    out.validate()?;
+    Ok(out)
+}
+
+/// VN-9 Convert to Hard Edges, the command: every edge where shading splits
+/// is marked as `hardedge.set` marks it (KC-69).
+fn mark_split_edges(
+    mesh: &Mesh,
+    smoothing: &crate::shading::SmoothingSettings,
+    remove_groups: bool,
+) -> Result<Mesh> {
+    let mut hard = split_edges(mesh, smoothing);
+    hard.extend(crate::hard_edge_map::hard_edges(mesh).into_iter().flatten());
+    let mut out = mesh.clone();
+    crate::hard_edge_map::set_hard_edges(&mut out, hard);
     if remove_groups {
         out.attributes.smoothing_labels.clear();
     }
@@ -1030,7 +1068,7 @@ impl crate::Editor {
         match &request {
             NormalRequest::Recalculate => {
                 for &id in &meshes {
-                    edit(&mut scene, id, &|m| recalculate(m, &options))?;
+                    edit(&mut scene, id, &|m| recalculate_keeping_marks(m, &options))?;
                 }
             }
             NormalRequest::ToggleMaps(mode) => {
@@ -1042,7 +1080,7 @@ impl crate::Editor {
                 let smoothing = scene.smoothing.clone();
                 for &id in &meshes {
                     edit(&mut scene, id, &|m| {
-                        convert_to_hard_edges(m, &smoothing, *remove_groups)
+                        mark_split_edges(m, &smoothing, *remove_groups)
                     })?;
                 }
             }

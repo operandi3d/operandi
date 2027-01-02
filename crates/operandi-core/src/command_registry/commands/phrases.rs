@@ -258,9 +258,9 @@ pub(super) const COMMANDS: &[Entry] = &[
     // Vertex Normal Tools (missing-tools-g9 VN-0..VN-10, vertex_normals.rs).
     action("Vertex Normal Tools...", Modeling, "Opens the Vertex Normal Tools palette: Smoothing, Tools and Cage (missing-tools-g9 VN-0).")
         .operandi().ui(),
-    action("Recalculate Vertex Normals", Modeling, "Rebuilds the vertex normal map of the selected meshes (creating it if missing), smooth except across hard edges (VN-2).")
+    action("Recalculate Vertex Normals", Modeling, "Rebuilds the vertex normal map of the selected meshes (creating it if missing), smooth except across hard edges, those marked with hardedge.set included (VN-2).")
         .operandi().undo(),
-    action("Harden Vertex Normals", Modeling, "Adds edges to the HardEdges set and rebuilds the normal map: mode vertices, edges, polygons, angle, uvAuto, uvEdge or uvPolygon (VN-3).")
+    action("Harden Vertex Normals", Modeling, "Adds edges to the HardEdges set and rebuilds the whole mesh's normal map (hardedge.set marks edges without one): mode vertices, edges, polygons, angle, uvAuto, uvEdge or uvPolygon (VN-3).")
         .operandi()
         .args(&[
             opt("mode", ArgType::Choice(&["vertices", "edges", "polygons", "angle", "uvAuto", "uvEdge", "uvPolygon"]), N, Some("edges")),
@@ -269,7 +269,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         ])
         .example("harden vertex normals mode:angle")
         .undo(),
-    action("Soften Vertex Normals", Modeling, "Takes edges out of the HardEdges set and rebuilds the normal map: mode vertices, edges, polygons, or all (VN-4).")
+    action("Soften Vertex Normals", Modeling, "Takes edges out of the HardEdges set and rebuilds the whole mesh's normal map (hardedge.set soft marks edges without one): mode vertices, edges, polygons, or all (VN-4).")
         .operandi()
         .args(&[
             opt("mode", ArgType::Choice(&["vertices", "edges", "polygons", "all"]), N, Some("all")),
@@ -277,12 +277,12 @@ pub(super) const COMMANDS: &[Entry] = &[
         ])
         .example("soften vertex normals mode:all")
         .undo(),
-    action("Select Hard Edges", Modeling, "Selects the mesh's hard edges: mode set, add or remove (VN-5).")
+    action("Select Hard Edges", Modeling, "Selects the edges in the HardEdges set (hardedge.select takes the marked ones): mode set, add or remove (VN-5).")
         .operandi()
         .args(&[opt("mode", ArgType::Choice(&["set", "add", "remove"]), N, Some("set"))])
         .example("select hard edges")
         .undo(),
-    action("Select Soft Edges", Modeling, "Selects the mesh's soft edges: mode set, add or remove (VN-5).")
+    action("Select Soft Edges", Modeling, "Selects the edges not in the HardEdges set (hardedge.select takes the unmarked ones): mode set, add or remove (VN-5).")
         .operandi()
         .args(&[opt("mode", ArgType::Choice(&["set", "add", "remove"]), N, Some("set"))])
         .example("select soft edges")
@@ -297,7 +297,7 @@ pub(super) const COMMANDS: &[Entry] = &[
         .args(&[opt("world", BOOL, N, Some("true"))])
         .example("transfer normals")
         .undo(),
-    action("Convert to Hard Edges", Modeling, "Every edge where shading splits joins the HardEdges set; removeGroups deletes the smoothing groups after (VN-9).")
+    action("Convert to Hard Edges", Modeling, "Marks every edge where shading splits as hard, as hardedge.set does; removeGroups deletes the smoothing groups after (VN-9).")
         .operandi()
         .args(&[opt("removeGroups", BOOL, N, Some("false"))])
         .example("convert to hard edges")

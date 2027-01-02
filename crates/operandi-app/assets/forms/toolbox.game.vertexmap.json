@@ -92,71 +92,101 @@
               "style": "hold",
               "controls": [
                 {
-                  "command": "Harden Vertex Normals mode:edges",
+                  "command": "hardedge.set hard mode:auto",
+                  "label": "Harden Automatic",
+                  "icon": "harden-normals"
+                },
+                {
+                  "command": "hardedge.set hard mode:edge",
                   "label": "Harden Edges",
                   "icon": "harden-normals"
                 },
                 {
-                  "command": "Harden Vertex Normals mode:vertices",
+                  "command": "hardedge.set hard mode:vertex",
                   "label": "Harden Vertices",
                   "icon": "harden-normals"
                 },
                 {
-                  "command": "Harden Vertex Normals mode:polygons",
+                  "command": "hardedge.set hard mode:endpoint",
+                  "label": "Harden Endpoints",
+                  "icon": "harden-normals"
+                },
+                {
+                  "command": "hardedge.set hard mode:polygon",
                   "label": "Harden Polygons",
                   "icon": "harden-normals"
                 },
                 {
-                  "command": "Harden Vertex Normals mode:angle",
+                  "command": "hardedge.set hard mode:boundary",
+                  "label": "Harden Polygon Boundary",
+                  "icon": "harden-normals"
+                },
+                {
+                  "command": "hardedge.set hard mode:angle",
                   "label": "Harden by Angle",
                   "icon": "harden-normals"
                 },
                 {
-                  "command": "Harden Vertex Normals mode:uvAuto",
-                  "label": "Harden UV Borders",
+                  "command": "hardedge.set hard mode:uvboundary",
+                  "label": "Harden UV Boundary",
                   "icon": "harden-normals"
                 },
                 {
-                  "command": "Harden Vertex Normals mode:uvEdge",
-                  "label": "Harden UV Edges",
-                  "icon": "harden-normals"
-                },
-                {
-                  "command": "Harden Vertex Normals mode:uvPolygon",
-                  "label": "Harden UV Polygons",
+                  "command": "hardedge.set hard mode:edge clear:true",
+                  "label": "Harden Edges, Soften Others",
                   "icon": "harden-normals"
                 }
               ]
             },
-            "tooltip": "Harden · edges become hard and the normal map is rebuilt{binding}\nRight-click or hold: harden vertices, polygons, by angle or along UV borders"
+            "tooltip": "Harden · marks the selected edges, the edges at the selected vertices or the outline of the selected polygons as hard. Nothing else changes{binding}\nRight-click or hold: other ways to pick the edges"
           },
           {
             "form": {
               "style": "hold",
               "controls": [
                 {
-                  "command": "Soften Vertex Normals mode:all",
-                  "label": "Soften All",
+                  "command": "hardedge.set soft mode:auto",
+                  "label": "Soften Automatic",
                   "icon": "soften-normals"
                 },
                 {
-                  "command": "Soften Vertex Normals mode:edges",
+                  "command": "hardedge.set soft mode:edge",
                   "label": "Soften Edges",
                   "icon": "soften-normals"
                 },
                 {
-                  "command": "Soften Vertex Normals mode:vertices",
+                  "command": "hardedge.set soft mode:vertex",
                   "label": "Soften Vertices",
                   "icon": "soften-normals"
                 },
                 {
-                  "command": "Soften Vertex Normals mode:polygons",
+                  "command": "hardedge.set soft mode:endpoint",
+                  "label": "Soften Endpoints",
+                  "icon": "soften-normals"
+                },
+                {
+                  "command": "hardedge.set soft mode:polygon",
                   "label": "Soften Polygons",
+                  "icon": "soften-normals"
+                },
+                {
+                  "command": "hardedge.set soft mode:boundary",
+                  "label": "Soften Polygon Boundary",
+                  "icon": "soften-normals"
+                },
+                {
+                  "command": "hardedge.set soft mode:angle",
+                  "label": "Soften by Angle",
+                  "icon": "soften-normals"
+                },
+                {
+                  "command": "hardedge.set soft mode:uvboundary",
+                  "label": "Soften UV Boundary",
                   "icon": "soften-normals"
                 }
               ]
             },
-            "tooltip": "Soften · every hard edge goes soft and the normal map is rebuilt{binding}\nRight-click or hold: soften edges, vertices or polygons"
+            "tooltip": "Soften · makes the selected edges, the edges at the selected vertices or every edge of the selected polygons soft again{binding}\nRight-click or hold: other ways to pick the edges"
           }
         ]
       }
@@ -169,12 +199,12 @@
         "style": "horizontal",
         "controls": [
           {
-            "command": "Select Hard Edges",
+            "command": "hardedge.select hard",
             "label": "Select Hard",
             "icon": "select-hard-edges"
           },
           {
-            "command": "Select Soft Edges",
+            "command": "hardedge.select soft",
             "label": "Select Soft",
             "icon": "select-soft-edges"
           }

@@ -13,6 +13,7 @@ use crate::prefs_file::PrefsFile;
 use crate::unavailable::Gate;
 use crate::*;
 use operandi_core::command_runtime::Call;
+use operandi_core::polygons::hard_edge_modes::HardEdgeMode;
 use operandi_core::vertex_normals::{
     EdgeKind, HardenMode, NormalCommand, NormalOptions, NormalRequest, SelectMode, ToggleMaps,
 };
@@ -49,10 +50,9 @@ pub(crate) struct VnState {
     pub tab: Tab,
     pub prefs: VertexNormalPreferences,
     pub loaded: bool,
-    pub harden_mode: HardenMode,
+    pub harden_mode: HardEdgeMode,
     pub soften_others: bool,
-    pub connected: bool,
-    pub soften_mode: HardenMode,
+    pub soften_mode: HardEdgeMode,
     pub select_soft: bool,
     pub select_mode: SelectMode,
     pub toggle: ToggleMaps,
@@ -68,10 +68,9 @@ impl Default for VnState {
             tab: Tab::default(),
             prefs: Default::default(),
             loaded: false,
-            harden_mode: HardenMode::default(),
+            harden_mode: HardEdgeMode::default(),
             soften_others: false,
-            connected: false,
-            soften_mode: HardenMode::Edges,
+            soften_mode: HardEdgeMode::default(),
             select_soft: false,
             select_mode: SelectMode::Set,
             toggle: ToggleMaps::Auto,
@@ -200,72 +199,37 @@ impl Operandi {
                     "Recalculate Vertex Normals",
                 ))
                 .on_hover_text(
-                    "Rebuild the selected meshes' normal map: smooth except across hard edges",
+                    "Rebuild the whole normal map of the selected meshes: smooth everywhere except across hard edges",
                 )
                 .clicked()
             {
                 line = Some("Recalculate Vertex Normals".into());
             }
         });
+        let modes: Vec<(HardEdgeMode, &str)> =
+            HardEdgeMode::ALL.iter().map(|m| (*m, m.label())).collect();
         crate::form::rows::section(ui, "Harden", true, |ui| {
-            let modes: Vec<(HardenMode, &str)> =
-                HardenMode::ALL.iter().map(|m| (*m, m.label())).collect();
             crate::option_row::choice(ui, "vn-harden-mode", "Mode", &mut s.harden_mode, &modes);
             crate::option_row::check(ui, "Soften Other Edges", &mut s.soften_others)
                 .on_hover_text("Every other edge becomes soft");
-            crate::option_row::check(ui, "Connected Verts", &mut s.connected)
-                .on_hover_text("Vertices mode: only edges with both ends selected");
-            if ui
-                .add(crate::icons::button(
-                    ui,
-                    crate::icons::Icon::HardenNormals,
-                    "Harden",
-                ))
+            let button = crate::icons::button(ui, crate::icons::Icon::HardenNormals, "Harden");
+            if (ui.add(button))
+                .on_hover_text("Mark the edges the mode picks as hard. Nothing else changes")
                 .clicked()
             {
-                line = Some(format!(
-                    "Harden Vertex Normals mode:{} softenOthers:{} connected:{}",
-                    s.harden_mode.word(),
-                    s.soften_others,
-                    s.connected
-                ));
+                let (mode, clear) = (s.harden_mode.word(), s.soften_others);
+                line = Some(format!("hardedge.set hard mode:{mode} clear:{clear}"));
             }
         });
         crate::form::rows::section(ui, "Soften", true, |ui| {
-            let modes = [
-                (HardenMode::Vertices, "Vertices"),
-                (HardenMode::Edges, "Edges"),
-                (HardenMode::Polygons, "Polygons"),
-            ];
             crate::option_row::choice(ui, "vn-soften-mode", "Mode", &mut s.soften_mode, &modes);
-            crate::option_row::check(ui, "Connected Verts", &mut s.connected);
-            ui.horizontal(|ui| {
-                if ui
-                    .add(crate::icons::button(
-                        ui,
-                        crate::icons::Icon::SoftenNormals,
-                        "Soften Selected",
-                    ))
-                    .clicked()
-                {
-                    line = Some(format!(
-                        "Soften Vertex Normals mode:{} connected:{}",
-                        s.soften_mode.word(),
-                        s.connected
-                    ));
-                }
-                if ui
-                    .add(crate::icons::button(
-                        ui,
-                        crate::icons::Icon::SoftenNormals,
-                        "Soften",
-                    ))
-                    .on_hover_text("Soften every edge")
-                    .clicked()
-                {
-                    line = Some("Soften Vertex Normals mode:all".into());
-                }
-            });
+            let button = crate::icons::button(ui, crate::icons::Icon::SoftenNormals, "Soften");
+            if (ui.add(button))
+                .on_hover_text("Make the edges the mode picks soft again. Nothing else changes")
+                .clicked()
+            {
+                line = Some(format!("hardedge.set soft mode:{}", s.soften_mode.word()));
+            }
         });
         crate::form::rows::section(ui, "Select", true, |ui| {
             crate::option_row::choice(
@@ -300,9 +264,9 @@ impl Operandi {
                     SelectMode::Remove => "remove",
                 };
                 line = Some(if s.select_soft {
-                    format!("Select Soft Edges mode:{mode}")
+                    format!("hardedge.select soft mode:{mode}")
                 } else {
-                    format!("Select Hard Edges mode:{mode}")
+                    format!("hardedge.select hard mode:{mode}")
                 });
             }
         });
@@ -516,7 +480,23 @@ fn select_mode(rest: &str) -> SelectMode {
     }
 }
 
+/// `hardedge.set` with mode angle and no `angle:` takes the Angle option
+/// (VN-6). The line is recorded with the angle it used, so it replays the
+/// same whatever the option says then.
+fn hard_edge_set(a: &mut Operandi, c: &Call<'_>) {
+    let mut line = format!("hardedge.set {}", c.rest.trim());
+    if value(c.rest, "mode") == Some("angle") && value(c.rest, "angle").is_none() {
+        let angle = a.normal_options().angle.to_radians();
+        line = format!("{line} angle:{angle}");
+    }
+    a.headless_command(&line);
+    if a.last_failure.is_none() {
+        a.editor.history.recorded_as = Some(line);
+    }
+}
+
 pub(crate) fn register(r: &mut Commands) {
+    on_words(r, &["hardedge.set"], hard_edge_set);
     on_words(r, &["vertex normal tools..."], |a, _| {
         a.toggle_palette(PALETTE)
     });
@@ -611,25 +591,25 @@ mod tests {
         a
     }
 
+    /// How many edges the active mesh has marked hard.
+    fn marked(a: &Operandi) -> usize {
+        let mesh = a.editor.scene.active().unwrap().mesh.to_owned_value();
+        operandi_core::hard_edge_map::hard_edges(&mesh).map_or(0, |e| e.len())
+    }
+
     /// VN-0: the menu item opens the palette; the buttons' lines run.
     #[test]
     fn the_palette_opens_and_its_commands_run() {
         let mut a = cube_app();
         a.execute("Vertex Normal Tools...");
         assert!(a.palette_open(PALETTE), "{}", a.status);
-        a.execute("Harden Vertex Normals mode:angle");
-        let m = a.editor.scene.active().unwrap().mesh.to_owned_value();
-        assert_eq!(
-            operandi_core::vertex_normals::hard_edges(&m).len(),
-            12,
-            "{}",
-            a.status
-        );
-        a.execute("Select Hard Edges");
+        a.execute("hardedge.set hard mode:angle");
+        assert_eq!(marked(&a), 12, "{}", a.status);
+        a.execute("hardedge.select hard");
         assert_eq!(a.editor.scene.selection.edges.len(), 12);
-        a.execute("Soften Vertex Normals mode:all");
-        let m = a.editor.scene.active().unwrap().mesh.to_owned_value();
-        assert!(operandi_core::vertex_normals::hard_edges(&m).is_empty());
+        a.execute("hardedge.set soft");
+        assert_eq!(marked(&a), 0);
+        a.execute("Toggle Vertex Normal Maps mode:on");
         a.execute("Toggle Vertex Normal Maps mode:off");
         let m = a.editor.scene.active().unwrap().mesh.to_owned_value();
         assert!(m.attributes.corner_normals.is_empty());
@@ -665,20 +645,21 @@ mod tests {
         crate::tests::draw(&mut a, &ctx, vec2(1440., 2200.), vec![]);
         let rects = crate::ui_inventory::take_rects();
         assert!(rects.contains_key("Angle"), "no Angle row in the Game set");
-        let hard = |a: &Operandi| {
-            let mesh = a.editor.scene.active().unwrap().mesh.to_owned_value();
-            operandi_core::vertex_normals::hard_edges(&mesh).len()
-        };
         let mut options = a.normal_options();
         assert_eq!(options.angle, 40.);
         options.angle = 100.;
         a.set_normal_options(options.clone());
-        a.execute("Harden Vertex Normals mode:angle");
-        assert_eq!(hard(&a), 0, "a cube's edges turn 90 degrees");
+        a.execute("hardedge.set hard mode:angle");
+        assert_eq!(marked(&a), 0, "a cube's edges turn 90 degrees");
         options.angle = 40.;
         a.set_normal_options(options);
-        a.execute("Harden Vertex Normals mode:angle");
-        assert_eq!(hard(&a), 12);
+        a.execute("hardedge.set hard mode:angle");
+        assert_eq!(marked(&a), 12);
+        let line = a.history.log.records.back().unwrap().line.clone();
+        assert!(
+            line.contains("angle:0.69"),
+            "replays with its angle: {line}"
+        );
     }
 
     /// A new angle changes no normals, so it adds no undo step even on a

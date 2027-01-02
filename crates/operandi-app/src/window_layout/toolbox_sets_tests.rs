@@ -103,7 +103,7 @@ fn the_new_tabs_hold_their_planned_buttons() {
             &[
                 "scene.saveAs format:fbx export:true",
                 "Vertex Map Paint",
-                "Select Hard Edges",
+                "hardedge.select hard",
                 "Convert to Hard Edges",
                 "Transfer Normals",
                 "Morph to Normals",

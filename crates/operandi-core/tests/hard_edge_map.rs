@@ -374,7 +374,8 @@ fn wrong_words_are_refused_and_change_nothing() {
     let before = e.scene.clone();
     for line in [
         "hardedge.set type:medium",
-        "hardedge.set mode:boundary",
+        "hardedge.set mode:uvisland",
+        "hardedge.set mode:angle angle:4",
         "hardedge.select mode:toggle",
     ] {
         let ran = command_line::run_line(&mut e, line).expect("headless");
@@ -431,4 +432,214 @@ fn freezing_keeps_hard_edges_on_the_small_edges() {
             }
         }
     }
+}
+
+// ------------------------------------------- the modes (HNS-05..13)
+
+/// The measured sheet: 6 x 6 squares folded 60 degrees along x = 4, with
+/// two UV islands that meet at x = 3.
+fn sheet() -> Mesh {
+    let (rise, run) = 60f64.to_radians().sin_cos();
+    let mut mesh = grid(6, |x, _| (x - 4.).max(0.) * rise);
+    for v in mesh.vertices.iter_mut() {
+        v.x = v.x.min(4.) + (v.x - 4.).max(0.) * run;
+    }
+    let uv = |f: usize, v: u32| {
+        let shift = if f % 6 < 3 { 0. } else { 10. };
+        let (x, z) = (v % 7, v / 7);
+        Some(glam::DVec2::new(f64::from(x) + shift, f64::from(z)))
+    };
+    let rows = (mesh.faces.iter().enumerate())
+        .map(|(f, face)| face.vertices.iter().map(|&v| uv(f, v)).collect())
+        .collect();
+    mesh.uv_maps.insert("Texture".into(), rows);
+    mesh.validate().unwrap();
+    mesh
+}
+
+/// How many edges are hard after `line`, from all soft or all hard.
+fn count_after(all_hard: bool, pick: impl Fn(&mut Editor), line: &str) -> usize {
+    let mut e = editor(sheet(), Mode::Item);
+    if all_hard {
+        run(&mut e, "hardedge.set");
+        assert_eq!(listed(&e).len(), 84);
+    }
+    pick(&mut e);
+    run(&mut e, line);
+    listed(&e).len()
+}
+
+/// The 2 x 2 block whose far side lies on the UV seam.
+fn pick_block(e: &mut Editor) {
+    e.dispatch(Command::Mode(Mode::Polygon)).unwrap();
+    e.scene.selection.faces = vec![7, 8, 13, 14].into();
+}
+
+#[test]
+fn every_mode_marks_what_was_measured_for_picked_polygons() {
+    for (mode, hard, soft) in [
+        ("vertex", 24, 24),
+        ("endpoint", 12, 12),
+        ("edge", 8, 8),
+        ("polygon", 8, 12),
+        ("auto", 8, 12),
+        ("boundary", 8, 8),
+        ("angle", 0, 8),
+        ("uvboundary", 2, 6),
+    ] {
+        let line = format!("hardedge.set hard mode:{mode}");
+        assert_eq!(count_after(false, pick_block, &line), hard, "{line}");
+        let line = format!("hardedge.set soft mode:{mode}");
+        assert_eq!(84 - count_after(true, pick_block, &line), soft, "{line}");
+    }
+    let again = count_after(true, pick_block, "hardedge.set hard mode:polygon");
+    assert_eq!(again, 80, "the four inside edges go soft");
+}
+
+#[test]
+fn modes_read_edges_and_points_as_measured() {
+    let p = |x, z| at(6, x, z);
+    let edge = |e: &mut Editor| {
+        e.dispatch(Command::Mode(Mode::Edge)).unwrap();
+        e.scene.selection.edges = vec![(at(6, 1, 2), at(6, 2, 2))].into();
+    };
+    let points = |e: &mut Editor| {
+        e.dispatch(Command::Mode(Mode::Vertex)).unwrap();
+        e.scene.selection.vertices = vec![at(6, 1, 2), at(6, 2, 2)].into();
+    };
+    assert!(p(1, 2) < p(2, 2));
+    for (mode, by_edge, by_points) in [
+        ("auto", 1, 7),
+        ("vertex", 7, 7),
+        ("endpoint", 1, 1),
+        ("edge", 1, 1),
+        ("polygon", 0, 0),
+        ("boundary", 0, 0),
+    ] {
+        let line = format!("hardedge.set hard mode:{mode}");
+        assert_eq!(count_after(false, edge, &line), by_edge, "{line}, an edge");
+        assert_eq!(
+            count_after(false, points, &line),
+            by_points,
+            "{line}, points"
+        );
+    }
+}
+
+#[test]
+fn angle_and_uv_modes_with_nothing_picked() {
+    let none = |e: &mut Editor| {
+        e.dispatch(Command::Mode(Mode::Edge)).unwrap();
+    };
+    let at_angle = |kind: &str, degrees: f64| {
+        let radians = degrees.to_radians();
+        format!("hardedge.set {kind} mode:angle angle:{radians}")
+    };
+    assert_eq!(count_after(false, none, &at_angle("hard", 59.)), 6);
+    assert_eq!(count_after(false, none, &at_angle("hard", 61.)), 0);
+    assert_eq!(count_after(false, none, "hardedge.set mode:angle"), 6);
+    // Soft: the 24 border edges stay, and the fold while it is sharper.
+    assert_eq!(count_after(true, none, &at_angle("soft", 59.)), 30);
+    assert_eq!(count_after(true, none, &at_angle("soft", 61.)), 24);
+    // The seam's 6 edges and the sheet's 24 border edges.
+    assert_eq!(count_after(false, none, "hardedge.set mode:uvboundary"), 30);
+    assert_eq!(
+        count_after(true, none, "hardedge.set soft mode:uvboundary"),
+        30
+    );
+    assert_eq!(count_after(false, none, "hardedge.set mode:boundary"), 0);
+}
+
+#[test]
+fn clear_softens_every_other_edge() {
+    let edge = |e: &mut Editor| {
+        e.dispatch(Command::Mode(Mode::Edge)).unwrap();
+        e.scene.selection.edges = vec![(0, 1)].into();
+    };
+    assert_eq!(count_after(true, edge, "hardedge.set mode:edge"), 84);
+    let line = "hardedge.set hard mode:edge clear:true";
+    assert_eq!(count_after(true, edge, line), 1);
+}
+
+// ------------------------------------- only the selection (the report)
+
+/// A box with every edge beveled, two rows a strip.
+fn beveled_box() -> Mesh {
+    let mut e = editor(
+        Mesh::box_mesh(DVec3::ZERO, DVec3::splat(0.5), 0).unwrap(),
+        Mode::Edge,
+    );
+    e.scene.selection.edges = e.scene.active().unwrap().mesh.edges().to_vec().into();
+    e.dispatch(Command::Activate(Tool::EdgeBevel)).unwrap();
+    let mut p = e.session.live.as_ref().unwrap().params.clone();
+    p.chamfer.offset = 0.1;
+    p.chamfer.segments = 2;
+    e.dispatch(Command::Preview(p)).unwrap();
+    let out = e.scene.active().unwrap().mesh.to_owned_value();
+    assert!(out.faces.len() > 30, "no bevel");
+    out
+}
+
+/// Harden and Soften change only corners at the ends of the edges they
+/// mark, and make no normal map. Marking one edge used to smooth the whole
+/// mesh, its untouched 90 degree edges too.
+#[test]
+fn hardening_changes_only_corners_on_the_marked_edges() {
+    let s = SmoothingSettings::default();
+    let plain = Mesh::box_mesh(DVec3::ZERO, DVec3::splat(0.5), 0).unwrap();
+    for (name, mesh) in [
+        ("box", plain),
+        ("sheet", sheet()),
+        ("beveled box", beveled_box()),
+    ] {
+        let before = mesh_corner_normals(&mesh, &s);
+        for (mode, line) in [
+            (Mode::Edge, "hardedge.set hard"),
+            (Mode::Polygon, "hardedge.set hard"),
+            (Mode::Polygon, "hardedge.set soft"),
+        ] {
+            let mut e = editor(mesh.clone(), mode);
+            match mode {
+                Mode::Edge => e.scene.selection.edges = mesh.edges()[..2].to_vec().into(),
+                _ => e.scene.selection.faces = vec![0].into(),
+            }
+            run(&mut e, line);
+            let on: BTreeSet<u32> = listed(&e).iter().flat_map(|&(a, b)| [a, b]).collect();
+            let after = e.scene.active().unwrap().mesh.to_owned_value();
+            assert!(after.attributes.corner_normals.is_empty());
+            let now = mesh_corner_normals(&after, &s);
+            for (f, face) in mesh.faces.iter().enumerate() {
+                for (c, v) in face.vertices.iter().enumerate() {
+                    let same = now[f][c].abs_diff_eq(before[f][c], 1e-9);
+                    assert!(same || on.contains(v), "{name}, {line}: polygon {f} at {v}");
+                }
+            }
+        }
+    }
+}
+
+/// Recalculate keeps the marked edges sharp (the maintainer, 2027-01-02).
+#[test]
+fn recalculate_keeps_marked_edges_sharp() {
+    let cube = Mesh::box_mesh(DVec3::ZERO, DVec3::splat(0.5), 0).unwrap();
+    let mut e = editor(cube.clone(), Mode::Edge);
+    run(&mut e, "hardedge.set hard mode:angle");
+    assert_eq!(listed(&e).len(), 12);
+    e.dispatch(Command::VertexNormals(Box::new(NormalCommand {
+        request: NormalRequest::Recalculate,
+        options: Default::default(),
+    })))
+    .unwrap();
+    let mesh = e.scene.active().unwrap().mesh.to_owned_value();
+    for (f, row) in mesh_corner_normals(&mesh, &e.scene.smoothing)
+        .iter()
+        .enumerate()
+    {
+        for n in row {
+            assert!(n.abs_diff_eq(cube.normal(f), 1e-6), "polygon {f}: {n}");
+        }
+    }
+    // The map now wins, and the command says so (KC-64).
+    run(&mut e, "hardedge.set soft");
+    assert!(e.command_note.as_deref().unwrap().contains("normal map"));
 }

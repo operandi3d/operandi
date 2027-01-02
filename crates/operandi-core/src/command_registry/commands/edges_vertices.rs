@@ -72,7 +72,9 @@ pub(super) const COMMANDS: &[Entry] = &[
             "Mark edges hard or soft on every selected mesh, one undo step. Smooth shading breaks at hard edges with no normal map needed; a vertex normal map wins over them. Edges mode: the selected edges. Vertices mode: every edge touching a selected point. Polygons mode: the selection's outline goes hard (or soft) and the edges inside go soft, leaving the mesh's own border alone. Nothing selected, or Items mode: every edge; in Polygons mode with nothing selected every polygon counts, so every inside edge goes soft.",
             &[
                 jopt("type", "string", "hard (default) or soft."),
-                jopt("mode", "string", "Which edges: default or auto, by the selection as described."),
+                jopt("mode", "string", "Which edges: auto (or default), vertex, endpoint, edge, angle, polygon, boundary or uvboundary."),
+                jopt("clear", "boolean", "Every other edge goes soft first (default false)."),
+                jopt("angle", "number", "Mode angle's limit in radians (default 40 degrees): hard takes edges folded more than this, soft edges folded less."),
             ],
             crate::hard_edge_map::run,
         )

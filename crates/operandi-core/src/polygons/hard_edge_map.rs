@@ -8,9 +8,10 @@
 //! The map is stored the way UV seam maps are (uv_seams.rs), in
 //! `MeshAttributes::edge_sets` under a key the selection set lists leave
 //! out, so every edit that renumbers or removes edges carries it.
+use super::hard_edge_modes::{DEFAULT_ANGLE, HardEdgeMode, Request, change};
 use crate::shading::SmoothingSettings;
 use crate::topology::edge_key;
-use crate::{Command, Editor, Mesh, Mode, Result, Scene, Selection};
+use crate::{Command, Editor, Mesh, Mode, Result, Scene};
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
 
@@ -20,6 +21,9 @@ type Edges = BTreeSet<(u32, u32)>;
 pub const HARD_EDGE_KEY: &str = "#hardedge";
 /// The map's name in files and messages (KC-60, KC-68).
 pub const HARD_EDGE_MAP: &str = "Hard Edge";
+/// KC-64: why hardening shows nothing on a mesh with a normal map.
+const NORMAL_MAP_WINS: &str = "Edges marked, but this mesh's vertex normal map hides them. Toggle Vertex Normal Maps takes the map off";
+const NOTHING_CHANGED: &str = "No edge changed";
 const SET_STEP: &str = "Set Hard Edges";
 const SELECT_STEP: &str = "Select Hard Edges";
 
@@ -155,62 +159,6 @@ fn walk(sides: &[Option<[u32; 2]>], start: usize, open: impl Fn(u32) -> bool) ->
 
 // ---------------------------------------------------------- commands
 
-/// What `hardedge.set` does to one mesh: the edges it lists and the edges
-/// it takes off the list.
-#[derive(Default)]
-struct Change {
-    harden: Edges,
-    soften: Edges,
-}
-
-/// Mode auto (KC-61a) on mesh `id`. `any` tells whether anything is
-/// selected on any of the meshes: with nothing selected every edge (in
-/// Polygons mode, every polygon) counts, else each mesh uses its own
-/// selection (KC-61b).
-fn auto_change(mesh: &Mesh, s: &Selection, id: u64, any: bool, hard: bool) -> Change {
-    let mut edges: Edges = match s.mode {
-        Mode::Polygon if any => return outline_change(mesh, s.faces_of(id), hard),
-        Mode::Polygon => {
-            let all: Vec<u32> = (0..mesh.faces.len() as u32).collect();
-            return outline_change(mesh, &all, hard);
-        }
-        Mode::Edge if any => (s.edges_of(id).iter())
-            .map(|&(a, b)| edge_key(a, b))
-            .collect(),
-        _ => mesh.edges().iter().copied().collect(),
-    };
-    if s.mode == Mode::Vertex && any {
-        let on: BTreeSet<u32> = s.vertices_of(id).iter().copied().collect();
-        edges.retain(|(a, b)| on.contains(a) || on.contains(b));
-    }
-    let mut change = Change::default();
-    if hard {
-        change.harden = edges;
-    } else {
-        change.soften = edges;
-    }
-    change
-}
-
-/// Polygons mode (KC-61a): the outline of `faces` goes hard (or soft) and
-/// the edges inside always go soft. The mesh's own border never changes.
-fn outline_change(mesh: &Mesh, faces: &[u32], hard: bool) -> Change {
-    let on: BTreeSet<usize> = faces.iter().map(|&f| f as usize).collect();
-    let mut change = Change::default();
-    for (&edge, users) in mesh.edge_faces().iter() {
-        let inside = users.iter().filter(|f| on.contains(f)).count();
-        if inside == 0 || users.len() < 2 {
-            continue;
-        }
-        if hard && inside < users.len() {
-            change.harden.insert(edge);
-        } else {
-            change.soften.insert(edge);
-        }
-    }
-    change
-}
-
 fn word<'a>(a: &'a Map<String, Value>, name: &str, default: &'a str) -> &'a str {
     a.get(name)
         .and_then(Value::as_str)
@@ -242,18 +190,31 @@ pub fn run(e: &mut Editor, name: &str, a: &Map<String, Value>) -> Result<Option<
     Ok(None)
 }
 
-fn set(e: &mut Editor, meshes: &[u64], a: &Map<String, Value>) -> Result<()> {
-    let hard = is_hard(a)?;
-    let mode = word(a, "mode", "default");
-    if !matches!(mode, "default" | "auto") {
-        return Err(format!("Mode {mode} isn't available yet: use auto")); // HE-Q01
+/// `hardedge.set`'s arguments. `angle` is in radians, as scripts give angles.
+fn request(a: &Map<String, Value>) -> Result<Request> {
+    let angle = match a.get("angle").and_then(Value::as_f64) {
+        Some(radians) => radians.to_degrees(),
+        None => DEFAULT_ANGLE,
+    };
+    if !(0.0..=180. + 1e-9).contains(&angle) {
+        return Err("angle runs from 0 to 180 degrees".into());
     }
+    Ok(Request {
+        hard: is_hard(a)?,
+        mode: HardEdgeMode::from_word(word(a, "mode", "default"))?,
+        clear: a.get("clear").and_then(Value::as_bool).unwrap_or(false),
+        angle,
+    })
+}
+
+fn set(e: &mut Editor, meshes: &[u64], a: &Map<String, Value>) -> Result<()> {
+    let request = request(a)?;
     let any = e.scene.selection.component_count() > 0;
     let mut edited = Vec::new();
     for &id in meshes {
         let mesh = &e.scene.item(id).ok_or("Missing mesh")?.mesh;
-        let change = auto_change(mesh, &e.scene.selection, id, any, hard);
         let old = hard_edges(mesh).cloned().unwrap_or_default();
+        let change = change(mesh, &e.scene.selection, id, any, &request, &old);
         let mut new = old.clone();
         new.extend(change.harden);
         new.retain(|edge| !change.soften.contains(edge));
@@ -262,14 +223,20 @@ fn set(e: &mut Editor, meshes: &[u64], a: &Map<String, Value>) -> Result<()> {
         }
     }
     if edited.is_empty() {
+        e.command_note = Some(NOTHING_CHANGED.into());
         return Ok(());
     }
+    let hidden = (edited.iter()).any(|(id, _)| {
+        let item = e.scene.item(*id);
+        item.is_some_and(|i| crate::vertex_normals::shown_map_name(&i.mesh).is_some())
+    });
     let before = e.scene.clone();
     for (id, edges) in edited {
         let item = e.scene.item_mut(id).ok_or("Missing mesh")?;
         set_hard_edges(&mut item.mesh, edges);
     }
     e.record(SET_STEP.into(), before);
+    e.command_note = hidden.then(|| NORMAL_MAP_WINS.into());
     Ok(())
 }
 
