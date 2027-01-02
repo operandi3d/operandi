@@ -111,7 +111,6 @@ const OWN_DRAGS: &[(Tool, &str, Axis)] = &[
     (Tool::Bevel, "shift", Axis::Up),
     (Tool::Chamfer, "chamfer_offset", Axis::Sideways),
     (Tool::EdgeBevel, "chamfer_offset", Axis::Sideways),
-    (Tool::EdgeBevel, "ebc_mitering", Axis::Up),
     (Tool::EdgeChamfer, "chamfer_offset", Axis::Sideways),
     (Tool::EdgeCrease, "edge_weight", Axis::Sideways),
     (Tool::EdgeExtrude, "inset", Axis::Sideways),

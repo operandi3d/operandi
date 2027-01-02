@@ -45,11 +45,11 @@ right = { sideways = "extrude_sides" }
 
 [[tool]]
 tool = "EdgeBevel"
-# Edge Bevel's Segments. DT-04 (measured): a right drag changes them
-# sideways only; up/down does nothing (the tester's up/down request of
-# 2026-11-25 is set aside: the research wins).
+# Right sideways is Segments (DT-04, measured). Right up/down is Mitering
+# Offset: measured on the left drag (DT-12), moved here so that widening a
+# bevel can't add a miter by accident (Jason 2027-01-02, MRD-01).
 middle = { sideways = "chamfer_depth" }
-right = { sideways = "chamfer_segments" }
+right = { sideways = "chamfer_segments", up = "ebc_mitering" }
 
 [[tool]]
 tool = "EdgeChamfer"
@@ -410,7 +410,6 @@ left = { sideways = "dist" }
 #   Bevel, Vertex Extrude and Smooth Shift: their left drag anywhere already
 #   drives the same values (Jason 2026-11-04, DRAG-Q01) without an axis lock.
 #   Moving them here changes a drag in daily use, so it waits for Jason.
-# - Edge Bevel Mitering: no such option yet.
 # - Add Loop Gap: Add Loop is an Edge panel click tool, not a live tool.
 # - Cube: its right-drag Segments X/Y/Z already exists (primitive_input.rs).
 # - Helix, curve shapes, Linear clone, Smooth, Sketch

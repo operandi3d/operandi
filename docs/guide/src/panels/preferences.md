@@ -412,11 +412,11 @@ and picked its direction.
   Set 1 for an even feel.
 - **Drag Slip Tolerance** (40 px) and **Drag Slip Angle** (20°): on
   tools where left/right and up/down change two different values
-  (Bevel's Inset and Shift, Edge Bevel's Width and Mitering Offset), the
+  (Bevel's Inset and Shift, Edge Extrude's Width and Extrude), the
   direction you start in is the main one. The other direction is
   ignored while the pointer stays within 20° of the main direction, or
   within 40 px near the start, so the drift of a long sweep no longer
-  adds Inset or a miter by accident; a real diagonal still changes both.
+  adds Inset or Shift by accident; a real diagonal still changes both.
   Set both to 0 to turn it off.
 
 ## Node Graph
