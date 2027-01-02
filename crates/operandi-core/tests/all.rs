@@ -1627,6 +1627,8 @@ mod selection_mixed_topology;
 mod selection_next_loop;
 #[path = "selection_query.rs"]
 mod selection_query;
+#[path = "selection_set_extrude.rs"]
+mod selection_set_extrude;
 #[path = "selection_sets.rs"]
 mod selection_sets;
 #[path = "set_material_existing.rs"]

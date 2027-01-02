@@ -436,21 +436,9 @@ fn invalid_inputs_budgets_stale_foreign_and_failed_save_are_atomic() {
     arm(&mut e, 0.);
     begin(&mut e);
     mov(&mut e, 0.5);
-    for params in [
-        p(f64::NAN),
-        Parameters {
-            extent: DVec3::X,
-            ..p(0.)
-        },
-        Parameters {
-            extrude_sides: 2,
-            ..p(0.5)
-        },
-    ] {
-        let before = e.clone();
-        assert!(e.dispatch(Command::ConfigureExtrude(params)).is_err());
-        assert!(e == before);
-    }
+    let before = e.clone();
+    assert!(e.dispatch(Command::ConfigureExtrude(p(f64::NAN))).is_err());
+    assert!(e == before);
     let mut foreign = make_editor("G0");
     let t = foreign.identity_ticket().unwrap();
     let before = e.clone();
@@ -529,6 +517,10 @@ fn literal_numeric_conversions_and_full_refusal_matrix() {
         p(f64::NEG_INFINITY),
         p(1e12),
         Parameters {
+            extrude_sides: 2,
+            ..p(0.5)
+        },
+        Parameters {
             extrude_mode: ExtrudeMode::Thick,
             ..p(0.)
         },
@@ -548,14 +540,23 @@ fn literal_numeric_conversions_and_full_refusal_matrix() {
             extrude_uv_map: Some("Empty".into()),
             ..p(0.)
         },
-        Parameters {
-            extent: DVec3::Y,
-            ..p(0.)
-        },
     ] {
         let before = e.clone();
         assert!(e.dispatch(Command::ConfigureExtrude(p)).is_err());
         assert!(e == before);
+    }
+    // Pushing at an angle works with polygon sets too (EXS-03, EXS-04).
+    for extent in [DVec3::X, DVec3::Y] {
+        let mut e = e.clone();
+        let p = Parameters { extent, ..p(0.) };
+        e.dispatch(Command::ConfigureExtrude(p)).unwrap();
+        e.scene.validate().unwrap();
+        e.identities.current.validate(&e.scene).unwrap();
+        let from = scene("G0");
+        let (shift, none) = (ExtrudeMode::Shift, ExtrudeUvs::None);
+        let (base, faces) = (&from.items[0].mesh, &from.selection.faces);
+        let want = extrude_geometry(base, faces, extent, 1, shift, none, None, None);
+        assert_eq!(e.scene.items[0].mesh.to_owned_value(), want.unwrap().mesh);
     }
     let before = e.clone();
     assert!(e.dispatch(Command::Apply).is_err());
@@ -1268,6 +1269,14 @@ fn frozen_malformed_and_unsupported_sources_refuse_before_begin_without_reservat
             arm(&mut e, 0.);
             e
         };
+        if matches!(name, "unsupported_vertex_set" | "known_split") {
+            // Both work since the rules for sets were measured (EXS-01, 04).
+            e.dispatch(Command::BeginExtrude).unwrap();
+            e.dispatch(Command::Preview(p(0.5))).unwrap();
+            e.scene.validate().unwrap();
+            e.identities.current.validate(&e.scene).unwrap();
+            continue;
+        }
         let before = e.clone();
         let bank = e.identities.next_id().unwrap();
         let serial = e.i2.serial.next().unwrap();

@@ -475,8 +475,8 @@ impl Editor {
     /// Shift mode, one side, no UV edits, selected Texture map, None/World
     /// context and an identity world matrix (`i2_validate_begin_source`). For
     /// that profile the kernel's topology, correspondence, attributes and cap
-    /// selection do not depend on the extent, but named-set eligibility does.
-    /// Recheck that predicate for each sample before trusting the template.
+    /// selection do not depend on the extent, but the UV record identities of a
+    /// mesh with polygon sets do; that is checked for each sample.
     /// An eligible sample changes only:
     /// - the generated row's positions, and
     /// - which walls are flagged in `degenerate_faces` (zero-area at extent 0).
@@ -513,16 +513,19 @@ impl Editor {
         if base.mesh.has_polylines() {
             return Ok(false);
         }
-        // Begin proves the source profile only at zero extent. The guarded
-        // source is unchanged, but typed-data eligibility must hold at this
-        // sample's extent too. Decline before any memo/state publication so
-        // the full preview supplies its authoritative refusal.
-        if base.mesh.attributes.has_data_to_remap()
-            && !crate::extrude::set_profile_extent_supported(
+        // With polygon sets, which UV record identities the result has can
+        // depend on the extent. The template's only fit when both its own
+        // extent and this one keep them; otherwise the full preview runs.
+        let keeps_records = |extent| {
+            crate::extrude::set_profile_extent_supported(
                 &base.mesh,
                 stage.base.scene.selection.faces[0] as usize,
-                p.extent,
+                extent,
             )
+        };
+        let from = &base.mesh.attributes;
+        if !(from.polygon_sets.is_empty() || from.uv_records.is_empty())
+            && !(keeps_records(live.params.extent) && keeps_records(p.extent))
         {
             return Ok(false);
         }
@@ -909,19 +912,15 @@ mod tests {
             let mut full = e.clone();
             let took = fast.i2_fast_move(stage, &p).unwrap();
             let result = full.preview(p, true);
+            assert_eq!(result, Ok(()));
             if z.abs() <= 1e-10 {
                 assert!(took, "supported oblique tolerance sample {z} declined");
-                assert_eq!(result, Ok(()));
                 assert!(fast == full, "oblique sample {z} differs");
                 Mesh::validate(&fast.scene.items[0].mesh).unwrap();
                 fast.identities.current.validate(&fast.scene).unwrap();
             } else {
                 assert!(!took);
                 assert!(fast == e, "decline must precede any mutation");
-                assert_eq!(
-                    result,
-                    Err("This tool cannot yet remap typed maps/named sets; source retained".into())
-                );
             }
         }
     }

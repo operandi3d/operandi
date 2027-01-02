@@ -1517,11 +1517,9 @@ selection mode with some components selected.
 - SET-Q07 Edits that change topology. *Provisional*: an edge that an edit
   removes leaves its edge sets; points renumbered by Cleanup, Collapse,
   Smooth Shift and Reduction carry their edge sets; new edges never join a
-  set. Polygon Reduction refuses a mesh with a non-empty edge set. Extrude
-  and Spike keep edge sets since 2027-01-02, and still refuse a mesh with a
-  point set; Spike refuses polygon sets too, and Extrude takes them in one
-  narrow case only (audit X2). What should new geometry from those tools
-  inherit from point and polygon sets?
+  set. Polygon Reduction refuses a mesh with a non-empty edge set.
+  *Answered for Extrude and Spike* 2027-01-02 (EXS-01 to EXS-25); what is
+  still open there is in [questions/extrude-selection-sets.md](questions/extrude-selection-sets.md).
 - SET-Q08 Item selection sets (SEL-081 lists items) and Convert to Group
   (SEL-083) are not built. Is the Select tab meant to cover items too?
 

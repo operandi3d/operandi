@@ -221,7 +221,8 @@ fn c04_logical_order_reversal_is_independent_of_physical_layout() {
     assert_eq!(e.scene, fixed("logical-recalled"));
 }
 
-fn refusal(name: &str, scene: Scene, context: ActionContext) {
+/// The scene with its selection ready to extrude.
+fn ready(name: &str, scene: Scene, context: ActionContext) -> Editor {
     scene
         .validate()
         .unwrap_or_else(|err| panic!("{name} must be a valid source: {err}"));
@@ -237,6 +238,25 @@ fn refusal(name: &str, scene: Scene, context: ActionContext) {
     }
     e.dispatch(Command::Activate(Tool::Extrude)).unwrap();
     e.dispatch(Command::ConfigureExtrude(parameters)).unwrap();
+    e
+}
+
+/// Extrudes, and undo brings the scene back.
+fn accepted(name: &str, scene: Scene, context: ActionContext) {
+    let mut e = ready(name, scene, context);
+    let before = e.scene.clone();
+    e.dispatch(Command::Apply)
+        .unwrap_or_else(|err| panic!("{name}: {err}"));
+    e.scene.validate().unwrap();
+    e.identities.current.validate(&e.scene).unwrap();
+    let faces = |s: &Scene| s.items[0].mesh.faces.len();
+    assert!(faces(&e.scene) > faces(&before), "{name}");
+    e.dispatch(Command::Undo).unwrap();
+    assert_eq!(e.scene, before, "{name}");
+}
+
+fn refusal(name: &str, scene: Scene, context: ActionContext) {
+    let mut e = ready(name, scene, context);
     let before = e.clone();
     let mark = e.identities.next_id().unwrap();
     assert!(
@@ -255,7 +275,7 @@ fn refusal(name: &str, scene: Scene, context: ActionContext) {
 }
 
 #[test]
-fn c05_valid_unsupported_authored_payload_matrix_is_atomic() {
+fn c05_authored_payload_matrix_beside_polygon_sets() {
     let mut cases = Vec::new();
     for (kind, dimension) in [
         ("uv2", 2),
@@ -362,7 +382,20 @@ fn c05_valid_unsupported_authored_payload_matrix_is_atomic() {
     }
     assert_eq!(cases.len(), 18);
     for (name, s) in cases {
-        refusal(name, s, Default::default());
+        // What has no measured rule still refuses (EXS-Q3, EX-Q03).
+        let unmeasured = [
+            "uv2",
+            "normal3",
+            "vector3",
+            "tangent_basis6",
+            "corner-weight",
+            "corner-color",
+        ];
+        if unmeasured.contains(&name) {
+            refusal(name, s, Default::default());
+        } else {
+            accepted(name, s, Default::default());
+        }
     }
 }
 
@@ -393,7 +426,7 @@ fn quad_scene(points: Vec<DVec3>) -> Scene {
 }
 
 #[test]
-fn c06_valid_unsupported_context_topology_and_selection_are_atomic() {
+fn c06_polygon_sets_work_in_any_place_context_and_shape() {
     for (name, t) in [
         (
             "translated",
@@ -419,7 +452,7 @@ fn c06_valid_unsupported_context_topology_and_selection_are_atomic() {
     ] {
         let mut s = old("cube-source");
         s.items[0].transform = t;
-        refusal(name, s, Default::default());
+        accepted(name, s, Default::default());
     }
     for (name, c) in [
         (
@@ -444,12 +477,12 @@ fn c06_valid_unsupported_context_topology_and_selection_are_atomic() {
             },
         ),
     ] {
-        refusal(name, old("cube-source"), c);
+        accepted(name, old("cube-source"), c);
     }
     let mut s = old("cube-source");
     s.selection.faces = vec![0, 1].into();
-    refusal("multiple selected", s, Default::default());
-    refusal(
+    accepted("multiple selected", s, Default::default());
+    accepted(
         "nonplanar",
         quad_scene(vec![
             DVec3::ZERO,
@@ -459,7 +492,7 @@ fn c06_valid_unsupported_context_topology_and_selection_are_atomic() {
         ]),
         Default::default(),
     );
-    refusal(
+    accepted(
         "concave",
         quad_scene(vec![
             DVec3::ZERO,

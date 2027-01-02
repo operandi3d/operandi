@@ -18,10 +18,17 @@ A selection set saves a selection under a name, so you can get it back later. Ea
 of the mode); the geometry itself is never deleted. **Create Selection Set
 Group...** collects sets into a named group.
 
-Edge sets stay with the mesh while you model. An edge that moves with its
-polygons, as in [Extrude](../polygon/extrude.md), keeps its set; new edges
-don't join one. Extrude and [Spike](../polygon/spike.md) still refuse most
-meshes that have a point or polygon set.
+Sets stay with the mesh while you model, and some tools add what they make:
+
+- **[Extrude](../polygon/extrude.md)**: a raised point joins the point sets of
+  the point below it. A side joins the polygon sets of the polygon next to it
+  that you didn't extrude, or of the extruded polygon at an open border. Old
+  edges keep their sets. An edge between two polygons extruded together is
+  gone afterwards, so it leaves its sets. With more than one segment, the
+  edges between the bottom and the top join the sets of the edge below them.
+- **[Spike](../polygon/spike.md)**: the new triangles join the polygon sets of
+  the polygon they replace. The tip joins a point set only when every corner
+  of the polygon is in it. New edges join no set.
 
 ## Related
 
