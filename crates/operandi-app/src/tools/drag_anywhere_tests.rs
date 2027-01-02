@@ -639,6 +639,22 @@ fn poly_haul_selects_through() {
     }
 }
 
+/// Only Shift alone extrudes in Offset. The Mac reports its Ctrl key as `ctrl`
+/// alone, Windows and Linux as `command` too.
+#[test]
+fn poly_haul_ctrl_shift_stays_offset() {
+    use crate::poly_haul_drag::mode_with_keys;
+    use operandi_core::PolyHaulMode as M;
+    let mac = Modifiers::CTRL | Modifiers::SHIFT;
+    for keys in [mac, mac | Modifiers::COMMAND, Modifiers::CTRL] {
+        assert_eq!(mode_with_keys(M::Offset, keys), Some(M::Offset), "{keys:?}");
+    }
+    assert_eq!(
+        mode_with_keys(M::Offset, Modifiers::SHIFT),
+        Some(M::Extrude)
+    );
+}
+
 /// Another mode keeps the last haul and the next drag works on it.
 #[test]
 fn poly_haul_keeps_the_haul_when_the_mode_changes() {
@@ -766,6 +782,59 @@ fn poly_haul_tears_and_slides_on_the_views_plane() {
             assert!(shown.distance(from + by) < 1., "{what}");
         }
     }
+}
+
+/// Tear takes the polygon the drag heads into from the point, whichever one
+/// was pressed (whole tool, Tear 1a).
+#[test]
+fn poly_haul_tears_the_polygon_the_drag_heads_into() {
+    let torn = |turn: DQuat, yaw: f64, by: Vec2| {
+        let (mut rig, _) = haul_rig(operandi_core::PolyHaulMode::Tear);
+        let mut mesh = grid();
+        for p in mesh.vertices.iter_mut() {
+            *p = turn * *p;
+        }
+        rig.a.run(Command::Drop);
+        rig.a.editor.scene.active_mut().unwrap().mesh = mesh.into();
+        rig.activate(Tool::PolyHaul);
+        let mut params = rig.params();
+        params.poly_haul_mode = operandi_core::PolyHaulMode::Tear;
+        rig.a.run(Command::Preview(params));
+        if yaw != 0. {
+            rig.a.camera.view = View::Perspective;
+            (rig.a.camera.yaw, rig.a.camera.pitch) = (yaw, 0.3);
+        }
+        let point = turn * DVec3::new(1., 1., 0.);
+        let from = rig.a.camera.project(point, rig.a.viewport_rect).unwrap().0;
+        // Pressed a little inside one polygon or the other.
+        let found: Vec<Vec<usize>> = [vec2(2., 2.), vec2(-2., -2.)]
+            .into_iter()
+            .map(|off| {
+                rig.drag(from + off, by);
+                let mesh = &rig.a.editor.scene.active().unwrap().mesh;
+                assert_eq!(mesh.vertices.len(), 17, "{}", rig.a.status);
+                let has = |f: &usize| mesh.faces[*f].vertices.contains(&16);
+                let found = (0..mesh.faces.len()).filter(has).collect();
+                rig.a.run(Command::Undo);
+                found
+            })
+            .collect();
+        assert_eq!(found[0], found[1], "{by}");
+        found[0].clone()
+    };
+    for yaw in [0., 0.4] {
+        for (by, polygon) in [
+            (vec2(40., -30.), 4),
+            (vec2(-40., -30.), 3),
+            (vec2(40., 30.), 1),
+            (vec2(-40., 30.), 0),
+        ] {
+            assert_eq!(torn(DQuat::IDENTITY, yaw, by), [polygon], "{yaw} {by}");
+        }
+    }
+    // Seen from behind, left and right trade places.
+    let behind = DQuat::from_rotation_y(std::f64::consts::PI);
+    assert_eq!(torn(behind, 0., vec2(40., -30.)), [3]);
 }
 
 #[test]
