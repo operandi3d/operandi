@@ -152,7 +152,9 @@ The Schematic moves like an orthographic 3D view, with the same keys from your n
 - The preset's pan and zoom drags work here. With the Operandi preset, Alt+Shift+drag pans and Alt+Ctrl+drag zooms. The orbit drag pans too, since a page can't turn.
 - Right-dragging also pans. Dragging empty space selects instead (see below), and middle-dragging cuts wires, unless your preset uses those drags.
 - With the pointer over the Schematic, **A** runs **Frame All** and **Shift+A** runs **Frame Selection**. These are the same editable Input Map actions as in the 3D views.
-- **Fit** in the toolbar: its first icon (Fit All) frames every node on the page, its second (Fit Selected) frames the selected nodes.
+- **Fit** in the toolbar: its first icon (Fit All) frames every node on the page, its second (Fit Selected) frames the selected nodes. The percentage beside them is the zoom; click it for 100%.
+
+A Material Group's board moves the same way, with one difference: dragging empty space pans it, since a board has no box selection yet. **As rendered** has its own plain navigation: drag to pan, scroll to zoom, and no Fit buttons.
 
 ### The minimap
 

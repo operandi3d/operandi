@@ -19,7 +19,7 @@ use crate::node_canvas::model::CanvasModel;
 use crate::node_canvas::style::CanvasStyle;
 use crate::node_canvas::view::CanvasView;
 use crate::nodes::schematic_bar_widgets::{BarGlyph, bar_icon, bar_label, bar_segments};
-use eframe::egui::{Modifiers, Pos2, Rect, Ui};
+use eframe::egui::{Modifiers, Pos2, Rect, Ui, Vec2};
 use std::collections::BTreeSet;
 
 /// One level's shared state, parked with its Schematic panel.
@@ -64,6 +64,23 @@ impl LevelShell {
             pointer_page: self.pointer_page,
             ..Self::default()
         }
+    }
+
+    /// Takes the view a window keeps for whichever level it shows; zoom 0
+    /// asks for a fit.
+    pub(crate) fn view_in(&mut self, pan: Vec2, zoom: f32) {
+        self.view.pan = pan;
+        self.view.fitted = zoom > 0.;
+        if self.view.fitted {
+            self.view.zoom = zoom;
+        }
+    }
+
+    /// The pan and zoom for the window to keep; a fit still due stays
+    /// asked for.
+    pub(crate) fn view_out(&self) -> (Vec2, f32) {
+        let zoom = if self.view.fitted { self.view.zoom } else { 0. };
+        (self.view.pan, zoom)
     }
 
     /// Fit All or Fit Selected on the next frame (NG-151, NG-152).

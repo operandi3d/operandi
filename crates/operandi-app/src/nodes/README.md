@@ -20,16 +20,17 @@ animation graph editor (curves over time).
 - `schematic_level.rs`: what every Schematic level shares (plan 3.6,
   #2548): `LevelShell` (canvas state, view, selection, pointer, Fit All /
   Fit Selected, zoom, the toolbar's Fit and Select groups), `level_style`
-  and `fit_bounds`. Tool presets and the Mesh Stack use it; materials and
-  the rig move onto it step by step.
+  and `fit_bounds`. Tool presets, the Mesh Stack, a Node Material's
+  graph and the Material Group board use it; the rig keeps its own state.
 - `schematic_path.rs`: level addresses, breadcrumbs and per-page view
   memory (pure).
 - `node_edit_ui.rs`: editing a node view: its state, menu, value cells
   and the commands its gestures end in.
 - `node_board_canvas.rs`: the editable Node View board on the shared
-  node canvas (`node_canvas/`), with its own style preset. It builds the
+  level (`schematic_level.rs`), in the rig's look with the board's own
+  gestures (`rigging/material_board.rs` passes the look and navigation). It builds the
   canvas model from core's `Board` each frame, draws the value cells and
-  padlocks itself (with each box, through `show_with_box_extras`, so a
+  padlocks itself (with each box, through `LevelShell::show`, so a
   box above covers them), and turns canvas events into `BoardAction`s.
 - `node_material_ui.rs`: Node Materials and the material level's body.
 - `node_graph_canvas.rs`: a Material Group "As rendered", read only, on

@@ -35,9 +35,8 @@ pub(crate) struct GraphWindow {
     pub(crate) reveal: bool,
     /// Editing a Material Group's node view (node_edit_ui.rs).
     pub(crate) board: crate::node_edit_ui::BoardState,
-    /// The canvas's gesture between frames, for the graph
-    /// (node_graph_canvas.rs) or the board (node_board_canvas.rs),
-    /// whichever the window shows. Their view is `pan` and `zoom`.
+    /// The canvas's gesture between frames on a board "As rendered"
+    /// (node_graph_canvas.rs). Every level's view is `pan` and `zoom`.
     pub(crate) canvas: crate::node_canvas::gesture::CanvasState,
     /// The groups gone into on the graph level, outermost first, with
     /// their names for the trail (NG-311a). Empty at the graph's top.
@@ -517,8 +516,6 @@ impl Operandi {
         let mut actions = Vec::new();
         let values_id = self.schematic_salt("node-graph-values");
         let w = &mut self.graph_window;
-        // X arms the cut line for whichever level the Schematic shows.
-        w.board.cut_armed = self.schematic.cut_armed;
         egui::SidePanel::right(values_id)
             .default_width(240.)
             .resizable(true)
@@ -535,9 +532,8 @@ impl Operandi {
         CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show_inside(ui, |ui| {
-                crate::node_edit_ui::board_canvas(ui, &board, &tree, group, w, &mut actions);
+                self.group_board_canvas(ui, &board, (&tree, group), &mut actions);
             });
-        self.schematic.cut_armed = self.graph_window.board.cut_armed;
         self.apply_board_actions(group, actions);
         // Tab adds at the pointer, as in the other graphs (NG-170).
         if let Some((screen, page)) = self.graph_window.board.pointer

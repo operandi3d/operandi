@@ -8,6 +8,12 @@ under the views (docs/qa/NODE_VIEW_PANEL_GUI_QA.md).
 1. **Layer boxes.** The window shows Base Material, a locked "Base
    Material Mix" (padlock) and Material Output, wired left to right. The
    side panel says "Tab or right-click to add nodes".
+1b. **Moving round (#2548).** A mouse wheel and a pinch zoom; a two-finger
+   swipe pans. The navigation preset's pan and zoom drags work (Operandi:
+   Alt+Shift+drag, Alt+Ctrl+drag); dragging empty space still pans. In the
+   toolbar, Fit All frames every box; click a box, then Fit Selected frames
+   it; the percentage goes back to 100%. Tick and untick As rendered: the
+   view doesn't jump.
 2. **Add (NE-02).** Right-click empty canvas > Add > Texture > Noise: a
    Noise box appears where you clicked, dimmed (feeds nothing, NE-14). The
    Shader Tree shows "Nodes (1)" in italics at the bottom of the group

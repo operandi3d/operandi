@@ -14,8 +14,12 @@
 //!   order that shows);
 //! - `node_board_canvas_gestures.txt`: per scripted gesture, the
 //!   `BoardAction`s each frame produced, the selection, the pan and zoom.
-use crate::node_edit_ui::{BoardAction, board_canvas};
+use crate::node_edit_ui::BoardAction;
 use crate::node_material_ui::GraphWindow;
+use crate::nodes::node_board_canvas::{BoardLook, board_canvas, board_style, value_left};
+use crate::nodes::schematic_level::level_style;
+use crate::preferences::InputPreferences;
+use crate::rigging::schematic_canvas::{PresetNav, rig_style};
 use crate::tests::box_app;
 use eframe::egui::epaint::{ClippedShape, Shape};
 use eframe::egui::{
@@ -24,6 +28,7 @@ use eframe::egui::{
 };
 use operandi_core::Command;
 use operandi_core::node_view::{NodeEdit, Target, layer_name, mix_name};
+use operandi_core::rigging::graph_group_arrange::SAFE_ZONE;
 use operandi_core::shader_tree::{Drop, NewLayer, NodeId, ShaderTree, ShaderTreeEdit};
 
 const SIZE: Vec2 = vec2(800., 600.);
@@ -144,6 +149,8 @@ struct Rig {
     /// After the last frame: did Delete and Backspace get past the board
     /// (were they still there to consume after it drew)?
     keys_left: (bool, bool),
+    /// The modifiers held.
+    mods: Modifiers,
 }
 
 impl Rig {
@@ -168,6 +175,7 @@ impl Rig {
                 ..GraphWindow::default()
             },
             keys_left: (false, false),
+            mods: Modifiers::NONE,
         }
     }
 
@@ -176,15 +184,21 @@ impl Rig {
         let raw = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SIZE)),
             events,
+            modifiers: self.mods,
             ..Default::default()
         };
         let board = self.tree.board(self.group).unwrap();
         let mut actions = vec![];
         let mut keys_left = (false, false);
         let (tree, group, w) = (&self.tree, self.group, &mut self.w);
+        let input = InputPreferences::default();
         let out = self.ctx.run(raw, |ctx| {
             CentralPanel::default().frame(Frame::NONE).show(ctx, |ui| {
-                board_canvas(ui, &board, tree, group, w, &mut actions)
+                let look = BoardLook {
+                    style: board_style(level_style(rig_style(ui), SAFE_ZONE)),
+                    nav: &PresetNav(&input),
+                };
+                board_canvas(ui, &board, (tree, group), &look, w, &mut actions)
             });
             keys_left = ctx.input_mut(|i| {
                 (
@@ -525,9 +539,9 @@ fn scripts() -> Vec<(&'static str, Script)> {
             drag(r, l, PointerButton::Middle, at(225., -20.), at(225., 150.))
         }),
         ("X then a left-drag cuts, once (NG-184a)", |r, l| {
-            r.w.board.cut_armed = true;
+            r.w.board.shell.cut_armed = true;
             drag(r, l, PointerButton::Primary, at(225., -20.), at(225., 150.));
-            l.0.push(format!("  armed {}", r.w.board.cut_armed));
+            l.0.push(format!("  armed {}", r.w.board.shell.cut_armed));
         }),
         (
             "middle-drag across a locked wire refuses (NE-05)",
@@ -866,10 +880,85 @@ fn scripts() -> Vec<(&'static str, Script)> {
     ]
 }
 
+/// Gestures with keys held, and those the list above left out: recorded
+/// before the board moved onto the shared level (#2548), so the move shows
+/// what it changes.
+fn more_scripts() -> Vec<(&'static str, Script)> {
+    fn held(r: &mut Rig, l: &mut Log, mods: Modifiers, from: Pos2, to: Pos2) {
+        r.mods = mods;
+        drag(r, l, PointerButton::Primary, from, to);
+    }
+    const SHIFT: Modifiers = Modifiers::SHIFT;
+    const ALT: Modifiers = Modifiers::ALT;
+    const CMD: Modifiers = Modifiers::COMMAND;
+    vec![
+        ("Shift-click a second box", |r, l| {
+            r.w.board.selected = Some("Multiply".into());
+            r.mods = SHIFT;
+            click(r, l, PointerButton::Primary, at(95., 10.))
+        }),
+        ("Cmd-click a second box", |r, l| {
+            r.w.board.selected = Some("Multiply".into());
+            r.mods = CMD;
+            click(r, l, PointerButton::Primary, at(95., 10.))
+        }),
+        ("Shift-drag a box", |r, l| {
+            held(r, l, SHIFT, on_multiply(), on_multiply() + vec2(40., -30.))
+        }),
+        ("Cmd-drag a box", |r, l| {
+            held(r, l, CMD, on_multiply(), on_multiply() + vec2(40., -30.))
+        }),
+        ("Alt-drag a box", |r, l| {
+            held(r, l, ALT, on_multiply(), on_multiply() + vec2(40., -30.))
+        }),
+        ("Alt-drag empty space", |r, l| {
+            held(r, l, ALT, EMPTY, EMPTY - vec2(50., 20.))
+        }),
+        ("right-drag empty space", |r, l| {
+            drag(
+                r,
+                l,
+                PointerButton::Secondary,
+                EMPTY,
+                EMPTY - vec2(50., 20.),
+            )
+        }),
+        ("Esc puts the cut line away (NG-184a)", |r, l| {
+            r.w.board.shell.cut_armed = true;
+            l.frame(r, vec![Event::PointerMoved(EMPTY)]);
+            l.frame(r, vec![key(Key::Escape)]);
+            l.0.push(format!("  armed {}", r.w.board.shell.cut_armed));
+        }),
+        ("a mouse wheel zooms about the pointer", |r, l| {
+            l.frame(r, vec![Event::PointerMoved(on_multiply())]);
+            l.frame(
+                r,
+                vec![Event::MouseWheel {
+                    unit: MouseWheelUnit::Line,
+                    delta: vec2(0., 1.),
+                    modifiers: Modifiers::NONE,
+                }],
+            );
+            for _ in 0..60 {
+                r.frame(vec![]);
+            }
+        }),
+        ("drag a value (NE-01)", |r, l| {
+            // The first number of Noise's amplitude.
+            let p = input(0., 0., 0) + vec2(105., 0.);
+            drag(r, l, PointerButton::Primary, p, p + vec2(30., 0.))
+        }),
+        ("double-click empty space", |r, l| double_click(r, l, EMPTY)),
+        ("double-click a box", |r, l| {
+            double_click(r, l, on_multiply())
+        }),
+    ]
+}
+
 #[test]
 fn every_board_gesture_does_what_it_did() {
     let mut lines = vec![];
-    for (name, script) in scripts() {
+    for (name, script) in scripts().into_iter().chain(more_scripts()) {
         let mut rig = Rig::new();
         let mut log = Log(vec![]);
         script(&mut rig, &mut log);
@@ -892,7 +981,7 @@ fn drawing_wire(from: Pos2, to: Pos2) -> (String, usize, usize) {
     let lines: Vec<String> = shapes.iter().map(describe).collect();
     let wire = lines
         .iter()
-        .position(|l| l.starts_with("bezier") && l.contains("stroke 2.00"))
+        .position(|l| l.starts_with(&format!("line ({:.1},{:.1})", from.x, from.y)))
         .expect("the wire being drawn");
     let first_box = lines
         .iter()
@@ -901,15 +990,15 @@ fn drawing_wire(from: Pos2, to: Pos2) -> (String, usize, usize) {
     (lines[wire].clone(), wire, first_box)
 }
 
-/// The wire being drawn is painted under the boxes, orange, and red only
-/// over an input it can't drive (NE-08); over an output it stays orange
-/// (D2).
+/// The wire being drawn is a straight line over the boxes, as on the rig
+/// (#2548), orange, and red only over an input it can't drive (NE-08);
+/// over an output it stays orange (D2).
 #[test]
-fn the_wire_being_drawn_is_under_the_boxes_and_red_only_over_a_misfit() {
+fn the_wire_being_drawn_is_over_the_boxes_and_red_only_over_a_misfit() {
     let orange = format!("{:?}", crate::theme::orange());
     let red = format!("{:?}", crate::theme::error());
     let fits = drawing_wire(output(0., 0.), input(260., 200., 1));
-    assert!(fits.1 < fits.2, "under the boxes: {fits:?}");
+    assert!(fits.1 > fits.2, "over the boxes: {fits:?}");
     assert!(fits.0.contains(&orange), "{fits:?}");
     let misfit = drawing_wire(output(0., 120.), input(260., 200., 1));
     assert!(misfit.0.contains(&red), "{misfit:?}");
@@ -923,7 +1012,7 @@ fn the_wire_being_drawn_is_under_the_boxes_and_red_only_over_a_misfit() {
 #[test]
 fn a_box_above_covers_the_value_cells_below() {
     // The mixing node, drawn after its layer, moved onto the layer's
-    // value cells (page x 410-449 on screen, rows from y 85).
+    // value cells (from about x 417 on screen, rows from y 85).
     let mix_at = vec2(300., 60.);
     let mut rig = Rig::with(&[("mix:4", [f64::from(mix_at.x), f64::from(mix_at.y)])]);
     rig.frame(vec![]);
@@ -937,10 +1026,19 @@ fn a_box_above_covers_the_value_cells_below() {
         .iter()
         .position(|s| rect_at(s, upper_top_left))
         .expect("the mixing node's fill");
-    let cell_left = pos2(410., 84.9);
+    // The first field, on the second row (the first is wired), starts after
+    // the layer's longest label.
+    let row = input(260., 0., 1).y - 18. * 0.45;
+    let is_cell = |s: &Shape| match s {
+        Shape::Rect(r) => {
+            let min = r.rect.min;
+            r.fill.a() > 0 && (min.y - row).abs() < 0.05 && (391.0..430.).contains(&min.x)
+        }
+        _ => false,
+    };
     let cell = shapes
         .iter()
-        .position(|s| rect_at(s, cell_left))
+        .position(is_cell)
         .expect("the layer's first value cell");
     assert!(
         cell < upper,
@@ -1288,4 +1386,75 @@ fn ng29a_parts_under_a_whole_wire_are_faded_and_refuse() {
         matches!(&action, Some(BoardAction::Refused(why)) if why.contains("whole wire on that side")),
         "unexpected action"
     );
+}
+
+/// Every label of the material layer ends before its value cells at the
+/// rig's text size (#2548), and the boxes keep their width.
+#[test]
+fn no_label_runs_under_a_value_cell() {
+    let rig = Rig::new();
+    let board = rig.tree.board(rig.group).unwrap();
+    let b = board.get("layer:4").unwrap();
+    let _ = rig.ctx.run(Default::default(), |ctx| {
+        CentralPanel::default().show(ctx, |ui| {
+            let paint = board_style(rig_style(ui)).paint;
+            let left = value_left(ui.painter(), b, &paint, 1.);
+            let font = egui::FontId::proportional(paint.label.size);
+            for s in &b.inputs {
+                let text = ui.painter().layout_no_wrap(
+                    s.label.clone(),
+                    font.clone(),
+                    egui::Color32::WHITE,
+                );
+                let end = paint.label_pad + text.size().x;
+                assert!(end < left, "{}: {end} past {left}", s.label);
+            }
+        });
+    });
+}
+
+/// A wired colour's row says it is driven, clear of its label.
+#[test]
+fn a_driven_row_leaves_out_numbers_that_would_cover_its_label() {
+    let texts = painted_at(1.);
+    let has = |what: &str| texts.iter().any(|t| t.contains(what));
+    assert!(has("\"(driven)\""));
+    assert!(!has("0.60, 0.60, 0.60"));
+}
+
+/// The toolbar's Fit Selected frames the selected box alone, Fit All every
+/// box, and a fit asked for while the board isn't drawn waits for it.
+#[test]
+fn fit_all_and_fit_selected_frame_the_board() {
+    let mut rig = Rig::new();
+    rig.w.board.selected = Some("Multiply".into());
+    rig.frame(vec![]);
+    let fit = |rig: &mut Rig, selected: bool| {
+        rig.w.board.shell.fit(selected);
+        (rig.w.pan, rig.w.zoom) = rig.w.board.shell.view_out();
+        assert_eq!(rig.w.zoom, 0., "the fit is due");
+        rig.frame(vec![]);
+        (rig.w.pan, rig.w.zoom)
+    };
+    let (pan, zoom) = fit(&mut rig, true);
+    // Multiply's box, in the middle of the window at the closest fit.
+    assert_eq!(zoom, 1.5);
+    let middle = pan + vec2(260. + 95., 200. + 34.) * zoom;
+    assert!((middle - SIZE * 0.5).length() < 1., "{middle:?}");
+    let (_, all) = fit(&mut rig, false);
+    assert!(all < zoom, "every box: {all}");
+    assert_eq!(rig.w.board.selected.as_deref(), Some("Multiply"));
+}
+
+/// The board stays put in its panel when the panel moves, and "As
+/// rendered", which shares the view, places a page point the same way.
+#[test]
+fn the_board_and_as_rendered_share_one_origin() {
+    let _ = Context::default().run(Default::default(), |ctx| {
+        CentralPanel::default().show(ctx, |ui| {
+            let board = board_style(rig_style(ui)).anchor;
+            let rendered = crate::nodes::node_graph_canvas::graph_style().anchor;
+            assert_eq!(board, rendered);
+        });
+    });
 }
