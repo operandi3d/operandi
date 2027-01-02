@@ -31,6 +31,7 @@ Export writes the minimal "LXE" profile Operandi reads back.
   numbers (Loop Slice's own places), and `mesh_op_words.rs` has how
   the file writes their choices. Open: docs/questions/lxo-mesh-operations.md.
 - `channel_set_import.rs`: channel sets (spec lxo-channel-sets) and key sets.
+- `rig_import_report.rs`: report lines for channel links the rig import skips.
 - `dynamics_import.rs`: Modo's dynamics setup (rigid bodies, the
   solver, Hinge/Point/Spring constraints, forces) as Operandi physics
   items and body blocks; what has no equivalent is listed in the report.

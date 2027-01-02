@@ -67,6 +67,7 @@ The import report lists everything it didn't bring in, by kind. The common ones:
 - **Some clones, bevels and sweeps** come in with small differences, and the report names them: copies on a scaled mesh, a clone that picks some of its sources by number, and a **Curve Extrude** of chosen edges, which arrives switched off. **Scatter Clone** scatters its copies to other places.
 - Mesh Operations Operandi doesn't have. They keep their place in the Mesh Stack and do nothing.
 - An item group as a source of **Merge Meshes**. The meshes in it are linked one by one instead, so meshes you add to the group later aren't merged by themselves. Its items that aren't meshes are left out, and the report says so.
+- Channel links from an assembly's own controls, links that switch a Math or Expression on or off, world position links between items, and a second link into the same modifier input. The report counts each kind.
 - Deformers other than skins, most rig modifiers (including matrix blends, and Math's remainder and average), physics, particles and baked point caches.
 - Texture layers made by plug-ins, texture types Operandi doesn't have, and layers that show a movie or an image sequence. Operandi never swaps in something that only looks similar. A **Process** layer or a layer mask that worked on one of these is left out too, so it doesn't change another layer instead.
 - A few texture settings: **Random Offsets** with a strength, **Use Real World Size** and **Triplanar Blending Hardness**. The report counts the layers where the file had changed them.
