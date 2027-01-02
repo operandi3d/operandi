@@ -677,7 +677,7 @@ pub(crate) fn take_points_out(
             kept.attributes.degenerate_faces.insert(f as u32);
         }
     }
-    kept.attributes.extrude_edge_uses = crate::interchange::edge_exceptions(&kept);
+    kept.attributes.extrude_edge_uses = (*kept.exceptional_edge_uses()).clone();
     let cleaned = crate::mesh_cleanup::remove_unreferenced(&kept, Some(droppable))?;
     finish(cleaned.mesh, what)
 }
