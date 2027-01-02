@@ -52,6 +52,14 @@ impl ToolTweaks {
         let stack = if redo { &self.redo } else { &self.undo };
         stack.last().and_then(|s| s.named.as_deref())
     }
+    /// What Poly Haul's undone haul started from. Once Undo has gone on to
+    /// earlier hauls, Redo brings those back first.
+    fn redo_haul_base(&self) -> Option<&Scene> {
+        match &self.redo.last()?.session {
+            ReopenSession::Live(l, _) if l.tool == Tool::PolyHaul => Some(&l.base),
+            _ => None,
+        }
+    }
     /// How many tweaks Undo can take back.
     pub fn undo_steps(&self) -> usize {
         self.undo.len()
@@ -531,9 +539,16 @@ impl Editor {
         Ok(Some(label))
     }
 
+    /// The active tool's last undone tweak is the next thing to redo.
+    pub(crate) fn can_redo_tweak(&self) -> bool {
+        let base = self.session.live.as_ref().map(|l| &l.base);
+        let tweaks = &self.session.tweaks;
+        tweaks.can_redo() && tweaks.redo_haul_base().is_none_or(|b| Some(b) == base)
+    }
+
     /// Redo the active tool's last undone tweak.
     pub(crate) fn redo_tweak(&mut self) -> Result<Option<&'static str>> {
-        if self.tweak_session().is_none() {
+        if self.tweak_session().is_none() || !self.can_redo_tweak() {
             return Ok(None);
         }
         let Some(state) = self.session.tweaks.redo.pop() else {
