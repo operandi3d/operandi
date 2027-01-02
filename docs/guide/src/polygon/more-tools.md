@@ -75,7 +75,7 @@ changes, in any selection mode.
 
 | Mode | Works on | Drag |
 |---|---|---|
-| **Offset** | a polygon | Up or down moves it. Sides that meet their neighbour squarely stretch; the others get new walls. |
+| **Offset** | a polygon | Up or down moves it out or in. Sides that meet their neighbor squarely stretch; the others, and sides on an open border, get new walls. |
 | **Extrude** | a polygon | Up or down moves it, with new walls on every side each time. |
 | **Bevel** | a polygon, edge or point | Right insets a polygon; up bevels an edge or point. |
 | **Scale** | a polygon or edge | Left or right. |

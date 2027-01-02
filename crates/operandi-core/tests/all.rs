@@ -1383,6 +1383,8 @@ mod poly_haul_falloff;
 mod poly_haul_modes_clean_spec;
 #[path = "poly_haul_picked_1932.rs"]
 mod poly_haul_picked_1932;
+#[path = "poly_haul_whole_tool.rs"]
+mod poly_haul_whole_tool;
 #[path = "poly_reduce_clean_spec.rs"]
 mod poly_reduce_clean_spec;
 #[path = "polygon_align_basic.rs"]

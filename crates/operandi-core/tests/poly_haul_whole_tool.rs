@@ -1,0 +1,151 @@
+//! Poly Haul against the whole-tool measurements of 2027-01-01 (spec
+//! `poly-haul-whole-tool`): counts and places after one haul.
+use glam::{DVec3, dvec3};
+use operandi_core::*;
+
+/// Half the side of a square on the measured cube and sheet.
+const S: f64 = 1. / 6.;
+
+/// A 1 m cube with its faces cut 3x3.
+fn cube3() -> Mesh {
+    segmented_cube(DVec3::ZERO, DVec3::ONE, [3, 3, 3]).unwrap()
+}
+
+/// A flat 3x3 sheet facing up, 1 m wide.
+fn sheet() -> Mesh {
+    let mut m = Mesh::default();
+    for z in 0..4 {
+        for x in 0..4 {
+            let at = |i: i32| f64::from(i) / 3. - 0.5;
+            m.vertices.push(dvec3(at(x), 0., at(z)));
+        }
+    }
+    let quads = (0..3).flat_map(|z| (0..3).map(move |x| z * 4 + x));
+    m.faces = quads
+        .map(|a| Face {
+            vertices: vec![a, a + 4, a + 5, a + 1],
+            uv: None,
+            material: Default::default(),
+            part: None,
+            material_label: None,
+            smooth: false,
+        })
+        .collect::<Vec<_>>()
+        .into();
+    m
+}
+
+/// A box whose top is smaller, so its sides lean 11.3 degrees.
+fn taper() -> Mesh {
+    let mut m = Mesh::box_mesh(DVec3::ZERO, DVec3::ONE, 1).unwrap();
+    for p in m.vertices.iter_mut().filter(|p| p.y > 0.) {
+        *p *= dvec3(0.6, 1., 0.6);
+    }
+    m
+}
+
+fn counts(m: &Mesh) -> (usize, usize) {
+    (m.vertices.len(), m.faces.len())
+}
+
+fn has(m: &Mesh, p: DVec3) -> bool {
+    m.vertices.iter().any(|q| q.distance(p) < 1e-9)
+}
+
+fn face_at(m: &Mesh, c: DVec3) -> u32 {
+    let at = (0..m.faces.len()).find(|&f| m.center(f).distance(c) < 1e-9);
+    at.unwrap_or_else(|| panic!("no polygon at {c}")) as u32
+}
+
+fn haul(m: &Mesh, mode: PolyHaulMode, target: HaulTarget, amount: HaulAmount) -> Mesh {
+    let r = poly_haul_mode_geometry(m, &[], mode, target, amount).unwrap();
+    r.mesh.validate().unwrap();
+    assert!(r.mesh.attributes.degenerate_faces.is_empty());
+    r.mesh
+}
+
+fn offset(m: &Mesh, at: DVec3, offset: f64) -> Mesh {
+    let amount = HaulAmount {
+        offset,
+        ..Default::default()
+    };
+    let target = HaulTarget::Polygon(face_at(m, at));
+    haul(m, PolyHaulMode::Offset, target, amount)
+}
+
+/// Every edge has two sides: no gaps and no doubled walls.
+fn closed(m: &Mesh) -> bool {
+    m.edge_counts().values().all(|&n| n == 2)
+}
+
+/// A square on the rim gets four walls, along the open rim too, as the one in
+/// the middle does.
+#[test]
+fn offset_walls_an_open_rim() {
+    let m = sheet();
+    for x in [0., 2. * S] {
+        for by in [0.13, -0.13] {
+            let r = offset(&m, dvec3(x, 0., 0.), by);
+            assert_eq!(counts(&r), (20, 13), "{x} {by}");
+            assert!(has(&r, dvec3(x + S, by, S)) && has(&r, dvec3(x + S, 0., S)));
+        }
+    }
+}
+
+/// A corner square pushed in gets walls on its two inner sides, and the
+/// cube's own sides get shorter.
+#[test]
+fn offset_walls_a_corner_pushed_in() {
+    let mut m = cube3();
+    let edge = {
+        let point = |p: DVec3| {
+            m.vertices
+                .iter()
+                .position(|q| q.distance(p) < 1e-9)
+                .unwrap()
+        };
+        (
+            point(dvec3(S, S, 0.5)) as u32,
+            point(dvec3(S, 0.5, 0.5)) as u32,
+        )
+    };
+    m.attributes.creases = vec![MeshCrease {
+        a: edge.0.min(edge.1),
+        b: edge.0.max(edge.1),
+        weight: 0.5,
+    }];
+    let r = offset(&m, dvec3(2. * S, 0.5, 2. * S), -0.13);
+    assert_eq!(counts(&r), (59, 56));
+    for (x, z) in [(S, S), (S, 0.5), (0.5, S), (0.5, 0.5)] {
+        assert!(has(&r, dvec3(x, 0.37, z)));
+    }
+    assert!(!has(&r, dvec3(0.5, 0.5, 0.5)) && has(&r, dvec3(S, 0.5, 0.5)));
+    assert!(closed(&r), "no gaps");
+    // The side below the corner is a plain, shorter quad.
+    let side = face_at(&r, dvec3(2. * S, (S + 0.37) / 2., 0.5));
+    assert_eq!(r.faces[side as usize].vertices.len(), 4);
+    // The crease on the side that was cut is on both parts.
+    assert_eq!(r.attributes.creases.len(), 2);
+    assert!(r.attributes.creases.iter().all(|c| c.weight == 0.5));
+}
+
+/// Past the next row of points the surface still has no gaps (the reference
+/// leaves some there).
+#[test]
+fn offset_pushed_past_the_next_row_stays_closed() {
+    let r = offset(&cube3(), dvec3(2. * S, 0.5, 2. * S), -0.42);
+    assert!(closed(&r));
+}
+
+/// Sides that lean more than 1 degree get walls, less than that they stretch.
+#[test]
+fn offset_stretches_sides_within_one_degree() {
+    let top = dvec3(0., 0.5, 0.);
+    assert_eq!(counts(&offset(&taper(), top, 0.13)), (12, 10));
+    let mut nearly = Mesh::box_mesh(DVec3::ZERO, DVec3::ONE, 1).unwrap();
+    for p in nearly.vertices.iter_mut().filter(|p| p.y > 0.) {
+        // 0.9 degrees over the cube's height.
+        p.x -= p.x.signum() * 0.9_f64.to_radians().tan();
+    }
+    assert_eq!(counts(&offset(&nearly, top, 0.13)), (8, 6));
+}

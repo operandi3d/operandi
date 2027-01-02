@@ -2,8 +2,9 @@
 //! 2026-12-22, MOUSE-RESULTS PH, PH2 and PH3): only that element changes,
 //! whatever is selected.
 //!
-//! * Offset: the polygon moves along its normal. A side whose neighbour
-//!   stands square to it stretches; any other side gets a new wall.
+//! * Offset: the polygon moves along its normal, out or in. A side whose
+//!   neighbour stands square to it stretches; any other side gets a new wall,
+//!   an open border included (whole tool, measured by hand 2027-01-01).
 //! * Extrude: the same with a wall on every side.
 //! * Bevel: a polygon is inset; an edge is bevelled (`poly_haul_modes.rs`);
 //!   a point becomes a polygon, its new points selected.
@@ -20,8 +21,13 @@ use crate::{Mesh, Result};
 use glam::DVec3;
 use std::collections::BTreeSet;
 
-/// How near square two polygons must be (the cosine between their normals).
-const SQUARE: f64 = 1e-3;
+/// How far a side may lean from square and still stretch, in degrees: the
+/// reference's default Push Angle Limit.
+const PUSH_ANGLE_LIMIT: f64 = 1.;
+
+/// A pushed-in corner this near a side (metres), and this far from its ends
+/// (share of the side), lies on it.
+const ON_SIDE: f64 = 1e-9;
 
 /// The haul of a picked element, or `None` where the mode's older rule in
 /// `poly_haul_modes.rs` applies.
@@ -152,26 +158,21 @@ fn offset(
     weights: Option<&[f64]>,
 ) -> Result<HaulOutcome> {
     let up = normal(source, f)?;
-    // The sides that stretch, and whether every side has a neighbour.
+    let square = PUSH_ANGLE_LIMIT.to_radians().sin();
+    // The sides that stretch. One with no neighbour gets a wall.
     let ring = &source.faces[f as usize].vertices;
     let mut stretch = Vec::new();
-    let mut surrounded = true;
     for i in 0..ring.len() {
         let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
         let lean = (0..source.faces.len())
             .filter(|&g| g != f as usize && !source.is_polyline(g))
             .find(|&g| has_edge(&source.faces[g].vertices, a, b))
             .map(|g| source.normal(g).normalize_or_zero().dot(up));
-        match lean {
-            Some(d) if d.abs() <= SQUARE => stretch.push((a, b)),
-            Some(_) => {}
-            None => surrounded = false,
+        if lean.is_some_and(|d| d.abs() <= square) {
+            stretch.push((a, b));
         }
     }
-    // Not measured, so the older stretch stays: a polygon on an open rim,
-    // and pushing in one with both kinds of side (Q-PH-1932A).
-    let mixed = !stretch.is_empty() && stretch.len() < ring.len();
-    if !surrounded || stretch.len() == ring.len() || (mixed && distance < 0.) {
+    if stretch.len() == ring.len() {
         let mesh = crate::poly_haul::poly_haul_weighted(source, &[f], distance, weights)?;
         return Ok(HaulOutcome {
             faces: selected.contains(&f).then(Vec::new),
@@ -184,8 +185,103 @@ fn offset(
     if distance != 0. && !stretch.is_empty() {
         // A wall in line with its neighbour is that neighbour, stretched.
         mesh = crate::edge_delete_geometry(&mesh, &stretch)?;
+        let corners: Vec<DVec3> = (ring.iter())
+            .map(|&v| source.vertices[v as usize])
+            .collect();
+        mesh = without_spikes(mesh, &corners)?;
     }
     Ok(hauled(source, selected, f, mesh))
+}
+
+/// `mesh` after a polygon with its corners at `corners` was pushed in. A
+/// stretched neighbour got shorter, but where a wall starts it still runs up
+/// to the old corner and back down the same line. Here it stops at the new
+/// corner, and the polygon beside it gets that point on its side, so the
+/// surface stays closed.
+fn without_spikes(mut mesh: Mesh, corners: &[DVec3]) -> Result<Mesh> {
+    // A corner has at most two stretched neighbours.
+    for _ in 0..corners.len() * 2 {
+        let Some(spike) = find_spike(&mesh, corners) else {
+            return Ok(mesh);
+        };
+        mesh = cut_spike(&mesh, &spike)?;
+    }
+    Ok(mesh)
+}
+
+/// Polygon `face` runs from `from` to `tip` and back to `back`, which lies
+/// `share` of the way from `from` to `tip`.
+struct Spike {
+    face: usize,
+    from: u32,
+    tip: u32,
+    back: u32,
+    share: f64,
+}
+
+fn find_spike(mesh: &Mesh, corners: &[DVec3]) -> Option<Spike> {
+    let at = |v: u32| mesh.vertices[v as usize];
+    let share = |from: u32, tip: u32, back: u32| {
+        let (line, way) = (at(tip) - at(from), at(back) - at(from));
+        let share = way.dot(line) / line.length_squared();
+        let inside = share > ON_SIDE && share < 1. - ON_SIDE;
+        (inside && way.distance(line * share) < ON_SIDE).then_some(share)
+    };
+    mesh.faces.iter().enumerate().find_map(|(face, f)| {
+        let ring = &f.vertices;
+        let n = ring.len();
+        (0..n)
+            .filter(|&i| corners.contains(&at(ring[i])))
+            .find_map(|i| {
+                let (tip, before, after) = (ring[i], ring[(i + n - 1) % n], ring[(i + 1) % n]);
+                [(before, after), (after, before)]
+                    .into_iter()
+                    .find_map(|(from, back)| {
+                        share(from, tip, back).map(|share| Spike {
+                            face,
+                            from,
+                            tip,
+                            back,
+                            share,
+                        })
+                    })
+            })
+    })
+}
+
+fn cut_spike(mesh: &Mesh, spike: &Spike) -> Result<Mesh> {
+    // A point there on every polygon with that side carries their corner
+    // data; `back` then takes its place.
+    let (mut cut, added) = crate::add_point(mesh, spike.from, spike.tip, spike.share)?;
+    for crease in &mut cut.attributes.creases {
+        for end in [&mut crease.a, &mut crease.b] {
+            if *end == added {
+                *end = spike.back;
+            }
+        }
+        (crease.a, crease.b) = (crease.a.min(crease.b), crease.a.max(crease.b));
+    }
+    let faces = cut.faces.iter().enumerate().map(|(f, face)| {
+        let spiked = f == spike.face;
+        let kept = |v: u32| !(spiked && (v == added || v == spike.tip));
+        let corners = || (0..face.vertices.len()).filter(|&c| kept(face.vertices[c]));
+        let moved = |v: u32| if v == added { spike.back } else { v };
+        crate::edge_commands::OutFace {
+            template: f,
+            vertices: corners().map(|c| moved(face.vertices[c])).collect(),
+            donors: corners().map(|c| Some((f, c))).collect(),
+            blends: Vec::new(),
+        }
+    });
+    let out = crate::edge_commands::rebuild(
+        &cut,
+        cut.vertices.clone(),
+        faces.collect(),
+        &[],
+        "Poly Haul",
+    )?;
+    let used: BTreeSet<u32> = [added].into();
+    Ok(crate::mesh_cleanup::remove_unreferenced(&out, Some(&used))?.mesh)
 }
 
 fn has_edge(ring: &[u32], a: u32, b: u32) -> bool {
