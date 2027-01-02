@@ -19,7 +19,7 @@ use crate::spiral::{
     MOST_POINTS_PER_TURN, MOST_RINGS, SPACING_DECIDES, SpiralOptions, SpiralRing,
 };
 use crate::{Mesh, Result};
-use glam::DQuat;
+use glam::{DQuat, DVec3};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::sync::Arc;
@@ -224,7 +224,9 @@ impl TypedOp for SpiralOp {
             start_control: false,
             end_control: false,
         };
-        let curve = curve_mesh(shape.points()?, false, straight);
+        let (points, ways): (Vec<DVec3>, Vec<DVec3>) = shape.points_outward()?.into_iter().unzip();
+        let mut curve = curve_mesh(points, false, straight);
+        crate::outward::write(&mut curve, 0, &ways);
         if shape.coils_collide() {
             ctx.note(OpNote {
                 item: 0,

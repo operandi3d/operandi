@@ -12,10 +12,10 @@ pub(super) const TEXT_HEIGHT: f32 = 104.;
 const ROW_HEIGHT: f32 = 48.;
 const SIZE: Vec2 = vec2(PICTURE.x, TOP_ROW + PICTURE.y + TEXT_HEIGHT + ROW_HEIGHT);
 /// The window while a lesson is on, and the smallest it can be made.
-const LESSON_SIZE: Vec2 = vec2(340., 470.);
+pub(super) const LESSON_SIZE: Vec2 = vec2(340., 470.);
 const LESSON_MIN: Vec2 = vec2(260., 300.);
 /// From the 3D view's top left corner to it: under the view's own controls.
-const LESSON_AT: Vec2 = vec2(12., 44.);
+pub(super) const LESSON_AT: Vec2 = vec2(12., 44.);
 const MARGIN: f32 = 24.;
 /// The panel's own, smaller margin.
 const PANEL_MARGIN: f32 = 12.;

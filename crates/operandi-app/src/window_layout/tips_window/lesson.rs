@@ -12,32 +12,61 @@ use operandi_core::command_registry::{find, find_line};
 use serde::Deserialize;
 use std::sync::{Arc, OnceLock};
 
-/// The files: name, text.
-const FILES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/lessons.rs"));
+/// The files: name, text, picture.
+type File = (&'static str, &'static str, Option<&'static [u8]>);
+const FILES: &[File] = include!(concat!(env!("OUT_DIR"), "/lessons.rs"));
 
 /// What `at` says for a place in the 3D view instead of a button.
 pub(super) const VIEW: &str = crate::tools::help_mode::VIEW;
 /// What `done` says for no open tool, or no falloff.
 const NO_TOOL: &str = "none";
 
-/// How much a lesson says.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum Detail {
+/// How much a lesson says now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Detail {
+    /// The goal alone: the round after the last step.
     Goal,
     Short,
-    #[default]
     Detailed,
 }
 
 impl Detail {
-    pub(super) const ALL: [Detail; 3] = [Detail::Goal, Detail::Short, Detail::Detailed];
+    /// What the person can choose while the steps show.
+    pub(super) const CHOICES: [Detail; 2] = [Detail::Short, Detail::Detailed];
 
     pub(super) fn label(self) -> &'static str {
         match self {
             Detail::Goal => "Goal Only",
             Detail::Short => "Short",
             Detail::Detailed => "Detailed",
+        }
+    }
+}
+
+/// Who a lesson is for. It sorts the list, and says how much the lesson
+/// tells until the person chooses.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum Level {
+    #[default]
+    Beginner,
+    Intermediate,
+    Advanced,
+}
+
+impl Level {
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Level::Beginner => "Beginner",
+            Level::Intermediate => "Intermediate",
+            Level::Advanced => "Advanced",
+        }
+    }
+
+    pub(super) fn detail(self) -> Detail {
+        match self {
+            Level::Beginner => Detail::Detailed,
+            Level::Intermediate | Level::Advanced => Detail::Short,
         }
     }
 }
@@ -52,6 +81,11 @@ pub(super) struct Lesson {
     /// Handed over by an AI, not one that ships (`lesson_outside.rs`).
     #[serde(skip)]
     pub from_ai: bool,
+    /// What it ends with, as a picture for the list.
+    #[serde(skip)]
+    pub picture: Option<&'static [u8]>,
+    #[serde(default)]
+    pub level: Level,
     /// `{key:Action}` in any text is that action's key, as in a tip.
     pub title: String,
     /// The command it teaches.
@@ -298,13 +332,16 @@ impl Lesson {
     pub(super) fn all() -> &'static [Arc<Lesson>] {
         static LESSONS: OnceLock<Vec<Arc<Lesson>>> = OnceLock::new();
         LESSONS.get_or_init(|| {
-            let read = FILES.iter().filter_map(|(id, text)| {
+            let read = FILES.iter().filter_map(|(id, text, picture)| {
                 // Every shipped file reads: `every_lesson_file_reads`.
                 let mut lesson: Lesson = serde_json::from_str(text).ok()?;
                 lesson.id = (*id).to_owned();
+                lesson.picture = *picture;
                 Some(Arc::new(lesson))
             });
-            read.collect()
+            let mut lessons: Vec<Arc<Lesson>> = read.collect();
+            lessons.sort_by_key(|lesson| lesson.level);
+            lessons
         })
     }
 

@@ -15,6 +15,8 @@ const TITLE_SIZE: f32 = 18.;
 pub(super) const TEXT_SIZE: f32 = 14.;
 /// The tick, or the step's number.
 const MARK: f32 = 18.;
+/// A lesson's picture in the list; the file is twice as large.
+pub(super) const PICTURE: Vec2 = vec2(96., 64.);
 const ROUND: f32 = 4.;
 const FROM_AI: &str = "Written by AI just now, not part of Operandi. It can be wrong.";
 
@@ -75,21 +77,34 @@ impl Operandi {
     fn lesson_list(&mut self, ui: &mut Ui) -> Option<Play> {
         let mut did = None;
         let completed = self.completed_lessons();
-        for (i, lesson) in self.tips.lessons.usable() {
+        let lessons: Vec<(usize, &Lesson)> = self.tips.lessons.usable().collect();
+        let levels = lessons.iter().any(|(_, l)| l.level != lessons[0].1.level);
+        let mut level = None;
+        for (i, lesson) in lessons {
+            if levels && level != Some(lesson.level) {
+                level = Some(lesson.level);
+                text(ui, lesson.level.label(), SMALL, theme::weak_text());
+            }
             card(ui, theme::control(), |ui| {
                 ui.horizontal_top(|ui| {
-                    if completed.contains(&lesson.id) {
-                        let (mark, _) = ui.allocate_exact_size(Vec2::splat(MARK), Sense::hover());
-                        tick(ui, mark);
-                    }
-                    text(ui, &self.words(&lesson.title), TEXT_SIZE, theme::text());
+                    self.lesson_picture(ui, i, lesson);
+                    ui.vertical(|ui| {
+                        ui.horizontal_top(|ui| {
+                            if completed.contains(&lesson.id) {
+                                let (mark, _) =
+                                    ui.allocate_exact_size(Vec2::splat(MARK), Sense::hover());
+                                tick(ui, mark);
+                            }
+                            text(ui, &self.words(&lesson.title), TEXT_SIZE, theme::text());
+                        });
+                        text(ui, &self.words(&lesson.goal), SMALL, theme::weak_text());
+                        let start = ui.button("Start Lesson");
+                        record("start", start.rect);
+                        if start.clicked() {
+                            did = Some(Play::Start(i));
+                        }
+                    });
                 });
-                text(ui, &self.words(&lesson.goal), SMALL, theme::weak_text());
-                let start = ui.button("Start Lesson");
-                record("start", start.rect);
-                if start.clicked() {
-                    did = Some(Play::Start(i));
-                }
             });
         }
         let note = "A lesson opens a practice scene of its own. Yours stays as it is.";
@@ -97,25 +112,59 @@ impl Operandi {
         did
     }
 
+    /// The lesson's picture, if it has one and there is room beside it.
+    fn lesson_picture(&mut self, ui: &mut Ui, place: usize, lesson: &Lesson) {
+        let Some(bytes) = lesson.picture else {
+            return;
+        };
+        if ui.available_width() < PICTURE.x * 2.5 {
+            return;
+        }
+        let pictures = &mut self.tips.lessons.pictures;
+        if !pictures.contains_key(&place)
+            && let Ok(png) = eframe::icon_data::from_png_bytes(bytes)
+        {
+            let size = [png.width as usize, png.height as usize];
+            let image = ColorImage::from_rgba_unmultiplied(size, &png.rgba);
+            let name = format!("lesson {}", lesson.id);
+            let smooth = egui::TextureOptions::LINEAR;
+            pictures.insert(place, ui.ctx().load_texture(name, image, smooth));
+        }
+        let (area, _) = ui.allocate_exact_size(PICTURE, Sense::hover());
+        if let Some(texture) = pictures.get(&place) {
+            egui::Image::new(texture)
+                .corner_radius(ROUND)
+                .paint_at(ui, area);
+        }
+        record("picture", area);
+    }
+
     fn lesson_page(&mut self, ui: &mut Ui, on: &Playing) -> Option<Play> {
         let lesson = on.lesson();
-        let detail = self.lesson_detail();
+        let detail = on.detail;
         text(ui, &self.words(&lesson.title), TITLE_SIZE, theme::text());
         if lesson.from_ai {
             text(ui, FROM_AI, SMALL, theme::weak_text());
         }
         let mut did = None;
-        ui.horizontal_wrapped(|ui| {
-            for level in Detail::ALL {
-                let button = theme::lit::label(ui, detail == level, level.label());
-                record(level.label(), button.rect);
-                if button.clicked() {
-                    did = Some(Play::Detail(level));
-                }
-            }
-        });
         if detail == Detail::Goal {
+            text(
+                ui,
+                "Now try it without the steps.",
+                TEXT_SIZE,
+                theme::text(),
+            );
             text(ui, &self.words(&lesson.goal), TEXT_SIZE, theme::text());
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                for choice in Detail::CHOICES {
+                    let button = theme::lit::label(ui, detail == choice, choice.label());
+                    record(choice.label(), button.rect);
+                    if button.clicked() {
+                        did = Some(Play::Detail(choice));
+                    }
+                }
+            });
         }
         let here = self.in_lesson(on);
         did = did.or(self.lesson_lines(ui, lesson, detail, on.step(), here));
@@ -156,6 +205,10 @@ impl Operandi {
                     let tip = format!("Starts \"{}\"", self.words(title));
                     add(ui, "Next Lesson", &tip, true, Play::Start(*place));
                 }
+                if detail != Detail::Goal {
+                    let tip = "Starts it again with only the goal to go by";
+                    add(ui, "Try It Without Steps", tip, true, Play::GoalRound);
+                }
                 let tip = "Starts this lesson from the beginning";
                 add(ui, "Do It Again", tip, true, Play::Again);
             } else if on.showing() {
@@ -166,6 +219,15 @@ impl Operandi {
                 add(ui, "Show the Rest", tip, more, Play::ShowRest);
                 let tip = "Puts the scene back, for you to do the step";
                 add(ui, "My Turn", tip, true, Play::MyTurn);
+            } else if detail == Detail::Goal {
+                let tip = "Shows the steps again, from where you are";
+                add(
+                    ui,
+                    "Show the Steps",
+                    tip,
+                    true,
+                    Play::Detail(Detail::Detailed),
+                );
             } else {
                 let tip = "Points at where this step happens";
                 add(ui, "Show Me Where", tip, true, Play::ShowWhere);

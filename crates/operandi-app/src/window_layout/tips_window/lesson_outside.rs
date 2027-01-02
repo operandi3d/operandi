@@ -6,7 +6,7 @@
 //! only changes the scene. Then it is rehearsed like the ones that ship. It
 //! says that AI wrote it, isn't kept, and never joins the list.
 use super::View;
-use super::lesson::{Lesson, Seen, VIEW};
+use super::lesson::{Detail, Lesson, Seen, VIEW};
 use super::lesson_play::NoStart;
 use crate::*;
 use operandi_core::command_record::{CommandClass, class};
@@ -245,6 +245,7 @@ impl Operandi {
             "written_by_ai": lesson.from_ai,
             "in_practice_scene": here,
             "showing": on.showing(),
+            "goal_only": on.detail == Detail::Goal,
             "step": step,
             "steps_done": on.done,
             "steps": lesson.steps.iter().map(|step| self.words(&step.text)).collect::<Vec<_>>(),

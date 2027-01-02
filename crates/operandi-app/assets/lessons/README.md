@@ -29,8 +29,11 @@ shipped. Nothing in it touches the user's scene or settings.
 - `about`: the command it teaches. One lesson per command.
 - `scene`: the command lines that make the practice scene, in an empty mesh
   with a camera and a light. It starts in Items mode with nothing to undo.
-- `goal`, `short`, and `text` with `why` are the three levels: **Goal Only**,
-  **Short** and **Detailed**. A `short` line covers its step and the ones before
+- `level`: `beginner` (unless you say so), `intermediate` or `advanced`. It sorts
+  the list and says how the lesson starts: **Detailed** for a beginner, **Short**
+  for the others. The person can switch.
+- `text` with `why` is **Detailed**, `short` is **Short**, and `goal` stands alone in
+  the last round, **Try It Without Steps**. A `short` line covers its step and the ones before
   it, back to the last that has one. The last step needs one.
 - `at`: what to point at. A command's name, or `3D View`.
 - `mark`: the exact spot, when `at` is `3D View`. Without it the whole view is
@@ -54,6 +57,12 @@ and the Command History shows what each click and drag you make comes down to.
 Name commands, never a place on screen or a button's wording. Then a button can
 move or be renamed and the lesson still works.
 
+## The picture in the list
+
+`<name>.png` beside the lesson, 192 x 128 pixels: what the person ends up with,
+large enough to read at half that size. Play the lesson to its end and take the 3D
+view. A lesson without one just has its words.
+
 ## What `done` can check
 
 | | |
@@ -76,7 +85,8 @@ in `lesson.rs`.
 
 ## What `mark` can ring
 
-One of these. The ring follows the view and the mesh.
+One of these. The ring follows the view and the mesh. When the spot is hidden,
+tiny or out of view, the camera goes there and comes back after the step.
 
 | | |
 |---|---|

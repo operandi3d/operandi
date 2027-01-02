@@ -8,9 +8,9 @@
 //! 3. A person's own way through counts: real clicks, keys and drags.
 //! 4. Show Me undoes itself, Skip Step goes on, and Stop Lesson gives the
 //!    scene, the tool settings and the tool bar tab back.
-use super::lesson::Lesson;
+use super::lesson::{Detail, Lesson};
 use super::lesson_play::Did;
-use super::lesson_ui::STEP_ROW;
+use super::lesson_ui::{PICTURE, STEP_ROW};
 use super::tests::{guide_names, in_tips};
 use super::ui::RECTS;
 use super::*;
@@ -116,12 +116,15 @@ impl Test {
 
     /// Clicks the row of `step`, in the list at Detailed.
     fn click_step(&mut self, step: usize) {
-        let row = RECTS.with(|r| {
+        self.click_at(self.row(step).center());
+    }
+
+    fn row(&self, step: usize) -> Rect {
+        RECTS.with(|r| {
             let rects = r.borrow();
             let mut rows = rects.iter().filter(|(n, _)| *n == STEP_ROW);
             rows.nth(step).expect("that step has a row").1
-        });
-        self.click_at(row.center());
+        })
     }
 
     fn on(&self) -> &super::lesson_play::Playing {
@@ -434,6 +437,74 @@ fn show_me_plays_the_drag_once() {
     assert_eq!(last, Some(polygons(&t)), "it played once ({n})");
 }
 
+/// The Bevel lesson at its second step, with the camera as `view` leaves it.
+fn at_the_top(view: impl Fn(&mut crate::Camera)) -> Test {
+    let mut t = Test::new(false);
+    t.a.camera = Default::default();
+    t.start("Bevel");
+    t.click("Skip Step");
+    view(&mut t.a.camera);
+    t.frame(vec![]);
+    t
+}
+
+/// Shows where the step is and gives the way time to end.
+fn look(t: &mut Test) {
+    t.click("Show Me Where");
+    for _ in 0..60 {
+        t.frame(vec![]);
+    }
+}
+
+#[test]
+fn the_camera_comes_to_a_spot_out_of_sight_and_goes_back_after_the_step() {
+    for (what, view) in [
+        ("from below", (|c| c.pitch = -0.6) as fn(&mut crate::Camera)),
+        ("from right below", |c| c.pitch = -1.55),
+        ("outside", |c| c.target.x += 30.),
+        ("tiny", |c| c.distance *= 60.),
+    ] {
+        let mut t = at_the_top(view);
+        let home = t.a.camera.pose();
+        look(&mut t);
+        assert!(t.a.camera.pose() != home, "{what}");
+        let found = t.a.found_where().unwrap();
+        assert_eq!(found["marked"], true, "{what}");
+        let r = t.a.viewport_rect;
+        let mark = crate::window_layout::lesson_mark::Mark::Polygon(5);
+        let spot = t.a.mark_spot(&mark, r).unwrap().bounds();
+        assert!(
+            r.contains_rect(spot) && spot.width() > 40.,
+            "{what}: {spot}"
+        );
+        let (_, face, _) = t.a.pick_face(spot.center(), r).unwrap();
+        assert_eq!(face, 5, "{what}: the top is in sight");
+        t.click("Skip Step");
+        for _ in 0..60 {
+            t.frame(vec![]);
+        }
+        assert_eq!(t.a.camera.pose(), home, "{what}: and back");
+    }
+}
+
+#[test]
+fn the_camera_stays_when_the_spot_shows_or_the_person_moves_it() {
+    let mut t = at_the_top(|_| {});
+    let home = t.a.camera.pose();
+    look(&mut t);
+    assert_eq!(t.a.camera.pose(), home, "it shows already");
+
+    let mut t = at_the_top(|c| c.pitch = -0.6);
+    look(&mut t);
+    t.a.camera.yaw += 0.2;
+    let theirs = t.a.camera.pose();
+    t.click("Skip Step");
+    for _ in 0..60 {
+        t.frame(vec![]);
+    }
+    assert_eq!(t.a.camera.pose(), theirs);
+}
+
 /// A command with no button: the pointer goes along its menu path before the
 /// step runs.
 #[test]
@@ -568,23 +639,81 @@ fn the_window_plays_lessons_too() {
     assert_eq!(t.a.scenes.tabs.len(), 1);
 }
 
+/// The lesson's own level says how much it tells, until the person chooses.
 #[test]
-fn the_level_is_remembered() {
-    let mut t = Test::new(false);
-    t.start("Bevel");
-    assert_eq!(t.a.lesson_detail(), Detail::Detailed);
-    for level in [Detail::Short, Detail::Goal] {
-        t.click(level.label());
-        t.a.tips.lessons.detail = None;
-        assert_eq!(t.a.lesson_detail(), level);
+fn the_level_decides_how_much_it_says() {
+    use super::lesson::Level;
+    for (level, detail) in [
+        (Level::Beginner, Detail::Detailed),
+        (Level::Intermediate, Detail::Short),
+        (Level::Advanced, Detail::Short),
+    ] {
+        let mut lesson = Lesson::clone(&Lesson::all()[0]);
+        lesson.level = level;
+        let mut t = Test::new(false);
+        assert!(t.a.start_this(std::sync::Arc::new(lesson)).is_ok());
+        t.frame(vec![]);
+        assert_eq!(t.on().detail, detail);
+        for choice in Detail::CHOICES {
+            t.click(choice.label());
+            assert_eq!(t.on().detail, choice);
+        }
     }
     let lines = |d| Lesson::all()[0].lines(d).len();
-    let count = (
-        lines(Detail::Goal),
-        lines(Detail::Short),
-        lines(Detail::Detailed),
+    assert_eq!((lines(Detail::Short), lines(Detail::Detailed)), (3, 5));
+}
+
+/// At the end comes the same again with the goal alone.
+#[test]
+fn the_last_round_has_no_steps() {
+    let mut t = Test::new(false);
+    t.start("Bevel");
+    for _ in 0..5 {
+        t.click("Skip Step");
+    }
+    t.click("Try It Without Steps");
+    assert_eq!((t.done(), t.on().detail), (0, Detail::Goal));
+    let names: Vec<_> = RECTS.with(|r| r.borrow().iter().map(|(name, _)| *name).collect());
+    assert!(
+        !names.contains(&STEP_ROW) && !names.contains(&"Show Me"),
+        "{names:?}"
     );
-    assert_eq!(count, (0, 3, 5));
+    // The person's own way through counts as before.
+    for line in Lesson::all()[0].steps.iter().flat_map(|step| &step.show) {
+        t.a.execute(line);
+        t.frame(vec![]);
+    }
+    t.frame(vec![]);
+    assert!(t.on().finished());
+    let names: Vec<_> = RECTS.with(|r| r.borrow().iter().map(|(name, _)| *name).collect());
+    assert!(names.contains(&"Do It Again") && !names.contains(&"Try It Without Steps"));
+    t.click("Do It Again");
+    assert_eq!(t.on().detail, Detail::Detailed);
+}
+
+#[test]
+fn the_steps_come_back_when_asked_for() {
+    let mut t = Test::new(false);
+    t.start("Bevel");
+    t.click("Skip Step");
+    t.a.tips.lessons.on.as_mut().unwrap().detail = Detail::Goal;
+    t.frame(vec![]);
+    t.click("Show the Steps");
+    assert_eq!((t.done(), t.on().detail), (1, Detail::Detailed));
+}
+
+/// Every picture is twice the size it shows at.
+#[test]
+fn the_lessons_pictures_fit_the_list() {
+    for lesson in Lesson::all() {
+        let Some(picture) = lesson.picture else {
+            continue;
+        };
+        let png = eframe::icon_data::from_png_bytes(picture).unwrap();
+        let twice = [PICTURE.x as u32 * 2, PICTURE.y as u32 * 2];
+        assert_eq!([png.width, png.height], twice, "{}", lesson.id);
+    }
+    assert!(Lesson::all()[0].picture.is_some());
 }
 
 /// A practice scene saved as a file is the user's from then on.
@@ -606,8 +735,8 @@ fn a_lesson_fits_any_width() {
     let ctx = Context::default();
     theme::install(&ctx);
     for width in [200., 240., 320., 520.] {
-        for level in Detail::ALL {
-            a.tips.lessons.detail = Some(level);
+        for level in [Detail::Goal, Detail::Short, Detail::Detailed] {
+            a.tips.lessons.on.as_mut().unwrap().detail = level;
             let area = Rect::from_min_size(Pos2::ZERO, vec2(width, 900.));
             for _ in 0..2 {
                 let input = RawInput {
@@ -757,4 +886,84 @@ fn the_buttons_stay_in_view() {
         t.click("Skip Step");
         assert_eq!(t.done(), step + 1);
     }
+}
+
+/// The Bevel lesson without its last step, so it ends on the drag.
+fn ends_on_a_drag() -> Test {
+    let mut t = Test::new(false);
+    let bevel = Lesson::all().iter().find(|l| l.about == "Bevel").unwrap();
+    let mut lesson = Lesson::clone(bevel);
+    lesson.steps.pop();
+    let started = t.a.start_this(std::sync::Arc::new(lesson));
+    assert!(started.is_ok(), "{}", t.a.status);
+    t.frame(vec![]);
+    t.frame(vec![]);
+    t
+}
+
+/// The button goes down on the lit step, where it does nothing of its own, and
+/// the tool's values stand in for the drag.
+fn hold(t: &mut Test, down: bool) {
+    let lit = t.done();
+    let at = t.row(lit).center();
+    t.frame(vec![
+        Event::PointerMoved(at),
+        pointer(at, down, Modifiers::NONE),
+    ]);
+}
+
+fn bevel_to(t: &mut Test, shift: f32, inset: f32) {
+    t.a.execute(&format!("tool.attr poly.bevel shift {shift}"));
+    t.a.execute(&format!("tool.attr poly.bevel inset {inset}"));
+    t.frame(vec![]);
+}
+
+/// Issue 3227.
+#[test]
+fn a_drag_past_the_goal_does_not_finish_the_lesson() {
+    let mut t = ends_on_a_drag();
+    for _ in 0..3 {
+        t.click("Skip Step");
+    }
+    hold(&mut t, true);
+    bevel_to(&mut t, 0.3, 0.1);
+    assert!(!t.on().finished(), "the button is still down");
+    bevel_to(&mut t, -0.3, 0.1);
+    hold(&mut t, false);
+    assert_eq!(t.done(), 3, "it went past");
+    assert!(t.on().hint.as_ref().is_some_and(|h| h.contains("sinks")));
+    hold(&mut t, true);
+    bevel_to(&mut t, 0.3, 0.1);
+    assert!(!t.on().finished());
+    hold(&mut t, false);
+    assert!(t.on().finished(), "let go on the goal");
+}
+
+/// A drag that did a step and then undid it again leaves the scene that
+/// step began with alone.
+#[test]
+fn a_drag_past_a_step_keeps_where_it_began() {
+    let mut t = Test::new(false);
+    t.start("Bevel");
+    for _ in 0..3 {
+        t.click("Skip Step");
+    }
+    let kept = |t: &Test| {
+        let own = t.on().own[3].as_ref().unwrap();
+        own.scene.active().unwrap().mesh.faces.len()
+    };
+    assert_eq!((kept(&t), t.polygons()), (6, 6));
+    hold(&mut t, true);
+    bevel_to(&mut t, 0.3, 0.1);
+    assert_eq!(t.done(), 4, "a tick says it is far enough");
+    bevel_to(&mut t, -0.3, 0.1);
+    assert_eq!(t.done(), 3);
+    hold(&mut t, false);
+    t.frame(vec![]);
+    assert_eq!(
+        (kept(&t), t.polygons()),
+        (6, 10),
+        "the page has: {}",
+        t.done()
+    );
 }

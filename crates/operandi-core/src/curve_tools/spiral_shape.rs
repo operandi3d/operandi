@@ -442,12 +442,19 @@ impl SpiralShape {
 
     /// The coil at `share` of stretch `index`, and the turns done there.
     pub fn coil_at(&self, index: usize, share: f64) -> (DVec3, f64) {
+        let (at, turns, _) = self.coil_outward(index, share);
+        (at, turns)
+    }
+
+    /// The same, and which way is outward there.
+    fn coil_outward(&self, index: usize, share: f64) -> (DVec3, f64, DVec3) {
         let s = &self.stretches[index];
         let place = s.place(share);
         let turns = s.turns_from + s.turns_at(share);
         let angle = self.start_angle + self.sign * TAU * turns;
-        let at = place.at + place.out(angle) * s.radius_at(share);
-        (self.flattened(at), turns)
+        let way = place.out(angle);
+        let at = place.at + way * s.radius_at(share);
+        (self.flattened(at), turns, way)
     }
 
     /// `p`, on the first ring's plane when Flat is on.
@@ -520,14 +527,19 @@ impl SpiralShape {
 
     /// The finished curve's points.
     pub fn points(&self) -> Result<Vec<DVec3>> {
-        let mut out: Vec<DVec3> = Vec::new();
+        Ok(self.points_outward()?.into_iter().map(|(p, _)| p).collect())
+    }
+
+    /// The finished curve's points, and which way is outward at each.
+    pub fn points_outward(&self) -> Result<Vec<(DVec3, DVec3)>> {
+        let mut out: Vec<(DVec3, DVec3)> = Vec::new();
         for (i, share) in self.sample_places() {
-            let (p, _) = self.coil_at(i, share);
+            let (p, _, way) = self.coil_outward(i, share);
             if out
                 .last()
-                .is_none_or(|q| q.distance(p) > LEAST_LENGTH * 1e-3)
+                .is_none_or(|(q, _)| q.distance(p) > LEAST_LENGTH * 1e-3)
             {
-                out.push(p);
+                out.push((p, way));
             }
         }
         if out.len() < 2 {
