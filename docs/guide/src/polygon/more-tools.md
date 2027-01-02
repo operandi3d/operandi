@@ -80,6 +80,7 @@ changes, in any selection mode.
 | **Bevel** | a polygon, edge or point | Right insets a polygon; up bevels an edge or point. |
 | **Scale** | a polygon or edge | Right grows it, left shrinks it. |
 | **Split** | a polygon, or an edge or corner first | Click a polygon to cut it in half; drag left or right on it to move the cut. To cut from a place on an edge, click there, then click the polygon. To join two corners, click one, then the other. |
+| **Add Loop** | an edge | Click it to add a loop all the way round, where you clicked; drag left or right to slide the loop along. Each click adds another. |
 | **Remove** | a polygon, edge or point | Click it. Removing an edge or point joins the polygons round it. An edge on an open border stays. |
 | **Tear** | an edge or point | Pulls it loose from its neighbors. |
 | **Slide** | an edge or point | Moves a point freely, and an edge along the edges beside it. |
@@ -87,6 +88,18 @@ changes, in any selection mode.
 **Tear** and **Slide** follow the pointer. In a flat view such as **Top** or
 **Right** they move in that view's plane. In **Perspective** they move up, down
 and sideways in the world, never in depth (along **Z**).
+
+Tool Properties shows the settings of the mode you are in:
+
+| Mode | Setting | What it does |
+|---|---|---|
+| **Split** | **Spin** | Starts the cut on the next side round, for each step. On a square, **1** cuts it the other way. |
+| **Add Loop** | **Both Sides** | Adds a second loop, mirrored about the middle of the edge. |
+| **Add Loop** | **Split at the Middle** | Keeps the loop halfway along, wherever you click or drag. |
+| **Slide** | **Duplicate** | Leaves the edge where it is and slides a copy. |
+
+You can also type the amount of the last drag there, such as **Offset** or
+**Position**.
 
 You don't have to change the mode for the two most common switches:
 
@@ -111,7 +124,7 @@ In **Extrude** mode, dragging the same polygon again adds another step;
 in **Offset** mode it just moves further.
 
 While **Poly Haul** is active, the numeric keypad picks its **Mode**:
-**0** Offset, **1** Extrude, **2** Split, **4** Scale and **5** Bevel. The
+**0** Offset, **1** Extrude, **2** Split, **3** Add Loop, **4** Scale and **5** Bevel. The
 keys only change the mode; drag to use it. Drop the tool and they do their
 usual jobs again.
 

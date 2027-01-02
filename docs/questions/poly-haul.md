@@ -26,5 +26,13 @@ Ids are the whole-tool spec's (2027-01-01, v2). Older entries: Q-PH in
   points and 8 polygons of 16 and 9 are read as: the point goes and its two join.
 - **PHW-16 (open).** An edge, then a polygon that has it with an odd number of sides: which
   side is opposite? That polygon gets its plain cut in half (`side_to_split`).
+- **PHW-18 (open).** Add Loop: does a middle press do anything (here nothing), and does a
+  right drag act like a left one (here it does)? How does the loop follow a drag on an
+  edge that goes up the screen (only sideways was tried)? A click on an upright edge of a
+  six-sided prism gave no loop in the reference; ours goes round the six sides.
+- **PHW-19 (open).** Slide with Duplicate on a point gives one more point and three more
+  polygons: which polygon is cut, and how? Only edges are copied here.
+- **PHW-1 (open).** Typing an amount after a drag reshapes the last haul here, as Offset
+  always did.
 - **Q-PH-1932G (open).** Split on a second corner that shares no polygon with the first, or
   is next to it on an edge: here it becomes the first of a new pair.

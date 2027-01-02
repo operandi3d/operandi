@@ -344,6 +344,10 @@ fn poly_haul_acts_on_what_is_under_the_pointer() {
         (M::Split, edge, Vec2::ZERO, None),
         (M::Split, edge, right, None),
         (M::Split, point, Vec2::ZERO, None),
+        (M::AddLoop, edge, Vec2::ZERO, Some((20, 12))),
+        (M::AddLoop, edge, right, Some((20, 12))),
+        (M::AddLoop, polygon, right, None),
+        (M::AddLoop, point, right, None),
     ];
     let mut wrong = Vec::new();
     for kind in [Mode::Vertex, Mode::Edge, Mode::Polygon] {
@@ -514,6 +518,24 @@ fn poly_haul_shift_extrudes_after_an_offset() {
     rig.a.run(Command::Undo);
     rig.a.run(Command::Undo);
     assert_eq!(faces(&rig), 13);
+}
+
+/// Add Loop cuts where the edge is clicked; 30 points right is a tenth of the
+/// edge to the right, and up and down do nothing.
+#[test]
+fn poly_haul_loops_follow_the_pointer() {
+    let edges = [DVec3::new(1.25, 1., 0.), DVec3::new(1.25, 2., 0.)];
+    for place in edges {
+        for (by, moved) in [(0., 0.), (30., 0.1), (60., 0.2)] {
+            let (mut rig, _) = haul_rig(operandi_core::PolyHaulMode::AddLoop);
+            let from = rig.a.camera.project(place, rig.a.viewport_rect).unwrap().0;
+            rig.drag(from, vec2(by, 20.));
+            let mesh = &rig.a.editor.scene.active().unwrap().mesh;
+            let end = DVec3::new(place.x + moved, 3., 0.);
+            let cut = mesh.vertices.iter().any(|p| p.distance(end) < 0.01);
+            assert!(cut, "{place} {by}: {}", rig.a.status);
+        }
+    }
 }
 
 /// Another mode keeps the last haul and the next drag works on it.

@@ -135,7 +135,24 @@ const LIVE: &[(Tool, &[&str])] = &[
         Tool::PolygonSlice,
         &["polygon-slice-axis", "polygon_slice_angle"],
     ),
-    (Tool::PolyHaul, &["poly-haul-mode", "poly_haul_offset"]),
+    // The current mode's settings; the others aren't in its form.
+    (
+        Tool::PolyHaul,
+        &[
+            "poly-haul-mode",
+            "poly_haul_offset",
+            "poly_haul_position",
+            "poly_haul_spin",
+            "poly_haul_both_sides",
+            "poly_haul_at_middle",
+            "poly_haul_scale",
+            "poly_haul_inset",
+            "poly_haul_vector0",
+            "poly_haul_vector1",
+            "poly_haul_vector2",
+            "poly_haul_duplicate",
+        ],
+    ),
     (
         Tool::PrimitiveSlice,
         &[

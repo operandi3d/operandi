@@ -19,7 +19,8 @@
 //! * Slide: the picked point moves by the drag, not held to an edge nor
 //!   stopped at the next point (whole tool, by hand 2027-01-02).
 //!
-//! Add Loop is open (Q-PH-05) and not built.
+//! * Add Loop: a loop goes round through the edges opposite the picked one
+//!   (`edge_insert.rs`), at the place clicked on it (whole tool).
 use crate::{Mesh, Result, Symmetry};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
@@ -32,18 +33,20 @@ pub enum PolyHaulMode {
     Bevel,
     Scale,
     Split,
+    AddLoop,
     Remove,
     Tear,
     Slide,
 }
 
 impl PolyHaulMode {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Offset,
         Self::Extrude,
         Self::Bevel,
         Self::Scale,
         Self::Split,
+        Self::AddLoop,
         Self::Remove,
         Self::Tear,
         Self::Slide,
@@ -55,6 +58,7 @@ impl PolyHaulMode {
             Self::Bevel => "Bevel",
             Self::Scale => "Scale",
             Self::Split => "Split",
+            Self::AddLoop => "Add Loop",
             Self::Remove => "Remove",
             Self::Tear => "Tear",
             Self::Slide => "Slide",
@@ -99,7 +103,8 @@ pub struct HaulAmount {
     pub inset: f64,
     /// Scale factor in the polygon's plane.
     pub scale: f64,
-    /// Split position across the polygon, 0..1.
+    /// Split position across the polygon, and Add Loop's along the picked
+    /// edge, 0..1.
     pub position: f64,
     /// Tear and Slide movement, in the mesh's space.
     pub vector: DVec3,
@@ -116,6 +121,22 @@ impl Default for HaulAmount {
             vector: DVec3::ZERO,
         }
     }
+}
+
+/// Settings that stay from one haul to the next; each mode reads its own
+/// (whole tool, section 7).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HaulOptions {
+    /// Split: the side the cut starts on, counted on from the first.
+    pub spin: u32,
+    /// Add Loop: a second loop mirrored about the edge's middle.
+    pub both_sides: bool,
+    /// Add Loop: the loop stays halfway, wherever it is clicked or dragged.
+    pub at_middle: bool,
+    /// Slide: the edge stays and a copy of it moves. On a point the result's
+    /// polygons aren't known (PHW-19).
+    pub duplicate: bool,
 }
 
 impl crate::Parameters {
@@ -171,7 +192,30 @@ pub fn poly_haul_mode_weighted(
     amount: HaulAmount,
     weights: Option<&[f64]>,
 ) -> Result<HaulOutcome> {
+    let options = HaulOptions::default();
+    poly_haul_mode_with(source, selected, mode, target, amount, options, weights)
+}
+
+/// [`poly_haul_mode_weighted`] with the mode's settings.
+pub fn poly_haul_mode_with(
+    source: &Mesh,
+    selected: &[u32],
+    mode: PolyHaulMode,
+    target: HaulTarget,
+    amount: HaulAmount,
+    options: HaulOptions,
+    weights: Option<&[f64]>,
+) -> Result<HaulOutcome> {
     source.validate()?;
+    if mode == PolyHaulMode::AddLoop {
+        return add_loop(source, target, amount.position, options);
+    }
+    if mode == PolyHaulMode::Slide && options.duplicate {
+        let HaulTarget::Edge(a, b) = target else {
+            return Err("Poly Haul: Duplicate copies edges; drag an edge".into());
+        };
+        return super::poly_haul_pick::slide_copy(source, a, b, amount.vector);
+    }
     if let Some(result) = crate::deformers::poly_haul_pick::picked_geometry(
         source, selected, mode, target, amount, weights,
     ) {
@@ -234,7 +278,8 @@ pub fn poly_haul_mode_weighted(
             };
             super::poly_haul_falloff::bevel_edge(source, a, b, amount.inset, weights).map(keep)
         }
-        PolyHaulMode::Split => split(source, target, amount.position),
+        PolyHaulMode::Split => split(source, target, amount.position, options.spin),
+        PolyHaulMode::AddLoop => Err(need_target()),
         // Every target it takes is a picked one.
         PolyHaulMode::Remove => Err(need_target()),
         PolyHaulMode::Tear => {
@@ -268,11 +313,35 @@ pub fn poly_haul_mode_weighted(
     }
 }
 
-fn split(source: &Mesh, target: HaulTarget, position: f64) -> Result<HaulOutcome> {
+/// A loop round the mesh through the picked edge, `position` of the way along
+/// it. Where no loop can go (nothing with four sides beside the edge) nothing
+/// changes.
+fn add_loop(
+    source: &Mesh,
+    target: HaulTarget,
+    position: f64,
+    options: HaulOptions,
+) -> Result<HaulOutcome> {
+    let HaulTarget::Edge(a, b) = target else {
+        return Err("Poly Haul: click an edge to add a loop through it".into());
+    };
+    let place = if options.at_middle { 0.5 } else { position };
+    let place = crate::edge_insert::clamp_t(place);
+    let loops = crate::EdgeInsertOptions {
+        both_sides: options.both_sides,
+        ..Default::default()
+    };
+    let (mesh, _) = crate::edge_insert::add_loop_placed(source, a, b, place, &loops, None)?;
+    Ok(cut_outcome(mesh))
+}
+
+fn split(source: &Mesh, target: HaulTarget, position: f64, spin: u32) -> Result<HaulOutcome> {
     match target {
-        HaulTarget::Polygon(f) => split_picked_polygon(source, f, None, position, Symmetry::OFF),
+        HaulTarget::Polygon(f) => {
+            split_picked_polygon(source, f, None, position, spin, Symmetry::OFF)
+        }
         HaulTarget::SideThenPolygon { side, polygon } => {
-            split_picked_polygon(source, polygon, Some(side), position, Symmetry::OFF)
+            split_picked_polygon(source, polygon, Some(side), position, spin, Symmetry::OFF)
         }
         HaulTarget::Points(a, b) => join_corners(source, a, b),
         // The first of two clicks: nothing to cut yet.
@@ -329,7 +398,8 @@ pub fn side_to_split(source: &Mesh, f: u32, (a, b): (u32, u32)) -> Option<usize>
 /// MOUSE-RESULTS PH4 and PH5; any number of sides 2027-01-02). The corner
 /// order decides the cut: it joins the first side and side number
 /// 1 + half the number of sides, rounded down, `position` of the way from the
-/// second corner to the first. With `from`, a side clicked before, it starts
+/// second corner to the first. Each `spin` starts one side further on (1 and
+/// 2 measured on four sides). With `from`, a side clicked before, it starts
 /// on that side instead, `position` of the way along it. With `symmetry` the
 /// mirror polygon gets the mirrored cut, whatever its own corner order.
 pub(crate) fn split_picked_polygon(
@@ -337,6 +407,7 @@ pub(crate) fn split_picked_polygon(
     f: u32,
     from: Option<(u32, u32)>,
     position: f64,
+    spin: u32,
     symmetry: Symmetry,
 ) -> Result<HaulOutcome> {
     let face = source
@@ -349,7 +420,7 @@ pub(crate) fn split_picked_polygon(
         return Err("Poly Haul supports surface polygons only".into());
     }
     let (first, position) = match from {
-        None => (0, position),
+        None => (spin as usize % n, position),
         Some(side) => {
             let first = side_to_split(source, f, side)
                 .ok_or("Poly Haul: that polygon can't be split from that edge")?;
@@ -359,26 +430,30 @@ pub(crate) fn split_picked_polygon(
     };
     let sides = |ring: &[u32]| {
         let at = |i: usize| ring[(first + i) % n];
-        [(at(1), at(0)), (at(n / 2), at(n / 2 + 1))]
+        [
+            (at(1), at(0), position),
+            (at(n / 2), at(n / 2 + 1), position),
+        ]
     };
-    let mut mesh = cut_across(source, f as usize, sides(ring), position)?;
+    let mut mesh = cut_across(source, f as usize, sides(ring))?;
     if let Some((partner, twins)) = crate::symmetry_sides::mirrored_polygon(source, f, symmetry) {
         // The first cut kept the numbers of the points and polygons.
-        mesh = cut_across(&mesh, partner as usize, sides(&twins), position)?;
+        mesh = cut_across(&mesh, partner as usize, sides(&twins))?;
     }
     Ok(cut_outcome(mesh))
 }
 
-/// Cut polygon `face` between two of its sides, `position` along each. A side
-/// a cut on the other side of it already went through takes that point.
-fn cut_across(source: &Mesh, face: usize, sides: [(u32, u32); 2], position: f64) -> Result<Mesh> {
-    if !(position > 0. && position < 1.) {
+/// Cut polygon `face` between two of its sides, each `(from, to, share)` of
+/// the way. A side a cut on the other side of it already went through takes
+/// that point.
+pub(super) fn cut_across(source: &Mesh, face: usize, sides: [(u32, u32, f64); 2]) -> Result<Mesh> {
+    if !sides.iter().all(|s| s.2 > 0. && s.2 < 1.) {
         // At an end the cut would run along an existing edge: nothing.
         return Ok(source.clone());
     }
     let mut mesh = source.clone();
     let mut ends = [0; 2];
-    for ((a, b), end) in sides.into_iter().zip(&mut ends) {
+    for ((a, b, position), end) in sides.into_iter().zip(&mut ends) {
         *end = match point_between(&mesh.faces[face].vertices, a, b) {
             Some(point) => point,
             None => {
