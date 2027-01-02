@@ -99,11 +99,13 @@ Tool Properties shows the settings of the mode you are in:
 | **Split** | **Spin** | Starts the cut on the next side round, for each step. On a square, **1** cuts it the other way. |
 | **Add Loop** | **Both Sides** | Adds a second loop, mirrored about the middle of the edge. |
 | **Add Loop** | **Split at the Middle** | Keeps the loop halfway along, wherever you click or drag. |
-| **Slide** | **Duplicate** | Leaves the edge where it is and slides a copy. |
+| **Slide** | **Duplicate** | Leaves the edge or point where it is and slides a copy. A point's copy has to stay over a four-sided polygon next to it, which becomes four triangles. |
 
 Push a polygon of a closed object right through to the other side with **Offset** or
-**Extrude** and it leaves a clean hole. An object with open edges, or a
-[falloff](../deform/index.md), gets no hole: the polygons pass through each other.
+**Extrude** and it leaves a clean hole. Pull a wall across a gap into the wall
+that faces it and the two join into one solid, with nothing left inside. An
+object with open edges, or a [falloff](../deform/index.md), gets neither: the
+polygons pass through each other.
 
 You can also type the amount of the last drag there, such as **Offset** or
 **Position**.

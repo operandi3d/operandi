@@ -1,6 +1,6 @@
 //! Poly Haul against the whole-tool measurements of 2027-01-01 (spec
 //! `poly-haul-whole-tool`): counts and places after one haul.
-use glam::{DVec3, dvec3};
+use glam::{DVec3, Vec3Swizzles, dvec3};
 use operandi_core::*;
 
 /// Half the side of a square on the measured cube and sheet.
@@ -506,6 +506,57 @@ fn slide_duplicates_an_edge() {
     }
 }
 
+/// Slide with Duplicate on a point: the point stays and the square the copy
+/// moves over becomes four triangles that meet at it.
+#[test]
+fn slide_duplicates_a_point() {
+    let mut m = cube3();
+    let corner = dvec3(S, 0.5, S);
+    let point = m.vertices.iter().position(|p| p.distance(corner) < 1e-9);
+    let point = point.unwrap() as u32;
+    let polygon = face_at(&m, dvec3(2. * S, 0.5, 0.));
+    let uvs = (m.faces.iter())
+        .map(|f| (f.vertices.iter()).map(|&v| Some(m.vertices[v as usize].xz())))
+        .map(Iterator::collect)
+        .collect();
+    m.uv_maps.insert("Texture".into(), uvs);
+    let options = HaulOptions {
+        duplicate: true,
+        ..Default::default()
+    };
+    let run = |vector| {
+        let amount = HaulAmount {
+            vector,
+            ..Default::default()
+        };
+        let target = HaulTarget::Point { point, polygon };
+        let mode = PolyHaulMode::Slide;
+        poly_haul_mode_with(&m, &[], mode, target, amount, options, None).map(|r| r.mesh)
+    };
+    let by = dvec3(0.25 - S, 0.03, 0.165 - S);
+    let r = run(by).unwrap();
+    r.validate().unwrap();
+    assert_eq!(counts(&r), (57, 57));
+    assert!(closed(&r) && has(&r, corner) && has(&r, corner + by));
+    let copy = r.vertices.len() as u32 - 1;
+    let uvs = &r.uv_maps["Texture"];
+    let mut round = 0;
+    for (f, face) in r.faces.iter().enumerate() {
+        let Some(c) = face.vertices.iter().position(|&v| v == copy) else {
+            continue;
+        };
+        round += 1;
+        assert_eq!(face.vertices.len(), 3);
+        assert!(r.normal(f).y > 0.);
+        assert!(uvs[f][c].unwrap().distance((corner + by).xz()) < 1e-9);
+    }
+    assert_eq!(round, 4);
+    assert_eq!(counts(&run(DVec3::ZERO).unwrap()), (56, 54));
+    // Past the square, or along its side, the result isn't known (PHW-19).
+    assert!(run(dvec3(0.5, 0., -0.1)).is_err());
+    assert!(run(dvec3(0.1, 0., 0.)).is_err());
+}
+
 /// Bevel on a polygon: left goes out, past the middle it turns inside out,
 /// and the height keeps the inset.
 #[test]
@@ -699,4 +750,169 @@ fn raised_squares_share_the_corner_they_meet_at() {
     let first = raise(&m, Extrude, middle, 0.13);
     let r = raise(&first, Extrude, middle + DVec3::X * 2. * S, 0.13);
     assert_eq!(counts(&r), (64, 62));
+}
+
+/// A 3 m block with a 1 m wide, 1 m deep channel cut along its top: two walls
+/// that face each other.
+fn channel() -> Mesh {
+    let outline = [
+        (-1.5, -1.),
+        (1.5, -1.),
+        (1.5, 1.),
+        (0.5, 1.),
+        (0.5, 0.),
+        (-0.5, 0.),
+        (-0.5, 1.),
+        (-1.5, 1.),
+    ];
+    let n = outline.len() as u32;
+    let mut m = Mesh::default();
+    for z in [-0.5, 0.5] {
+        (m.vertices).extend(outline.map(|(x, y)| dvec3(x, y, z)));
+    }
+    let walls = (0..n).map(|i| vec![i, (i + 1) % n, (i + 1) % n + n, i + n]);
+    let rings = [(0..n).rev().collect(), (n..2 * n).collect()];
+    m.faces = (rings.into_iter().chain(walls))
+        .map(|vertices| Face {
+            vertices,
+            uv: None,
+            material: Default::default(),
+            part: None,
+            material_label: None,
+            smooth: false,
+        })
+        .collect::<Vec<_>>()
+        .into();
+    m
+}
+
+fn volume(m: &Mesh) -> f64 {
+    let at = |v: u32| m.vertices[v as usize];
+    let cone = |f: usize| {
+        let ring = &m.faces[f].vertices;
+        let area: DVec3 = (0..ring.len())
+            .map(|i| at(ring[i]).cross(at(ring[(i + 1) % ring.len()])))
+            .sum();
+        area.dot(at(ring[0])) / 6.
+    };
+    (0..m.faces.len()).map(cone).sum()
+}
+
+/// The outlines of the polygons in the plane z = 0.5, as (x, y) in millimetres,
+/// each from its smallest corner on.
+fn front(m: &Mesh) -> Vec<Vec<(i32, i32)>> {
+    let mm = |v: f64| (v * 1000.).round() as i32;
+    let mut out: Vec<Vec<(i32, i32)>> = (0..m.faces.len())
+        .filter(|&f| m.normal(f).normalize().z > 0.999)
+        .map(|f| {
+            let ring = m.faces[f].vertices.iter().map(|&v| m.vertices[v as usize]);
+            let mut ring: Vec<_> = ring.map(|p| (mm(p.x), mm(p.y))).collect();
+            let first = (0..ring.len()).min_by_key(|&i| ring[i]).unwrap();
+            ring.rotate_left(first);
+            ring
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// One wall of a gap hauled into the other, or back into its own block, joins
+/// what it meets (whole tool, Joining).
+#[test]
+fn a_wall_hauled_into_the_other_joins_it() {
+    use PolyHaulMode::{Extrude, Offset};
+    let outer = [(-1500, -1000), (1500, -1000), (1500, 1000)];
+    let ring = |rest: &[(i32, i32)]| [&outer[..], rest].concat();
+    let cut = vec![(500, 0), (805, 0), (805, 1000), (500, 1000)];
+    let pulled = [(805, 1000), (805, 0), (500, 0)];
+    let pushed = ring(&[
+        (500, 1000),
+        (500, 0),
+        (-500, 0),
+        (-1200, 0),
+        (-1200, 1000),
+        (-1500, 1000),
+    ]);
+    let cases = [
+        // The reference leaves two loose points here (12/7).
+        (
+            Offset,
+            1.,
+            (10, 7),
+            6.,
+            0,
+            vec![ring(&[(500, 1000), (-1500, 1000)])],
+        ),
+        (
+            Offset,
+            1.305,
+            (16, 10),
+            6.,
+            0,
+            vec![
+                ring(&[&pulled[..], &[(500, 1000), (-1500, 1000)]].concat()),
+                cut.clone(),
+            ],
+        ),
+        (
+            Extrude,
+            1.305,
+            (20, 13),
+            6.,
+            3,
+            vec![
+                ring(&[&pulled[..], &[(-500, 0), (-500, 1000), (-1500, 1000)]].concat()),
+                vec![(-500, 0), (500, 0), (500, 1000), (-500, 1000)],
+                cut,
+            ],
+        ),
+        (Offset, -0.7, (18, 10), 4.3, 1, vec![pushed.clone()]),
+        (Extrude, -0.7, (18, 11), 4.3, 2, vec![pushed]),
+    ];
+    let mut m = channel();
+    let wall = face_at(&m, dvec3(-0.5, 0.5, 0.));
+    m.faces[wall as usize].material = "painted".into();
+    for (mode, by, expected, solid, own, outlines) in cases {
+        for target in [HaulTarget::Polygon(wall), HaulTarget::Selection] {
+            let amount = HaulAmount {
+                offset: by,
+                ..Default::default()
+            };
+            let r = poly_haul_mode_geometry(&m, &[wall], mode, target, amount).unwrap();
+            let what = format!("{mode:?} {by} {target:?}");
+            r.mesh.validate().unwrap();
+            assert_eq!(front(&r.mesh), outlines, "{what}");
+            assert_eq!(counts(&r.mesh), expected, "{what}");
+            assert!(closed(&r.mesh), "{what}");
+            assert!((volume(&r.mesh) - solid).abs() < 1e-9, "{what}");
+            let painted = |f: &&Face| f.material == m.faces[wall as usize].material;
+            let painted = r.mesh.faces.iter().filter(painted).count();
+            assert_eq!(painted, own, "{what}");
+            let taken = r.faces.map(|f| f.len());
+            let stays = usize::from(by < 0. && target == HaulTarget::Selection);
+            assert_eq!(taken, Some(stays), "{what}");
+        }
+    }
+    let pulled = |m: &Mesh, offset| {
+        let amount = HaulAmount {
+            offset,
+            ..Default::default()
+        };
+        haul(m, Offset, HaulTarget::Polygon(wall), amount)
+    };
+    // Short of the other wall nothing joins.
+    let r = pulled(&m, 0.9);
+    assert_eq!(counts(&r), (16, 10));
+    assert!((volume(&r) - 5.9).abs() < 1e-9);
+    // Nor with one that leans: that wasn't measured (PHW-21).
+    for p in m
+        .vertices
+        .iter_mut()
+        .filter(|p| **p == p.with_x(0.5) && p.y > 0.)
+    {
+        p.x = 0.6;
+    }
+    let r = pulled(&m, 1.305);
+    assert_eq!(counts(&r), (16, 10));
+    assert!(has(&r, dvec3(0.805, 0., 0.5)) && has(&r, dvec3(0.6, 1., 0.5)));
 }

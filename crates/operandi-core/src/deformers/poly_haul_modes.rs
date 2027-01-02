@@ -146,8 +146,7 @@ pub struct HaulOptions {
     pub both_sides: bool,
     /// Add Loop: the loop stays halfway, wherever it is clicked or dragged.
     pub at_middle: bool,
-    /// Slide: the edge stays and a copy of it moves. On a point the result's
-    /// polygons aren't known (PHW-19).
+    /// Slide: the edge or point stays and a copy of it moves.
     pub duplicate: bool,
 }
 
@@ -237,10 +236,12 @@ pub fn poly_haul_mode_with(
         return add_loop(source, target, amount.position, options);
     }
     if mode == PolyHaulMode::Slide && options.duplicate {
-        let HaulTarget::Edge(a, b) = target else {
-            return Err("Poly Haul: Duplicate copies edges; drag an edge".into());
+        return match target {
+            HaulTarget::Edge(a, b) => {
+                super::poly_haul_pick::slide_copy(source, a, b, amount.vector)
+            }
+            _ => super::poly_haul_pick::slide_point_copy(source, target, amount.vector),
         };
-        return super::poly_haul_pick::slide_copy(source, a, b, amount.vector);
     }
     if let Some(result) = super::poly_haul_pick::picked_geometry(
         source, selected, mode, target, amount, options, weights,
@@ -267,13 +268,23 @@ pub fn poly_haul_mode_with(
                 .try_normalize()
                 .ok_or("Poly Haul: the selection has no normal")?;
             let offset = normal * amount.offset;
-            if let Some(holed) =
-                super::poly_haul_join::hole_through(source, selected, offset, weights)
-            {
-                return Ok(HaulOutcome {
-                    faces: Some(Vec::new()),
-                    ..keep(holed)
-                });
+            if let &[f] = selected {
+                let haul = super::poly_haul_join::Haul {
+                    f,
+                    push: offset,
+                    stretched: &[],
+                };
+                if let Some(mesh) = super::poly_haul_join::joined(source, &haul, weights) {
+                    return Ok(HaulOutcome {
+                        faces: Some(super::poly_haul_pick::moved(
+                            source,
+                            f,
+                            amount.offset,
+                            &mesh,
+                        )),
+                        ..keep(mesh)
+                    });
+                }
             }
             super::poly_haul_falloff::extruded(source, selected, offset, weights)
         }

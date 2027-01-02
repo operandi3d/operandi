@@ -841,6 +841,33 @@ fn poly_haul_tears_the_polygon_the_drag_heads_into() {
     assert_eq!(torn(behind, 0., vec2(40., -30.)), [3]);
 }
 
+/// Slide with Duplicate on a point cuts the polygon the drag heads into,
+/// whichever one was pressed (whole tool, Duplicate).
+#[test]
+fn poly_haul_duplicates_a_point_over_the_polygon_the_drag_heads_into() {
+    let (mut rig, _) = haul_rig(operandi_core::PolyHaulMode::Slide);
+    rig.a.run(Command::Drop);
+    rig.a.editor.scene.active_mut().unwrap().mesh = grid().into();
+    rig.activate(Tool::PolyHaul);
+    let mut params = rig.params();
+    params.poly_haul_mode = operandi_core::PolyHaulMode::Slide;
+    params.poly_haul_options.duplicate = true;
+    rig.a.run(Command::Preview(params));
+    let point = DVec3::new(1., 1., 0.);
+    let from = (rig.a.camera.project(point, rig.a.viewport_rect).unwrap()).0;
+    for (by, polygon) in [(vec2(20., -15.), 4), (vec2(-20., 15.), 0)] {
+        for off in [vec2(2., 2.), vec2(-2., -2.)] {
+            rig.drag(from + off, by);
+            let mesh = &rig.a.editor.scene.active().unwrap().mesh;
+            let (points, faces) = (mesh.vertices.len(), mesh.faces.len());
+            assert_eq!((points, faces), (17, 12), "{by} {}", rig.a.status);
+            assert_eq!(mesh.vertices[5], point);
+            assert!(mesh.faces[polygon].vertices.contains(&16), "{by}");
+            rig.a.run(Command::Undo);
+        }
+    }
+}
+
 /// Equal drags haul equally far wherever they start, so two polygons that touch
 /// at a corner share one point at the top (whole tool, Offset 3a).
 #[test]
