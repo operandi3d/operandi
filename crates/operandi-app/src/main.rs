@@ -3732,11 +3732,11 @@ impl Operandi {
             self.run_key_line(&scope, &c);
             if let Some(&(_, key, suspends)) = command_keys.iter().find(|(a, ..)| *a == c) {
                 if c == "Drop" {
-                    self.note_drop_hold(key, before, suspends);
+                    self.note_drop_hold(ctx, key, before, suspends);
                 } else {
                     self.drop_hold_key_used();
                 }
-                self.note_key_hold(key, before);
+                self.note_key_hold(ctx, key, before);
             }
             ctx.request_repaint();
         }

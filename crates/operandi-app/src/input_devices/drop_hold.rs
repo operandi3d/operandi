@@ -23,6 +23,7 @@
 //! - Input > Keys > Key Toggles turns this off with the tool key toggles
 //!   (MN-02.8): one switch for "holding a key does something else".
 use crate::Operandi;
+use crate::input_devices::key_toggles::already_up;
 use eframe::egui::{Context, Event, Key};
 use operandi_core::{ActiveTask, Tool};
 
@@ -42,9 +43,16 @@ pub(crate) struct DropHold {
 impl Operandi {
     /// After `key` ran the input map's Drop: start a hold when it dropped a
     /// live tool and the map also has Suspend Tool on that key (`suspends`;
-    /// never Esc's fallback).
-    pub(crate) fn note_drop_hold(&mut self, key: Key, before: Option<ActiveTask>, suspends: bool) {
-        if !suspends || !self.input_preferences.key_toggles {
+    /// never Esc's fallback). A key that is up again in the same frame was
+    /// a tap (#3313).
+    pub(crate) fn note_drop_hold(
+        &mut self,
+        ctx: &Context,
+        key: Key,
+        before: Option<ActiveTask>,
+        suspends: bool,
+    ) {
+        if !suspends || !self.input_preferences.key_toggles || already_up(ctx, key) {
             return;
         }
         let Some(ActiveTask::Live(tool)) = before else {

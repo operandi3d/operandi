@@ -37,10 +37,29 @@ pub(crate) struct KeyHold {
     pub(crate) released: bool,
 }
 
+/// Whether `key`, pressed this frame, is already up again: a quick tap (or
+/// any tap in a slow frame) can press and release it within one frame. The
+/// last event decides, so letting go and pressing again is still a press.
+/// The window losing focus counts as letting go.
+pub(crate) fn already_up(ctx: &Context, key: Key) -> bool {
+    ctx.input(|i| {
+        i.events.iter().rev().find_map(|e| match e {
+            Event::Key {
+                key: k, pressed, ..
+            } if *k == key => Some(!pressed),
+            Event::WindowFocused(false) => Some(true),
+            _ => None,
+        })
+    })
+    .unwrap_or(false)
+}
+
 impl Operandi {
     /// After a key ran its binding: start a hold when it turned a tool on.
-    pub(crate) fn note_key_hold(&mut self, key: Key, before: Option<ActiveTask>) {
-        if !self.input_preferences.key_toggles {
+    /// A key that is up again in the same frame was a tap (#3313): its
+    /// release has gone by, so a hold would never end.
+    pub(crate) fn note_key_hold(&mut self, ctx: &Context, key: Key, before: Option<ActiveTask>) {
+        if !self.input_preferences.key_toggles || already_up(ctx, key) {
             return;
         }
         let after = self.editor.session.active_task();
