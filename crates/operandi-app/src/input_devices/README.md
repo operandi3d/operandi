@@ -19,6 +19,7 @@ shortcut text, pen tablets (pressure, tilt), and 3D mice (SpaceMouse).
 - `tap_hold.rs`: whether a key with a hold was tapped or held, and what
   each does (tap Space for Tool Properties, hold it for the toolbox).
 - `window_menu_key.rs`: Windows: keeps Alt+Space from opening the window menu.
+- `pen_button.rs`: Windows: the pen's side button is the right mouse button.
 - `space_tap.rs`: what a tap of such a key runs.
 - `lasso_partial_key.rs`: 8, tapped or held, for Lasso Partial.
 - `tablet.rs`: pen tablet input.

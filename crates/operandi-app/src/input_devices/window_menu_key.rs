@@ -25,7 +25,8 @@ fn opens_window_menu(message: u32, key: usize) -> bool {
     message == ALT_KEY_DOWN && key == SPACE
 }
 
-/// The event loop hook that keeps the window menu shut.
+/// The event loop hook that keeps the window menu shut. winit takes only
+/// one hook, so it also reads the pen's side button (pen_button.rs).
 #[cfg(target_os = "windows")]
 pub(crate) fn hook() -> eframe::EventLoopBuilderHook {
     use egui_winit::winit::platform::windows::EventLoopBuilderExtWindows;
@@ -36,6 +37,7 @@ pub(crate) fn hook() -> eframe::EventLoopBuilderHook {
             // SAFETY: winit passes a pointer to the MSG it just took off
             // the queue, valid and not changed during this call.
             let (kind, key) = unsafe { ((*message).message, (*message).wParam) };
+            super::pen_button::note(kind, key);
             if !opens_window_menu(kind, key) {
                 return false;
             }
