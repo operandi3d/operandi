@@ -40,7 +40,7 @@ impl Operandi {
             self.status = "Activate Bridge first".into();
             return;
         };
-        let current = session.requested;
+        let current = session.requested.clone();
         if let Some(why) = refused_option(name) {
             self.status = why.into();
             return;
@@ -56,6 +56,11 @@ impl Operandi {
             "continuous",
             "closeloop",
             "connect",
+            "profile",
+            "inset",
+            "aspect",
+            "reversex",
+            "reversey",
         ]
         .contains(&name)
         {
@@ -63,22 +68,14 @@ impl Operandi {
             return;
         }
         if value == "?" && !legacy {
-            self.status = match name {
-                "segments" => current.segments.to_string(),
-                "twist" => current.twist.to_string(),
-                "mode" => format!("{:?}", current.mode).to_ascii_lowercase(),
-                "remove" => (current.remove as u8).to_string(),
-                "flip" => (current.flip as u8).to_string(),
-                "orient" => (current.reverse as u8).to_string(),
-                "continuous" => (current.continuous as u8).to_string(),
-                "closeloop" => (current.close as u8).to_string(),
-                "connect" => (current.connect as u8).to_string(),
-                _ => current.tension.to_string(),
-            };
+            self.status = bridge_value(name, &current);
             return;
         }
         let parsed = (|| -> Result<BridgeParameters> {
-            let mut p = current;
+            if let Some(why) = needs_profile(name, &current) {
+                return Err(why.into());
+            }
+            let mut p = current.clone();
             match name {
                 "segments" => {
                     p.segments = BridgeParameters::segments_field(numeric::parse_quantity(
@@ -107,6 +104,8 @@ impl Operandi {
                         _ => return Err("Bridge Mode: Linear, Curve or Smooth".into()),
                     }
                 }
+                "profile" => p.profile.shape = self.bridge_profile_named(value)?,
+                "inset" => p.inset = numeric::parse_quantity(value, numeric::Quantity::Distance)?,
                 _ => {
                     let v = match value.to_ascii_lowercase().as_str() {
                         "1" | "true" | "on" => true,
@@ -119,12 +118,15 @@ impl Operandi {
                         "continuous" => p.continuous = v,
                         "closeloop" => p.close = v,
                         "connect" => p.connect = v,
+                        "aspect" => p.profile.keep_aspect = v,
+                        "reversex" => p.profile.reverse_direction = v,
+                        "reversey" => p.profile.reverse_inset = v,
                         _ => p.reverse = v,
                     }
                 }
             }
             let mut staged = self.editor.clone();
-            staged.dispatch(Command::ConfigureBridge(p))?;
+            staged.dispatch(Command::ConfigureBridge(p.clone()))?;
             Ok(p)
         })();
         let p = match parsed {
@@ -137,7 +139,9 @@ impl Operandi {
         if !self.confirm_fields() {
             return;
         }
-        let mut accepted = self.editor.session.bridge.as_ref().unwrap().requested;
+        let mut accepted = (self.editor.session.bridge.as_ref().unwrap())
+            .requested
+            .clone();
         match name {
             "segments" => accepted.segments = p.segments,
             "twist" => accepted.twist = p.twist,
@@ -148,15 +152,18 @@ impl Operandi {
             "continuous" => accepted.continuous = p.continuous,
             "closeloop" => accepted.close = p.close,
             "connect" => accepted.connect = p.connect,
+            "profile" | "aspect" | "reversex" | "reversey" => accepted.profile = p.profile,
+            "inset" => accepted.inset = p.inset,
             _ => accepted.tension = p.tension,
         }
-        match self.editor.dispatch(Command::ConfigureBridge(accepted)) {
+        match (self.editor).dispatch(Command::ConfigureBridge(accepted.clone())) {
             Ok(()) => {
                 match name {
                     "segments" => {
                         self.sync_numeric_value("bri_segments", accepted.segments as f64, "")
                     }
                     "twist" => self.sync_numeric_value("bri_twist", accepted.twist as f64, ""),
+                    "inset" => self.sync_numeric_value("bri_inset", accepted.inset, " m"),
                     "tension" => {
                         self.sync_numeric_value("bri_tension", accepted.tension * 100., "%")
                     }
@@ -182,7 +189,8 @@ impl Operandi {
             .bridge
             .as_ref()
             .ok_or("Arm Bridge first")?
-            .requested;
+            .requested
+            .clone();
         if let Some((r, parameters, result)) = &self.bridge_ui.eligibility
             && *r == self.editor.revision
             && *parameters == p
@@ -206,7 +214,8 @@ impl Operandi {
             .bridge
             .as_ref()
             .ok_or("Arm Bridge first")?
-            .requested;
+            .requested
+            .clone();
         let rev = self.editor.revision;
         if let Some((r, parameters, result)) = &self.bridge_ui.eligibility
             && *r == rev
@@ -214,17 +223,42 @@ impl Operandi {
         {
             return result.clone();
         }
-        let result = self.bridge_candidate(p);
+        let result = self.bridge_candidate(p.clone());
         self.bridge_ui.eligibility = Some((rev, p, result.clone()));
         result
+    }
+}
+
+/// What `tool.attr edge.bridge <name> ?` answers.
+fn bridge_value(name: &str, current: &BridgeParameters) -> String {
+    match name {
+        "segments" => current.segments.to_string(),
+        "twist" => current.twist.to_string(),
+        "mode" => format!("{:?}", current.mode).to_ascii_lowercase(),
+        "remove" => (current.remove as u8).to_string(),
+        "flip" => (current.flip as u8).to_string(),
+        "orient" => (current.reverse as u8).to_string(),
+        "continuous" => (current.continuous as u8).to_string(),
+        "closeloop" => (current.close as u8).to_string(),
+        "connect" => (current.connect as u8).to_string(),
+        "profile" => (current.profile.shape.as_ref()).map_or("none".into(), |p| p.key()),
+        "inset" => current.inset.to_string(),
+        "aspect" => (current.profile.keep_aspect as u8).to_string(),
+        "reversex" => (current.profile.reverse_direction as u8).to_string(),
+        "reversey" => (current.profile.reverse_inset as u8).to_string(),
+        _ => current.tension.to_string(),
     }
 }
 
 /// Why Close Bridges greys out with Continuous Bridges off.
 const CLOSE_NEEDS_CONTINUOUS: &str = "Close Bridges joins the last section back to the first of a continuous chain; turn Continuous Bridges on";
 /// Why the profile options grey out (BR2-01).
-const NEEDS_PROFILE: &str = "Only with a profile chosen";
-const NO_PROFILES: &str = "Bridge profiles aren't available yet";
+const NEEDS_PROFILE: &str = "Pick a profile first";
+/// Why Inset greys out with a profile (BRP-05).
+const ASPECT_SETS_DEPTH: &str =
+    "Keep Aspect sets the depth from the profile; turn it off to set Inset";
+/// Why Mode and Tension grey out (BRP-08).
+const PROFILE_SHAPES_IT: &str = "The profile sets the bridge's shape; pick None to use this";
 /// Why Automatic and Steps grey out (BR2-01, provisional).
 const NEEDS_GUIDE: &str = "Only with a guide curve";
 
@@ -237,13 +271,21 @@ fn p_continuous(app: &Operandi) -> bool {
         .is_none_or(|s| s.requested.continuous)
 }
 
-/// Bridge options the reference refuses without a profile or guide curve
+/// Why a profile option can't be set now, as the panel greys it.
+fn needs_profile(name: &str, p: &BridgeParameters) -> Option<&'static str> {
+    match name {
+        "inset" | "reversex" | "reversey" | "aspect" if !p.profile.active() => Some(NEEDS_PROFILE),
+        "inset" if p.profile.keep_aspect => Some(ASPECT_SETS_DEPTH),
+        "mode" | "tension" if p.profile.active() => Some(PROFILE_SHAPES_IT),
+        _ => None,
+    }
+}
+
+/// Bridge options the reference refuses without a guide curve
 /// (BR2-01): `tool.attr` says why and changes nothing.
 fn refused_option(name: &str) -> Option<&'static str> {
     match name {
-        "inset" | "reversex" | "reversey" | "aspect" | "array" => {
-            Some("Bridge: that option needs a profile, and profiles aren't available yet")
-        }
+        "array" => Some("Bridge: that option isn't available yet"),
         "autostep" | "steps" | "guidecurve" => {
             Some("Bridge: that option needs a guide curve, and guide curves aren't available yet")
         }
@@ -263,12 +305,13 @@ impl ToolFields for BridgeFields {
     const HAUL_PANEL: Option<crate::haul_view::Panel> = Some(crate::haul_view::Panel::Bridge);
     type P = BridgeParameters;
     fn params(app: &Operandi) -> Option<BridgeParameters> {
-        app.editor.session.bridge.as_ref().map(|s| s.requested)
+        (app.editor.session.bridge.as_ref()).map(|s| s.requested.clone())
     }
-    fn form(app: &Operandi, _: &BridgeParameters) -> ToolForm<BridgeParameters> {
+    fn form(app: &Operandi, p: &BridgeParameters) -> ToolForm<BridgeParameters> {
         let mut f = ToolForm::new();
         let later = |label: &str, value: &str, why: &str| tf::unbuilt(label, value, why);
         let edges = app.editor.scene.selection.mode == Mode::Edge;
+        let profiled = p.profile.active();
         f.title("Bridge")
             .field(tf::number(
                 "bri_segments",
@@ -293,17 +336,20 @@ impl ToolFields for BridgeFields {
                 )
                 .suffix(""),
             )
-            .field(tf::choice(
-                "bridge-mode",
-                "Mode",
-                &[
-                    (BridgeMode::Linear, "Linear"),
-                    (BridgeMode::Curve, "Curve"),
-                    (BridgeMode::Smooth, "Smooth"),
-                ],
-                |p: &BridgeParameters| p.mode,
-                |p, m| p.mode = m,
-            ))
+            .field(
+                tf::choice(
+                    "bridge-mode",
+                    "Mode",
+                    &[
+                        (BridgeMode::Linear, "Linear"),
+                        (BridgeMode::Curve, "Curve"),
+                        (BridgeMode::Smooth, "Smooth"),
+                    ],
+                    |p: &BridgeParameters| p.mode,
+                    |p, m| p.mode = m,
+                )
+                .enabled_if(!profiled, PROFILE_SHAPES_IT),
+            )
             // UIC-92: in Edge mode these three grey out in place. An edge
             // bridge has no source polygons to remove, and it always faces
             // like the polygons it joins, so flipping or reversing it would
@@ -364,26 +410,24 @@ impl ToolFields for BridgeFields {
                 )
                 .enabled_if(p_continuous(app), CLOSE_NEEDS_CONTINUOUS),
             )
-            .field(tf::percent(
-                "bri_tension",
-                "Tension",
-                "%",
-                |p: &BridgeParameters| p.tension,
-                |p, v| {
-                    p.tension = v / 100.;
-                    Ok(())
-                },
-            ))
-            .separator()
-            // BR2-01: profile options are refused without a profile, and
-            // Automatic/Steps only act with a guide curve (UIC-117 greys
-            // them with the reason).
-            .push(later("Profile", "(none)", NO_PROFILES))
-            .push(later("Inset", "0 m", NEEDS_PROFILE))
-            .push(later("Reverse Inset", "off", NEEDS_PROFILE))
-            .push(later("Reverse Profile", "off", NEEDS_PROFILE))
-            .push(later("Keep Aspect", "on", NEEDS_PROFILE))
-            .push(later("Automatic", "off", NEEDS_GUIDE))
+            .field(
+                tf::percent(
+                    "bri_tension",
+                    "Tension",
+                    "%",
+                    |p: &BridgeParameters| p.tension,
+                    |p, v| {
+                        p.tension = v / 100.;
+                        Ok(())
+                    },
+                )
+                .enabled_if(!profiled, PROFILE_SHAPES_IT),
+            )
+            .separator();
+        profile_fields(app, p, &mut f);
+        // BR2-01: Automatic and Steps only act with a guide curve (UIC-117
+        // greys them with the reason).
+        f.push(later("Automatic", "off", NEEDS_GUIDE))
             .push(later("Steps", "10", NEEDS_GUIDE))
             .push(later(
                 "Make UVs",
@@ -430,6 +474,99 @@ impl ToolFields for BridgeFields {
         app.editor.dispatch(Command::ConfigureBridge(p))?;
         app.bridge_ui.eligibility = None;
         Ok(())
+    }
+}
+
+/// The profile rows (BRP-01..11; PR-10, PR-12): the switches grey until a
+/// profile is picked.
+fn profile_fields(app: &Operandi, p: &BridgeParameters, f: &mut ToolForm<BridgeParameters>) {
+    let profiled = p.profile.active();
+    let choices = bridge_profiles(app);
+    f.field(
+        tf::choice(
+            "bridge-profile",
+            "Profile",
+            &choices
+                .iter()
+                .map(|(shape, name)| (shape.clone(), name.as_str()))
+                .collect::<Vec<_>>(),
+            |p: &BridgeParameters| p.profile.shape.clone(),
+            |p, shape| p.profile.shape = shape,
+        )
+        .tip("Shape the bridge with a profile: each of its points makes one ring. Profiles whose two ends are at different heights aren't offered yet"),
+    )
+    .field(
+        tf::number(
+            "bri_inset",
+            "Inset",
+            Unit::Distance,
+            |p: &BridgeParameters| p.inset,
+            |p, v| {
+                if !v.is_finite() {
+                    return Err("must be a number".into());
+                }
+                p.inset = v;
+                Ok(())
+            },
+        )
+        .enabled_if(
+            profiled && !p.profile.keep_aspect,
+            if profiled { ASPECT_SETS_DEPTH } else { NEEDS_PROFILE },
+        )
+        .tip("How deep the profile goes; negative pushes it outward. It grows quickly with the bridge's length"),
+    )
+    .field(
+        tf::check(
+            "bri_reverse_inset",
+            "Reverse Inset",
+            |p: &BridgeParameters| p.profile.reverse_inset,
+            |p, on| p.profile.reverse_inset = on,
+        )
+        .enabled_if(profiled, NEEDS_PROFILE)
+        .tip("Push the profile outward instead of inward"),
+    )
+    .field(
+        tf::check(
+            "bri_reverse_profile",
+            "Reverse Profile",
+            |p: &BridgeParameters| p.profile.reverse_direction,
+            |p, on| p.profile.reverse_direction = on,
+        )
+        .enabled_if(profiled, NEEDS_PROFILE)
+        .tip("Run the profile from the other end of the bridge"),
+    )
+    .field(
+        tf::check(
+            "bri_aspect",
+            "Keep Aspect",
+            |p: &BridgeParameters| p.profile.keep_aspect,
+            |p, on| p.profile.keep_aspect = on,
+        )
+        .enabled_if(profiled, NEEDS_PROFILE)
+        .tip("Keep the profile's own proportions: its depth follows the bridge's length"),
+    );
+}
+
+/// None, then the 1D profiles Bridge can use.
+fn bridge_profiles(app: &Operandi) -> Vec<(Option<operandi_core::Profile>, String)> {
+    let mut all = crate::profile_library::profile_choices(&app.profile_library.user);
+    all.retain(|(p, _)| p.as_ref().is_none_or(BridgeParameters::takes_profile));
+    all
+}
+
+impl Operandi {
+    /// The profile a command names: a built-in's slug, `user:<file name>`
+    /// or `none`.
+    fn bridge_profile_named(&self, name: &str) -> Result<Option<operandi_core::Profile>> {
+        if name.eq_ignore_ascii_case("none") {
+            return Ok(None);
+        }
+        bridge_profiles(self)
+            .into_iter()
+            .filter_map(|(p, _)| p)
+            .find(|p| p.key().eq_ignore_ascii_case(name))
+            .map(Some)
+            .ok_or_else(|| format!("Bridge has no profile named {name}"))
     }
 }
 
@@ -737,7 +874,7 @@ mod tests {
             a.execute(input);
             assert_eq!(a.fields[key], expected, "{input}");
             assert_eq!(a.confirmed_fields[key], expected, "{input}");
-            let p = a.editor.session.bridge.as_ref().unwrap().requested;
+            let p = a.editor.session.bridge.as_ref().unwrap().requested.clone();
             assert!(a.confirm_fields());
             assert_eq!(a.editor.session.bridge.as_ref().unwrap().requested, p);
         }
@@ -793,15 +930,15 @@ mod tests {
                 assert_eq!(a.status, expected, "{property} {input}");
             }
         }
-        let p = a.editor.session.bridge.as_ref().unwrap().requested;
+        let p = a.editor.session.bridge.as_ref().unwrap().requested.clone();
         assert!(p.continuous && p.close && p.connect);
-        for attr in ["inset 0.1", "aspect 0", "reversex 1", "steps 5", "uvs 1"] {
+        for attr in ["array 1", "steps 5", "uvs 1"] {
             a.execute(&format!("tool.attr edge.bridge {attr}"));
             assert!(a.status.contains("available yet"), "{attr}: {}", a.status);
             assert_eq!(a.editor.session.bridge.as_ref().unwrap().requested, p);
         }
         let greyed = |a: &Operandi| -> Vec<String> {
-            let p = a.editor.session.bridge.as_ref().unwrap().requested;
+            let p = a.editor.session.bridge.as_ref().unwrap().requested.clone();
             BridgeFields::form(a, &p)
                 .fields()
                 .iter()
@@ -812,6 +949,54 @@ mod tests {
         assert!(!greyed(&a).contains(&"Close Bridges".to_string()));
         a.execute("tool.attr edge.bridge continuous off");
         assert!(greyed(&a).contains(&"Close Bridges".to_string()));
+    }
+
+    /// BRP-01..11 (#3276): the profile options grey until a profile is
+    /// picked, which then greys Mode, Tension and (Keep Aspect) Inset; the
+    /// commands follow the panel.
+    #[test]
+    fn profile_options_follow_the_picked_profile() {
+        let mut a = app();
+        let greyed = |a: &Operandi| -> Vec<String> {
+            let p = BridgeFields::params(a).unwrap();
+            BridgeFields::form(a, &p)
+                .fields()
+                .iter()
+                .filter(|f| f.disabled_tip.is_some())
+                .map(|f| f.row.label.clone())
+                .collect()
+        };
+        let set =
+            |a: &mut Operandi, text: &str| a.execute(&format!("tool.attr edge.bridge {text}"));
+        let has =
+            |list: &[String], names: &[&str]| names.iter().all(|n| list.iter().any(|l| l == n));
+        let switches = ["Inset", "Reverse Inset", "Reverse Profile", "Keep Aspect"];
+        assert!(has(&greyed(&a), &switches), "{:?}", greyed(&a));
+        let plain = BridgeFields::params(&a).unwrap();
+        set(&mut a, "reversex on");
+        assert_eq!(a.status, NEEDS_PROFILE);
+        // A shape whose ends aren't level isn't offered.
+        set(&mut a, "profile round");
+        assert!(a.status.contains("no profile named"), "{}", a.status);
+        assert_eq!(BridgeFields::params(&a).unwrap(), plain);
+
+        set(&mut a, "profile v-groove");
+        set(&mut a, "profile ?");
+        assert_eq!(a.status, "v-groove");
+        let now = greyed(&a);
+        assert!(has(&now, &["Mode", "Tension", "Inset"]), "{now:?}");
+        assert!(!now.iter().any(|l| switches[1..].contains(&l.as_str())));
+        set(&mut a, "inset 0.1");
+        assert_eq!(a.status, ASPECT_SETS_DEPTH);
+        set(&mut a, "aspect off");
+        set(&mut a, "inset 0.1");
+        set(&mut a, "reversex on");
+        set(&mut a, "reversey on");
+        let p = BridgeFields::params(&a).unwrap();
+        assert!(!p.profile.keep_aspect && p.profile.reverse_direction && p.profile.reverse_inset);
+        assert_eq!(p.inset, 0.1);
+        set(&mut a, "profile none");
+        assert!(!greyed(&a).contains(&"Mode".to_string()));
     }
 
     #[test]
@@ -929,7 +1114,7 @@ mod tests {
         a.editor.history.undo.clear();
         a.execute("Bridge");
         assert!(a.bridge_panel_eligibility().is_ok());
-        let p = a.editor.session.bridge.as_ref().unwrap().requested;
+        let p = a.editor.session.bridge.as_ref().unwrap().requested.clone();
         let form = BridgeFields::form(&a, &p);
         let greyed: Vec<&str> = form
             .fields()

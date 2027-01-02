@@ -104,7 +104,7 @@ fn bridge_two_same_facing_clusters_into_a_handle() {
         segments: 4,
         ..Default::default()
     };
-    let out = bridge_geometry(&mesh, &[0, 1, 3, 4], p).unwrap();
+    let out = bridge_geometry(&mesh, &[0, 1, 3, 4], p.clone()).unwrap();
     out.mesh.validate().unwrap();
     // Sections removed (Remove Polygons default); 6 loop edges x 4 segments.
     assert_eq!(out.mesh.faces.len(), 1 + 6 * 4);

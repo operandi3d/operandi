@@ -279,8 +279,8 @@ fn refusals_leave_the_scene_as_it_was() {
     let m = gap_runs();
     let p = BridgeParameters::default();
     // One run, a shared point, a branch.
-    assert!(edge_bridge(&m, &[(2, 5), (5, 8)], p).is_err());
-    assert!(edge_bridge(&m, &[(2, 5), (5, 8), (4, 5), (9, 12)], p).is_err());
+    assert!(edge_bridge(&m, &[(2, 5), (5, 8)], p.clone()).is_err());
+    assert!(edge_bridge(&m, &[(2, 5), (5, 8), (4, 5), (9, 12)], p.clone()).is_err());
     // Unequal runs fan out at the shorter one (BR2-06).
     let (fanned, _) = edge_bridge(&m, &[(2, 5), (5, 8), (9, 12)], p).unwrap();
     fanned.validate().unwrap();
