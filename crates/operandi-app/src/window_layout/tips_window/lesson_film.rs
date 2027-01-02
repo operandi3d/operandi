@@ -13,9 +13,10 @@
 //!   is stopped, the lesson waits at step 1.
 use super::lesson::{Detail, Lesson};
 use super::lesson_play::{Demo, Did as Play, Playing};
-use super::lesson_ui::{TEXT_SIZE, text};
+use super::lesson_ui::{PRACTICE, SMALL, TEXT_SIZE, text};
 use super::ui::record;
 use crate::camera::ViewPose;
+use crate::controls::dropdown::ComboBox;
 use crate::window_layout::panel_registry::PanelKind;
 use crate::window_layout::show_where::ShowWhere;
 use crate::*;
@@ -23,6 +24,13 @@ use crate::*;
 /// Words read in a second, and the least a result stays up (seconds).
 const WORDS: f64 = 3.;
 const LEAST: f64 = 2.;
+
+/// The bar with the film's buttons: their height, the room round them, and how
+/// wide the speed and Stop are. Play has the rest.
+const BAR_BUTTON: f32 = 34.;
+const BAR_PAD: f32 = 8.;
+const SPEED: f32 = 56.;
+const STOP: f32 = 48.;
 
 /// How fast a film runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,6 +104,8 @@ pub(super) struct FromPage {
     controls: Vec<Rect>,
     /// What was pressed in a window of the page's own.
     pressed: Pressed,
+    /// The speed menu is open: Esc closes that.
+    menu: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -359,7 +369,7 @@ impl Operandi {
             }
             let pressed = Pressed::of(ctx, &page.controls);
             let changed = self.editor.revision != film.revision;
-            if (pressed.esc || page.pressed.esc) && !asked {
+            if (pressed.esc || page.pressed.esc) && !asked && !page.menu {
                 self.end_film(ctx, &mut on);
                 self.tips.lessons.on = Some(on);
                 return;
@@ -429,44 +439,131 @@ impl Operandi {
                 button(ui, &mut did, "Back to My Scene", tip, Play::Stop);
             });
             self.keep_in_view(ui, on, buttons.response.rect);
+            text(ui, PRACTICE, SMALL, theme::weak_text());
             return did;
         };
-        let buttons = ui.horizontal_wrapped(|ui| {
-            if film.paused {
-                let tip = "Goes on from here";
-                button(ui, &mut did, "Play", tip, Play::Film(Did::Play));
-            } else {
-                let tip = "Holds the film still. So does a click or a key";
-                button(ui, &mut did, "Pause", tip, Play::Film(Did::Pause));
-            }
-            for speed in Speed::ALL {
-                let choice = theme::lit::label(ui, film.speed == speed, speed.label());
-                record(speed.label(), choice.rect);
-                if choice.clicked() {
-                    did = Some(Play::Film(Did::Speed(speed)));
-                }
-            }
-            let tip = "Ends the film. The lesson then waits at its first step";
-            button(ui, &mut did, "Stop", tip, Play::Film(Did::Stop));
-        });
-        let buttons = buttons.response.rect;
-        self.keep_in_view(ui, on, buttons);
+        self.keep_step_in_view(ui, on);
+        let (bar, menu) = player_bar(ui, film, &mut did);
         let shown = ui.clip_rect();
-        let controls = vec![buttons.intersect(shown), steps.intersect(shown)];
+        let mut controls = vec![bar, steps.intersect(shown)];
+        controls.extend(menu);
         let own_window = ui.ctx().viewport_id() != egui::ViewportId::ROOT;
-        self.tips.lessons.film_page = if own_window {
-            FromPage {
-                pressed: Pressed::of(ui.ctx(), &controls),
-                controls: Vec::new(),
-            }
+        let pressed = if own_window {
+            Pressed::of(ui.ctx(), &controls)
         } else {
-            FromPage {
-                pressed: Pressed::default(),
-                controls,
-            }
+            Pressed::default()
+        };
+        self.tips.lessons.film_page = FromPage {
+            pressed,
+            controls: if own_window { Vec::new() } else { controls },
+            menu: menu.is_some(),
         };
         did
     }
+
+    /// Scrolls to the lit step when another one is on, clear of the bar.
+    fn keep_step_in_view(&self, ui: &mut Ui, on: &Playing) {
+        let lines = on.lesson().lines(on.detail);
+        let line = lines.iter().position(|line| on.step() <= line.last);
+        let id = ui.id().with(("lesson step", line.unwrap_or(0)));
+        let Some(row) = ui.ctx().read_response(id).map(|row| row.rect) else {
+            return;
+        };
+        // A row grows once it is lit, so its height counts too.
+        let shows = (on.step(), row.height() as i32);
+        let id = Id::new("lesson film shows");
+        let before = ui.data_mut(|d| {
+            let before = d.get_temp(id);
+            d.insert_temp(id, shows);
+            before
+        });
+        if before != Some(shows) {
+            let mut area = row;
+            area.max.y += bar_height(ui) + BAR_PAD;
+            ui.scroll_to_rect_animation(area, None, egui::style::ScrollAnimation::none());
+        }
+    }
+}
+
+fn note(ui: &Ui) -> std::sync::Arc<Galley> {
+    let (font, width) = (FontId::proportional(SMALL), ui.max_rect().width());
+    let words = PRACTICE.to_owned();
+    ui.painter().layout(words, font, theme::weak_text(), width)
+}
+
+fn bar_height(ui: &Ui) -> f32 {
+    BAR_PAD * 3. + BAR_BUTTON + note(ui).size().y
+}
+
+/// The film's buttons, in a bar that stays at the bottom of the page however
+/// it scrolls. Gives where it is, and its open speed menu.
+fn player_bar(ui: &mut Ui, film: &Film, did: &mut Option<Play>) -> (Rect, Option<Rect>) {
+    let height = bar_height(ui);
+    // The page can scroll its last words clear of the bar.
+    ui.allocate_space(vec2(1., height));
+    let (page, shown) = (ui.max_rect(), ui.clip_rect());
+    let side = page.left() - shown.left();
+    let right = (page.right() + side).min(shown.right());
+    let bar = Rect::from_min_max(
+        pos2(shown.left(), shown.bottom() - height),
+        pos2(right, shown.bottom()),
+    );
+    // Takes what would reach the steps under it.
+    ui.interact(bar, ui.id().with("film bar"), Sense::click_and_drag());
+    ui.painter()
+        .rect_filled(bar, 0., theme::workspace::tab_strip());
+    let edge = Stroke::new(1_f32, theme::border());
+    ui.painter().hline(bar.x_range(), bar.top(), edge);
+
+    let row = Rect::from_min_size(
+        pos2(page.left(), bar.top() + BAR_PAD),
+        vec2(page.width(), BAR_BUTTON),
+    );
+    let words = note(ui);
+    let under = pos2(row.left(), row.bottom() + BAR_PAD);
+    ui.painter().galley(under, words, theme::weak_text());
+    let layout = egui::Layout::left_to_right(Align::Center);
+    let mut ui = ui.new_child(UiBuilder::new().max_rect(row).layout(layout));
+    ui.spacing_mut().item_spacing.x = BAR_PAD;
+    ui.spacing_mut().interact_size.y = BAR_BUTTON;
+
+    let (name, tip, play) = if film.paused {
+        ("Play", "Goes on from here", Did::Play)
+    } else {
+        let tip = "Holds the film still. So does a click or a key";
+        ("Pause", tip, Did::Pause)
+    };
+    let fill = ui.visuals().selection.bg_fill;
+    let ink = ui.visuals().selection.stroke.color;
+    let words = egui::RichText::new(name).size(TEXT_SIZE).color(ink);
+    let size = vec2(row.width() - SPEED - STOP - 2. * BAR_PAD, BAR_BUTTON);
+    let main = ui.add(Button::new(words).fill(fill).min_size(size));
+    record(name, main.rect);
+    if main.on_hover_text(tip).clicked() {
+        *did = Some(Play::Film(play));
+    }
+    let menu = ComboBox::from_id_salt("film speed")
+        .width(SPEED)
+        .selected_text(film.speed.label())
+        .show_ui(&mut ui, |ui| {
+            for speed in Speed::ALL {
+                let choice = ui.selectable_label(film.speed == speed, speed.label());
+                record(speed.label(), choice.rect);
+                if choice.clicked() {
+                    *did = Some(Play::Film(Did::Speed(speed)));
+                }
+            }
+            ui.min_rect().expand(BAR_PAD)
+        });
+    record("speed", menu.response.rect);
+    menu.response.on_hover_text("How fast the film plays");
+    let stop = ui.add(Button::new("Stop").min_size(vec2(STOP, BAR_BUTTON)));
+    record("Stop", stop.rect);
+    let tip = "Ends the film. The lesson then waits at its first step";
+    if stop.on_hover_text(tip).clicked() {
+        *did = Some(Play::Film(Did::Stop));
+    }
+    (bar, menu.inner)
 }
 
 fn button(ui: &mut Ui, did: &mut Option<Play>, name: &'static str, tip: &str, play: Play) {

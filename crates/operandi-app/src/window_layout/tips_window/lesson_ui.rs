@@ -19,7 +19,7 @@ const MARK: f32 = 18.;
 /// A lesson's picture in the list; the file is twice as large.
 pub(super) const PICTURE: Vec2 = vec2(96., 64.);
 const ROUND: f32 = 4.;
-const PRACTICE: &str = "This is a practice scene. Yours is untouched.";
+pub(super) const PRACTICE: &str = "This is a practice scene. Yours is untouched.";
 const FROM_AI: &str = "Written by AI just now, not part of Operandi. It can be wrong.";
 
 impl Operandi {
@@ -182,9 +182,7 @@ impl Operandi {
         did = did.or(self.lesson_lines(ui, lesson, detail, on.step(), here, film));
         if here && (film || on.watched) {
             let steps = Rect::from_min_max(top, pos2(ui.max_rect().right(), ui.cursor().top()));
-            did = did.or(self.film_page(ui, on, steps));
-            text(ui, PRACTICE, SMALL, theme::weak_text());
-            return did;
+            return did.or(self.film_page(ui, on, steps));
         }
         let hint = on
             .hint
@@ -384,7 +382,7 @@ impl Operandi {
     }
 }
 
-const SMALL: f32 = 13.;
+pub(super) const SMALL: f32 = 13.;
 /// What a step's row is called in `RECTS`.
 pub(super) const STEP_ROW: &str = "step";
 

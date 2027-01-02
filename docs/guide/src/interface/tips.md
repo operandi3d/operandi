@@ -67,7 +67,7 @@ window, and its result stays up long enough to read the step.
 - **Pause** holds everything still, and **Play** goes on from there. A click
   anywhere else or a key pauses it too, and changes nothing in the scene. So does
   going to another scene.
-- **0.5x**, **1x** and **2x** set the speed.
+- The menu beside it sets the speed: **0.5x**, **1x** or **2x**.
 - A click on a step in the list goes to the start of that step.
 - **Stop** or Esc ends the film, and the lesson waits at its first step.
 

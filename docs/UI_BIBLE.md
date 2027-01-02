@@ -1358,8 +1358,10 @@ Added 2026-11-14, the maintainer's OK.
   that no longer fits the version leaves the list.
   **Watch**, beside Start Lesson in the list, plays the whole lesson once as a
   film in the practice scene: each step is lit, shown as Show Me does, and its
-  result stays up for as long as the step takes to read. Its buttons are
-  **Pause** or **Play**, **0.5x**, **1x** and **2x**, and **Stop**. Pause holds
+  result stays up for as long as the step takes to read. Its buttons are in a bar
+  fixed at the bottom of the page: a large **Pause** or **Play** in the accent
+  colour (exception to UIC-01), the speed as a menu (**0.5x**, **1x**, **2x**), and
+  **Stop** at the edge. Pause holds
   everything still, the drawn pointer and the camera too. A click outside those
   buttons, or any key but Esc, pauses it as well and changes nothing in the scene;
   so does going to another scene. A click on a step goes there. Esc (exception to

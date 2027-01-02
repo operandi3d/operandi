@@ -225,7 +225,9 @@ fn every_speed_ends_with_the_same_mesh() {
     let mut ends = Vec::new();
     for speed in ["0.5x", "1x", "2x"] {
         let mut t = Test::bevel();
+        t.click("speed");
         t.click(speed);
+        assert!(t.rect(speed).is_none(), "the menu closed");
         assert!(!t.paused(), "its own button");
         let mut frames = 0;
         let left = |t: &Test| t.on().demo.as_ref().unwrap().lines.len();
@@ -300,6 +302,46 @@ fn a_click_or_a_key_pauses_and_changes_nothing() {
                 "step {step}, {act}"
             );
             assert_eq!(t.a.camera.pose(), camera, "step {step}, {act}");
+        }
+    }
+}
+
+/// The bar stays at the bottom and the lit step clear of it, in any size.
+#[test]
+fn the_bar_fits_and_stays_at_the_bottom() {
+    let mut a = box_app();
+    a.start_this_lesson(0);
+    let ctx = Context::default();
+    theme::install(&ctx);
+    a.do_film(&ctx, Did::Again);
+    for size in [vec2(200., 900.), vec2(240., 300.), vec2(340., 470.)] {
+        let area = Rect::from_min_size(Pos2::ZERO, size);
+        for step in [0, 4, 1] {
+            a.do_film(&ctx, Did::Jump(step));
+            for _ in 0..6 {
+                let input = RawInput {
+                    screen_rect: Some(area),
+                    ..Default::default()
+                };
+                let _ = ctx.run(input, |ctx| {
+                    let panel = CentralPanel::default().frame(Frame::NONE);
+                    panel.show(ctx, |ui| a.tips_panel(ui, area));
+                });
+            }
+            let rects = RECTS.with(|r| r.borrow().clone());
+            let named = |name: &str| rects.iter().find(|(n, _)| *n == name).unwrap().1;
+            let bar = ["Pause", "speed", "Stop"].map(named);
+            for rect in bar {
+                assert!(area.contains_rect(rect), "{size}: {rect}");
+                assert!(area.bottom() - rect.bottom() < 60., "{size}: {rect}");
+            }
+            assert!(bar[0].right() < bar[1].left() && bar[1].right() < bar[2].left());
+            let mut rows = rects.iter().filter(|(n, _)| *n == STEP_ROW);
+            let lit = rows.nth(step).unwrap().1;
+            assert!(
+                lit.top() >= 0. && lit.bottom() <= bar[0].top(),
+                "{size}, step {step}: {lit}"
+            );
         }
     }
 }
