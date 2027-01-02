@@ -1,7 +1,7 @@
 //! A light's Shadow Color (SHC-01..14): which copies a light becomes, and
 //! renders of a floor under a plate against the measured numbers.
 use super::*;
-use operandi_core::camera_light::{LightLayer, LightSettings, Volumetrics};
+use operandi_core::camera_light::{LightLayer, LightSettings};
 use operandi_core::scene::Transform;
 
 const TINT: [f64; 3] = [0.5, 0.25, 0.1];
@@ -91,6 +91,7 @@ fn lights_left_out_keep_their_look_and_say_so() {
 #[cfg(feature = "cycles")]
 mod renders {
     use super::*;
+    use operandi_core::camera_light::Volumetrics;
     use operandi_core::mesh::Mesh;
 
     /// A floor of Diffuse Amount 0.8, and a plate 1 m above its left half.
@@ -111,6 +112,10 @@ mod renders {
     }
 
     const SIZE: usize = 48;
+    const SAMPLES: u32 = 256;
+    /// For a Shadow Color brighter than the light, whose copies cancel out
+    /// where it is lit only on average (5 % off at 64 samples).
+    const BRIGHT_SAMPLES: u32 = 4096;
 
     fn slab(center: DVec3, size: DVec3) -> Mesh {
         Mesh::box_mesh(center, size, 1).unwrap()
@@ -224,7 +229,7 @@ mod renders {
             lights,
             plate: true,
             clear: 0.0,
-            samples: 64,
+            samples: SAMPLES,
         }
     }
 
@@ -239,7 +244,11 @@ mod renders {
             (white, [2.0, 3.0, 0.0], [1.07812, 1.61719, 0.0]),
             (orange, TINT, [0.26953, 0.13477, 0.05273]),
         ] {
-            let seen = render_floor(&under(vec![sun(light, color)]));
+            let mut setup = under(vec![sun(light, color)]);
+            if color[0] > light[0] {
+                setup.samples = BRIGHT_SAMPLES;
+            }
+            let seen = render_floor(&setup);
             let what = format!("light {light:?}, Shadow Color {color:?}");
             close(seen.shadow, shadow, 0.006, &what);
             close(seen.lit, light.map(|c| c * 0.53906), 0.006, "lit");
@@ -250,7 +259,8 @@ mod renders {
         ]);
         close(render_floor(&two).shadow, [0.27, 0.0, 0.27], 0.01, "two");
         let mut half = under(vec![sun([1.0; 3], TINT)]);
-        half.clear = 0.5;
+        // The plate has two faces: half the light gets through both.
+        half.clear = 0.5f64.sqrt();
         close(
             render_floor(&half).shadow,
             [0.4043, 0.33594, 0.29688],

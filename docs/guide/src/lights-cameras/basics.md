@@ -92,8 +92,9 @@ light has its own, and you can key it like **Affect Diffuse**.
 - Cycles can't tint the shadows of a **Cylinder Light**, **Dome Light** or
   **Mesh Light**, so the row isn't there for them. A spot with an image keeps
   black shadows.
-- A light that is **Visible to Reflection** or **Visible to Refraction** needs
-  more **Samples** with a **Shadow Color**.
+- Use more **Samples** if the picture gets grainy. That happens with a
+  **Shadow Color** brighter than the light, or a light that is **Visible to
+  Reflection** or **Visible to Refraction**.
 
 The 3D view draws every shadow black. Some renderer kits tint shadows too. With
 one that doesn't, the row isn't there, and the light keeps its color for when
