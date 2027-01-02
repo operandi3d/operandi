@@ -638,7 +638,7 @@ fn pushing_through_leaves_a_hole() {
                 .mesh
                 .faces
                 .iter()
-                .filter(|f| f.material == "painted".into());
+                .filter(|f| f.material == m.faces[top as usize].material);
             assert_eq!(walls.count(), 4);
             assert_eq!(r.faces, Some(vec![]));
             assert_eq!(counts(&run(-0.5).mesh), (60, 58), "{mode:?} {target:?}");
