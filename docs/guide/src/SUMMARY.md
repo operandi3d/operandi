@@ -221,6 +221,7 @@
 - [Materials](materials/basics.md)
     - [Clone brush](materials/clone-brush.md)
     - [How materials are saved](materials/how-materials-are-saved.md)
+    - [Material graphs](materials/material-graphs.md)
     - [Online libraries](materials/online-libraries.md)
     - [Preset Browser layouts](materials/preset-browser-layouts.md)
 - [Lights and cameras](lights-cameras/basics.md)
