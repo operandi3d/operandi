@@ -173,19 +173,76 @@ fn hex() -> Mesh {
     m
 }
 
-/// A six-sided polygon is cut between the middles of its first side and the
-/// one opposite.
+/// Flat polygon with `n` sides, its first corner `later` places on.
+fn flat(n: usize, later: usize) -> Mesh {
+    let mut m = Mesh::default();
+    for i in 0..n {
+        let (z, x) = (i as f64 / n as f64 * -std::f64::consts::TAU).sin_cos();
+        m.vertices.push(dvec3(x, 0., z));
+    }
+    m.faces = vec![Face {
+        vertices: (0..n).map(|i| ((i + later) % n) as u32).collect(),
+        ..sheet().faces[0].clone()
+    }]
+    .into();
+    m.validate().unwrap();
+    m
+}
+
+/// The cut joins the middles of the first side and side number 1 + half the
+/// number of sides, rounded down, whatever corner comes first.
 #[test]
-fn split_cuts_six_sides() {
+fn split_follows_the_corner_order_on_any_polygon() {
+    for (n, other) in [(3, 2), (4, 3), (5, 3), (6, 4), (7, 4)] {
+        for later in 0..n {
+            let m = flat(n, later);
+            let ring = &m.faces[0].vertices;
+            let middle = |side: usize| {
+                let at = |i: usize| m.vertices[ring[i % n] as usize];
+                (at(side - 1) + at(side)) / 2.
+            };
+            let split = PolyHaulMode::Split;
+            let r = haul(&m, split, HaulTarget::Polygon(0), Default::default());
+            assert_eq!(counts(&r), (n + 2, 2), "{n} {later}");
+            assert!(has(&r, middle(1)) && has(&r, middle(other)), "{n} {later}");
+        }
+    }
     let m = hex();
-    let top = face_at(&m, dvec3(0., 0.5, 0.));
-    let ring = m.faces[top as usize].vertices.clone();
-    let middle = |i: usize| (m.vertices[ring[i] as usize] + m.vertices[ring[i + 1] as usize]) / 2.;
-    let split = PolyHaulMode::Split;
-    let r = haul(&m, split, HaulTarget::Polygon(top), Default::default());
+    let top = HaulTarget::Polygon(face_at(&m, dvec3(0., 0.5, 0.)));
+    let r = haul(&m, PolyHaulMode::Split, top, Default::default());
     assert_eq!(counts(&r), (14, 9));
-    assert!(has(&r, middle(0)) && has(&r, middle(3)));
     assert!(closed(&r));
+}
+
+/// An edge clicked before its polygon: the cut runs from the clicked place to
+/// the same place on the side opposite, on four and six sides.
+#[test]
+fn split_runs_from_a_clicked_edge() {
+    for n in [4, 6] {
+        for first in 0..n {
+            let m = flat(n, 1);
+            let at = |i: usize| m.vertices[i % n];
+            let (a, b) = (first, (first + 1) % n);
+            for (side, position) in [((a, b), 0.77), ((b, a), 0.23)] {
+                let target = HaulTarget::SideThenPolygon {
+                    side: (side.0 as u32, side.1 as u32),
+                    polygon: 0,
+                };
+                let amount = HaulAmount {
+                    position,
+                    ..Default::default()
+                };
+                let r = haul(&m, PolyHaulMode::Split, target, amount);
+                assert_eq!(counts(&r), (n + 2, 2));
+                let half = n / 2;
+                assert!(has(&r, at(a).lerp(at(b), 0.77)), "{n} {first}");
+                let opposite = at(b + half).lerp(at(a + half), 0.77);
+                assert!(has(&r, opposite), "{n} {first}");
+            }
+        }
+    }
+    assert_eq!(side_to_split(&flat(5, 0), 0, (0, 1)), None);
+    assert_eq!(side_to_split(&flat(6, 0), 0, (0, 2)), None);
 }
 
 /// Two corners of one polygon get an edge between them and no new points;
@@ -228,6 +285,14 @@ fn split_is_mirrored_and_one_corner_is_no_edit() {
     let targets = [
         (HaulTarget::Polygon(square), (60, 56)),
         (HaulTarget::Points(a, b), (56, 56)),
+        (
+            HaulTarget::SideThenPolygon {
+                side: (at(S, -S), at(S, S)),
+                polygon: square,
+            },
+            (60, 56),
+        ),
+        (HaulTarget::Edge(at(S, -S), at(S, S)), (56, 54)),
         (
             HaulTarget::Point {
                 point: a,

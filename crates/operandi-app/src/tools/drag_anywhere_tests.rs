@@ -564,6 +564,41 @@ fn poly_haul_split_joins_two_clicked_corners() {
     }
 }
 
+/// Split: an edge, then a polygon that has it, cuts across from the clicked
+/// place. Edges alone do nothing, and another polygon gets its plain cut.
+#[test]
+fn poly_haul_split_cuts_from_a_clicked_edge() {
+    let at = |x: f64, y: f64| DVec3::new(x, y, 0.);
+    let (edge, polygon) = (at(1.25, 1.), at(1.5, 1.5));
+    let level = [at(1.25, 1.), at(1.25, 2.)];
+    let cases = [
+        (vec![edge], (16, 9), None),
+        (vec![edge, at(2., 1.5)], (16, 9), None),
+        (vec![edge, polygon], (18, 10), Some(level)),
+        (vec![at(2., 1.5), edge, polygon], (18, 10), Some(level)),
+        (vec![edge, at(1.5, 2.5)], (18, 10), None),
+    ];
+    for (places, expected, ends) in cases {
+        let mut rig = Rig::new(Mode::Polygon);
+        rig.a.camera.target = DVec3::new(1.5, 1.5, 0.);
+        rig.activate(Tool::PolyHaul);
+        let mut params = rig.params();
+        params.poly_haul_mode = operandi_core::PolyHaulMode::Split;
+        rig.a.run(Command::Preview(params));
+        for &place in &places {
+            let at = rig.a.camera.project(place, rig.a.viewport_rect);
+            rig.drag(at.unwrap().0, Vec2::ZERO);
+        }
+        let mesh = &rig.a.editor.scene.active().unwrap().mesh;
+        let counts = (mesh.vertices.len(), mesh.faces.len());
+        assert_eq!(counts, expected, "{places:?}: {}", rig.a.status);
+        for end in ends.iter().flatten() {
+            let near = |p: &&DVec3| p.distance(*end) < 0.01;
+            assert!(mesh.vertices.iter().any(|p| near(&p)), "{places:?} {end}");
+        }
+    }
+}
+
 #[test]
 fn poly_haul_consecutive_extrusions_add_new_caps() {
     let mut rig = Rig::new(Mode::Polygon);

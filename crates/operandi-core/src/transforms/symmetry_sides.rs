@@ -387,7 +387,8 @@ pub fn mirrored_haul_target(
         Some((mine, theirs))
     };
     match target {
-        HaulTarget::None => None,
+        // Split cuts both sides in one go.
+        HaulTarget::None | HaulTarget::SideThenPolygon { .. } => None,
         HaulTarget::Edge(a, b) => {
             let ends = [mirrored(a)?, mirrored(b)?];
             let mine = own(&ends)?;
