@@ -142,6 +142,7 @@ impl Operandi {
         let found = kit_folder::discover_all(&paths.kits(), paths.bundled_kits().as_deref());
         let mut state = KitState::read(&paths.kit_state());
         state.checked = self.kit_pythons.workers.checked();
+        self.kit_manager.updates.reload(paths, &found, &state);
         let report = kit_import::load(&found, &state);
         kit_import::replace_kit_importers(&paths.kits(), report.importers);
         let mut problems = report.problems;
@@ -330,6 +331,15 @@ impl Operandi {
         let line = self.allow_kit_python(read?)?;
         kit_jobs::push(job(kit, command, &line.label, folder));
         Ok(())
+    }
+
+    /// Whether `line` names a command of a kit whose Python part runs.
+    pub(crate) fn names_kit_python(&self, line: &str) -> bool {
+        let head = line.split_whitespace().next().unwrap_or_default();
+        head.split_once('.').is_some_and(|(kit, name)| {
+            let running = self.kit_pythons.running.get(kit);
+            running.is_some_and(|kit| kit.commands.iter().any(|c| c.name == name))
+        })
     }
 
     /// Reads a line naming a running kit's Python command; `None` when it

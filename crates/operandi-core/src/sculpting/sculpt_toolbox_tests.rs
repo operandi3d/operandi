@@ -177,16 +177,17 @@ fn a_fold_line_digs_down() {
 }
 
 #[test]
-fn clay_builds_to_its_level_and_no_higher() {
-    // Acceptance 4: Level 10 % of a 0.2 m radius stops at 0.02 m.
+fn clay_builds_past_its_level_and_slows_down() {
+    // CLB-03, CLB-06: each dab aims Level above the surface as it is now,
+    // so 400 dabs pass Level (0.02 m) and near 0.35 of the 0.2 m radius.
     let (mut scene, id) = scene_with(grid(N));
     let many: Vec<Dab> = (0..400)
         .map(|k| dab(0.0001 * (k % 2) as f64, 0., 0.))
         .collect();
     let p = stroke(&mut scene, id, setup(SculptBrush::Clay), &many);
     let z = p[at(20, 20)].z;
-    assert!((z - 0.02).abs() < 1e-3, "centre {z}");
-    assert!(p.iter().all(|q| q.z <= 0.02 + 1e-9));
+    assert!(z > 0.05 && z <= 0.07 + 1e-9, "centre {z}");
+    assert!(p.iter().all(|q| q.z <= 0.07 + 1e-9));
     // Level 0 % changes nothing on a flat grid.
     let (mut scene, id) = scene_with(grid(N));
     let mut s0 = setup(SculptBrush::Clay);
@@ -380,7 +381,7 @@ fn emboss_moves_the_pressed_patch_along_its_normals() {
         assert!(s.is_grab());
         s.dab(dab(0., 0., 0.));
         s.dab(dab(0.3, 0., 0.)); // later dabs don't capture more
-        s.emboss_to(dist);
+        s.emboss_to(dist, 1.);
         s.flush(&mut scene);
         let p = points(&scene, id);
         // Offset Amount 25 % × 0.1 m × the centre's weight 1.
@@ -416,7 +417,7 @@ fn move_slide_keeps_points_on_the_surface() {
     st.settings.move_mode = MoveMode::Slide;
     let mut s = Stroke::begin(&scene, &[id], st).unwrap().unwrap();
     s.dab(dab(0., 0., 0.));
-    s.grab_to(DVec3::new(0.05, 0., 0.1));
+    s.grab_to(DVec3::new(0.05, 0., 0.1), 1.);
     s.flush(&mut scene);
     let p = points(&scene, id);
     assert!((p[at(20, 20)].x - 0.05).abs() < 1e-9);

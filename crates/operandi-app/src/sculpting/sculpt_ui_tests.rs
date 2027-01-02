@@ -708,6 +708,107 @@ fn pen_pressure_scales_strength_and_full_pressure_matches_the_mouse() {
     assert!(ramp > light && ramp < full, "{light} < {ramp} < {full}");
 }
 
+/// Every point after a drag at (0.5, 0) with `b`, by the mouse or by a pen
+/// with the given pressure. `setup` runs before the stroke.
+fn pen_points(
+    b: SculptBrush,
+    pen: Option<fn(f32) -> f32>,
+    setup: impl Fn(&mut Operandi),
+) -> Vec<DVec3> {
+    use crate::tablet::{PenTool, Phase, Raw, record};
+    let (mut a, ctx) = app();
+    brush(&mut a, b, 60.);
+    setup(&mut a);
+    let from = a
+        .camera
+        .project(DVec3::new(0.5, 0., 0.), a.viewport_rect)
+        .unwrap()
+        .0;
+    let by = vec2(40., 20.);
+    if let Some(pressure) = pen {
+        pen_stroke(&mut a, &ctx, from, by, 8, pressure, PenTool::Tip);
+    } else {
+        // The platform layer's mouse sample: without it the stroke would
+        // read the last pen's pressure.
+        record(Raw::Mouse {
+            phase: Phase::Down,
+            timestamp: 0.,
+            pos: Some([from.x, from.y]),
+        });
+        stroke(&mut a, &ctx, from, by, 8, Modifiers::NONE);
+    }
+    let points = a.editor.scene.active().unwrap().mesh.vertices.to_vec();
+    assert_eq!(a.editor.history.undo.len(), 1, "one stroke, one undo step");
+    a.execute("app.undo");
+    a.execute("app.redo");
+    let redone = a.editor.scene.active().unwrap().mesh.vertices.to_vec();
+    assert_eq!(points, redone, "undo and redo give back the same points");
+    points
+}
+
+/// `part` of the way from the flat grid to `points`.
+fn part_way(points: &[DVec3], part: f64) -> Vec<DVec3> {
+    let flat = grid().vertices;
+    flat.iter()
+        .zip(points)
+        .map(|(f, p)| *f + (*p - *f) * part)
+        .collect()
+}
+
+fn assert_same_points(a: &[DVec3], b: &[DVec3], case: &str) {
+    assert_eq!(a.len(), b.len());
+    let apart = a.iter().zip(b).map(|(p, q)| p.distance(*q));
+    let furthest = apart.fold(0., f64::max);
+    assert!(furthest < 1e-7, "{case}: {furthest} apart");
+}
+
+/// #3184, PPR-11, PPR-14: Move follows the pen's pressure through the drag,
+/// not the one at the press, and the same with the Nozzle on at its
+/// starting values.
+#[test]
+fn move_follows_pen_pressure_through_the_drag() {
+    let nozzle = |a: &mut Operandi| {
+        a.execute("operandi.paint.nozzle");
+        assert!(a.painting.brush.tips.nozzle_on);
+    };
+    let mouse = pen_points(SculptBrush::Move, None, |_| ());
+    // A light touch for the first half, full pressure for the second: 4
+    // steps of 8 at 0.25 and 4 at 1.
+    let pen: fn(f32) -> f32 = |t| if t <= 0.5 { 0.25 } else { 1. };
+    let want = part_way(&mouse, 0.5 * 0.25 + 0.5);
+    let off = pen_points(SculptBrush::Move, Some(pen), |_| ());
+    assert_same_points(&off, &want, "Nozzle off");
+    let on = pen_points(SculptBrush::Move, Some(pen), nozzle);
+    assert_same_points(&on, &want, "Nozzle on");
+}
+
+/// PPR-Q4: with a Nozzle setting nobody has measured, the pressure at the
+/// press still holds for the stroke.
+#[test]
+fn other_nozzle_settings_keep_the_press_pressure_for_move() {
+    let low = |a: &mut Operandi| {
+        a.execute("operandi.paint.nozzle");
+        a.execute("operandi.paint.tipSet sensitivity:low");
+    };
+    let mouse = pen_points(SculptBrush::Move, None, low);
+    let pen = pen_points(SculptBrush::Move, Some(|t| 0.5 + 0.5 * t), low);
+    // Low squares the pressure.
+    assert_same_points(&pen, &part_way(&mouse, 0.25), "Low");
+}
+
+/// PPR-13: Emboss reads the pen all through the drag too.
+#[test]
+fn emboss_follows_pen_pressure_through_the_drag() {
+    let most = |pen: fn(f32) -> f32| {
+        let points = pen_points(SculptBrush::Emboss, Some(pen), |_| ());
+        points.iter().map(|p| p.z).fold(0., f64::max)
+    };
+    let (light, full) = (most(|_| 0.25), most(|_| 1.));
+    let rising = most(|t| if t <= 0.5 { 0.25 } else { 1. });
+    assert!((light - full * 0.25).abs() < 1e-7, "{light} vs {full}");
+    assert!(rising > full * 0.5 && rising < full, "{rising} vs {full}");
+}
+
 #[test]
 fn the_eraser_end_inverts_or_smooths_as_the_preference_says() {
     use crate::tablet::{EraserAction, PenTool};
@@ -1565,8 +1666,8 @@ fn stroked(
     for k in 1..=SAMPLES {
         let along = 0.6 * k as f64 / SAMPLES as f64;
         stroke.dab(dab(along - 0.3));
-        stroke.grab_to(DVec3::new(along, 0., 0.));
-        stroke.emboss_to(along);
+        stroke.grab_to(DVec3::new(along, 0., 0.), pressure);
+        stroke.emboss_to(along, pressure);
         stroke.flush(&mut scene);
     }
     scene.item(id).unwrap().mesh.vertices.clone()
@@ -1587,8 +1688,9 @@ fn field_live(a: &Operandi, key: &str) -> bool {
 }
 
 /// UIC-92, UIC-117: Offset Amount and Smooth Amount are live exactly when
-/// 1 % and 100 % sculpt differently, for a mouse, a light pen or Shift
-/// (SF-17, SF-19). Shift itself never reads either.
+/// 1 % and 100 % sculpt differently, for a mouse, a light pen or Shift.
+/// Shift reads Smooth Amount, except with the Smooth brush, which always
+/// reads its Offset Amount (SML-04, SML-09, SML-10).
 #[test]
 fn strength_fields_are_live_only_when_a_stroke_reads_them() {
     use operandi_core::sculpt::SmoothMode;
@@ -1649,8 +1751,17 @@ fn strength_fields_are_live_only_when_a_stroke_reads_them() {
                     |p: &mut operandi_core::sculpt::BrushSettings, v| p.offset_amount = v;
                 let smooth: fn(&mut _, f64) =
                     |p: &mut operandi_core::sculpt::BrushSettings, v| p.smooth_amount = v;
-                assert!(!changes(offset, true, 1.), "{case}: Shift, Offset Amount");
-                assert!(!changes(smooth, true, 1.), "{case}: Shift, Smooth Amount");
+                let is_smooth = brush == SculptBrush::Smooth;
+                assert_eq!(
+                    changes(offset, true, 1.),
+                    is_smooth,
+                    "{case}: Shift, Offset Amount"
+                );
+                assert_eq!(
+                    changes(smooth, true, 1.),
+                    !is_smooth,
+                    "{case}: Shift, Smooth Amount"
+                );
                 assert_eq!(
                     field_live(&a, "sculpt_offset_amount"),
                     changes(offset, false, 1.),
@@ -1659,7 +1770,9 @@ fn strength_fields_are_live_only_when_a_stroke_reads_them() {
                 if rows.contains(&crate::sculpt_ui::Row::SmoothAmount) {
                     assert_eq!(
                         field_live(&a, "sculpt_smooth_amount"),
-                        changes(smooth, false, 1.) || changes(smooth, false, LIGHT),
+                        changes(smooth, true, 1.)
+                            || changes(smooth, false, 1.)
+                            || changes(smooth, false, LIGHT),
                         "{case}: Smooth Amount"
                     );
                 }
@@ -1670,7 +1783,8 @@ fn strength_fields_are_live_only_when_a_stroke_reads_them() {
 }
 
 /// A middle-drag on a brush that doesn't use Offset Amount changes nothing
-/// and says why, instead of reporting a new strength (SF-17).
+/// and says why, instead of reporting a new strength. With Smooth it sets
+/// the strength (SML-09).
 #[test]
 fn middle_drag_says_when_offset_amount_is_not_used() {
     let (mut a, ctx) = app();
@@ -1685,10 +1799,10 @@ fn middle_drag_says_when_offset_amount_is_not_used() {
         during
     };
     brush(&mut a, SculptBrush::Smooth, 40.);
-    assert!(!a.status.contains("Middle-drag"), "{}", a.status);
+    assert!(a.status.contains("Middle-drag: strength"), "{}", a.status);
     let status = middle_drag(&mut a);
-    assert!(status.contains("always works at full strength"), "{status}");
-    assert_eq!(a.sculpt.settings.smooth.offset_amount, 0.25);
+    assert!(status.contains("Offset Amount: 35.0 %"), "{status}");
+    assert!((a.sculpt.settings.smooth.offset_amount - 0.35).abs() < 1e-9);
 
     brush(&mut a, SculptBrush::Push, 40.);
     assert!(a.status.contains("Middle-drag: strength"), "{}", a.status);

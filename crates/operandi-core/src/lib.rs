@@ -31,8 +31,8 @@ mod selections;
 #[allow(unused_imports)]
 pub use selections::{
     borrowed_selection, click_select, element_state, instance_select, mesh_picks, multi_active,
-    non_adjacent_selection, select_conditional, select_element, select_tools, selection,
-    selection_inference, selection_sets, tag_selection, uv_copy_selection,
+    non_adjacent_selection, non_adjacent_vertices, select_conditional, select_element,
+    select_tools, selection, selection_inference, selection_sets, tag_selection, uv_copy_selection,
 };
 #[allow(unused_imports)]
 pub(crate) use selections::{
@@ -49,14 +49,16 @@ pub(crate) use physics::{
 };
 #[allow(unused_imports)]
 pub use physics::{
-    physics_bond_strength, physics_cloth, physics_cloth_commands, physics_commands,
-    physics_constraint_axes, physics_constraint_commands, physics_constraints, physics_continua,
-    physics_continua_commands, physics_continua_melting, physics_estimate, physics_force_commands,
-    physics_forces, physics_items, physics_motion, physics_particle_commands, physics_particles,
-    physics_point_values, physics_replicas, physics_rules, physics_runtime, physics_shatter,
-    physics_shatter_presets, physics_smoke, physics_smoke_commands, physics_start_size,
-    physics_strands, physics_surface, physics_surface_cache, physics_surface_commands,
-    physics_surface_mesh, physics_values, physics_whitewater, physics_whitewater_commands,
+    physics_bond_strength, physics_cloth, physics_cloth_commands, physics_cloth_solid,
+    physics_commands, physics_constraint_axes, physics_constraint_commands, physics_constraints,
+    physics_continua, physics_continua_commands, physics_continua_melting, physics_estimate,
+    physics_force_commands, physics_forces, physics_items, physics_motion,
+    physics_particle_commands, physics_particles, physics_point_values, physics_replicas,
+    physics_rules, physics_runtime, physics_shatter, physics_shatter_presets, physics_smoke,
+    physics_smoke_commands, physics_start_size, physics_strands, physics_surface,
+    physics_surface_cache, physics_surface_commands, physics_surface_mesh, physics_values,
+    physics_whitewater, physics_whitewater_commands, physics_world, physics_world_commands,
+    physics_world_kinds,
 };
 mod splats;
 #[allow(unused_imports)]
@@ -68,7 +70,7 @@ pub(crate) use uv::corner_uv;
 pub use uv::{
     planar_texture, primitive_uv, tangent_basis, uv_atlas, uv_box, uv_charts, uv_edit, uv_errors,
     uv_export, uv_maps, uv_ops, uv_peel, uv_pipe, uv_project, uv_relax, uv_seams, uv_symmetry,
-    uv_tools,
+    uv_tools, uv_triangles,
 };
 /// Largest file read whole: interchange imports, Gaussian Splats captures
 /// and VDB files. Text OBJ files of real models can be large;
@@ -88,9 +90,10 @@ pub use align_tools::{
 #[allow(unused_imports)]
 pub use curve_tools::{
     contour, curve_boolean, curve_boolean_open, curve_commands, curve_convert, curve_edge_pieces,
-    curve_edit, curve_fit, curve_ops, curve_pieces, curve_tool_samples, curves, edges_to_curves,
-    patch, patch_live, path_tools, pen, pen_interactive, ring_shape, sketch, sketch_extrude,
-    solid_sketch_editor, solid_sketch_store, solid_sketch_symmetry, text, topology_pen,
+    curve_edit, curve_fit, curve_ops, curve_pieces, curve_tool_samples, curve_tubes, curves,
+    edges_to_curves, patch, patch_live, path_tools, pen, pen_interactive, ring_shape, sketch,
+    sketch_extrude, solid_sketch_editor, solid_sketch_store, solid_sketch_symmetry, spiral,
+    spiral_shape, text, topology_pen,
 };
 mod commands;
 #[allow(unused_imports)]
@@ -135,6 +138,7 @@ pub use meshops::meshop_python;
 pub use meshops::meshop_python_data;
 pub use meshops::meshop_python_history;
 pub use meshops::meshop_python_log;
+pub use meshops::meshop_spiral;
 pub use meshops::meshop_spline_nodes;
 pub use meshops::node_tangents;
 pub use meshops::{frame_state, history_window};
@@ -152,7 +156,7 @@ pub use meshops::{
     meshop_morph_influence, meshop_screw, meshop_selection, meshop_selection_items, meshop_stash,
     meshop_strand_grow, meshop_strand_tubes, meshop_tool_chain, meshop_tool_pipe, meshop_types,
     meshop_uv_transform, meshop_wrap, procedural, screw_parts, screw_thread, script_mesh,
-    splat_stack, stack_level, stack_steps, stack_values, step_switch,
+    splat_stack, stack_level, stack_steps, stack_values, step_rings, step_switch,
 };
 #[allow(unused_imports)]
 pub(crate) use meshops::{
@@ -214,9 +218,9 @@ pub(crate) use render::environment_channels;
 pub use render::ocio_config;
 #[allow(unused_imports)]
 pub use render::{
-    backdrop, bake_items, camera_light, camera_light_defaults, camera_props, displaced_mesh,
-    environment, image_sequence, light_path_expressions, locator, locator_shape, motion_blur,
-    per_light_outputs, photometry, physical_sun, post_effects, render_camera_channel,
+    backdrop, bake_items, camera_light, camera_light_defaults, camera_props, curve_render,
+    displaced_mesh, environment, image_sequence, light_path_expressions, locator, locator_shape,
+    motion_blur, per_light_outputs, photometry, physical_sun, post_effects, render_camera_channel,
     render_channels, render_outputs, render_passes, render_settings, sky_placement,
 };
 pub mod shots;

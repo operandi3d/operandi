@@ -495,6 +495,7 @@ fn polygon_answers(r: &mut Commands) {
     edit_answers(r);
     sculpt_answers(r);
     crate::multires_ui::multires_answers(r);
+    crate::sculpting::sculpt_hud::hud_answer(r);
     create_answers(r);
     // A placeholder is never runnable: it says what isn't built.
     r.answer("operandi.notBuilt", |_, c| CommandState {
@@ -505,7 +506,7 @@ fn polygon_answers(r: &mut Commands) {
     .unwrap_or_else(|e| panic!("{e}"));
 }
 
-/// The Create tab's sessions, draw tools and utilities light while they
+/// The Main tab's sessions, draw tools and utilities light while they
 /// are on (layouts stage 3 batch 7; the old cells read the state
 /// themselves).
 fn create_answers(r: &mut Commands) {
@@ -521,7 +522,7 @@ fn create_answers(r: &mut Commands) {
     fn draw(a: &Operandi, kind: draw_tools::DrawKind) -> CommandState {
         CommandState::lit(a.draw.as_ref().is_some_and(|d| d.kind == kind))
     }
-    let lit: [(&str, StateHandler); 16] = [
+    let lit: [(&str, StateHandler); 17] = [
         ("Ellipsoid", |a, _| {
             CommandState::lit(a.editor.session.ellipsoid.is_some())
         }),
@@ -540,6 +541,7 @@ fn create_answers(r: &mut Commands) {
         ("Curve", |a, _| draw(a, draw_tools::DrawKind::Curve)),
         ("Bezier Curve", |a, _| draw(a, draw_tools::DrawKind::Bezier)),
         ("B-Spline", |a, _| draw(a, draw_tools::DrawKind::BSpline)),
+        ("Spiral", |a, _| draw(a, draw_tools::DrawKind::Spiral)),
         ("Sketch", |a, _| draw(a, draw_tools::DrawKind::Sketch)),
         ("Draw Patch", |a, _| draw(a, draw_tools::DrawKind::Patch)),
         ("Snaps and Precision", |a, _| {
@@ -1258,6 +1260,9 @@ fn menu_commands(r: &mut Commands) {
     on_words(r, &["operandi.view.showFalloffs"], |a, c| {
         set_flag(a, c.rest, |a| &mut a.show_falloffs)
     });
+    on_words(r, &["operandi.sculpt.hud"], |a, c| {
+        set_flag(a, c.rest, |a| &mut a.sculpt.settings.hud)
+    });
     on(r, &["operandi.viewport.close"], |a, _| {
         a.close_view(a.active_view)
     });
@@ -1847,7 +1852,7 @@ fn tool_phrases(r: &mut Commands) {
         };
         a.run(Command::InsertShapeUnit(shape, UnitDestination::NewMesh))
     });
-    // The Create tab's Shift (New Unit) and Ctrl (Unit) variants (layouts
+    // The Main tab's Shift (New Unit) and Ctrl (Unit) variants (layouts
     // stage 3 batch 7): the commands the old variant route ran.
     on(
         r,
@@ -1902,7 +1907,7 @@ fn clipboard_and_curve_phrases(r: &mut Commands) {
     on(r, &["paste selection"], |a, _| a.paste_selection());
     on(r, &["paste tool"], |a, _| a.toggle_paste_tool());
     on(r, &["item merge", "merge meshes"], |a, _| {
-        // The Create tab's Merge said this before running (batch 7).
+        // The Main tab's Merge said this before running (batch 7).
         if a.editor.scene.selected_items().len() < 2 {
             a.status =
                 "Merge: select two or more meshes (Ctrl/Shift-click in the Scenes list)".into();
@@ -1925,6 +1930,9 @@ fn clipboard_and_curve_phrases(r: &mut Commands) {
     });
     on(r, &["bezier curve", "bezier"], |a, _| {
         a.activate_draw(draw_tools::DrawKind::Bezier)
+    });
+    on(r, &["spiral"], |a, _| {
+        a.activate_draw(draw_tools::DrawKind::Spiral)
     });
     on(r, &["sketch"], |a, _| {
         a.activate_draw(draw_tools::DrawKind::Sketch)
@@ -2404,6 +2412,12 @@ fn retopo_and_polygon_phrases(r: &mut Commands) {
         });
         on_words(r, &["operandi.select.polygonArea"], |a, c| {
             a.select_tool_line(K::PolygonsByArea, c.rest)
+        });
+        on_words(r, &["operandi.select.growPattern"], |a, c| {
+            a.select_tool_line(K::GrowPattern, c.rest)
+        });
+        on_words(r, &["operandi.select.nonAdjacentVertices"], |a, c| {
+            a.select_tool_line(K::NonAdjacentVertices, c.rest)
         });
         on_words(r, &["operandi.select.nonAdjacent"], |a, c| {
             a.select_tool_line(K::NonAdjacent, c.rest)

@@ -567,7 +567,8 @@ fn rule_kind_rows(
     active_falloff: Option<&operandi_core::ShapeWeights>,
 ) {
     match kind {
-        SelKind::NonAdjacent { .. }
+        SelKind::NonAdjacentVertices { .. }
+        | SelKind::NonAdjacent { .. }
         | SelKind::RandomCount { .. }
         | SelKind::RandomParts { .. }
         | SelKind::Symmetric { .. }
@@ -581,6 +582,7 @@ fn rule_kind_rows(
         | SelKind::Falloff { .. }
         | SelKind::ConditionalLoop(..) => other_rule_rows(ui, kind, active_falloff),
         SelKind::GrowShrink { .. }
+        | SelKind::GrowPattern { .. }
         | SelKind::BoundaryEdges {}
         | SelKind::Loop {}
         | SelKind::Ring {} => reshape_rows(ui, kind),
@@ -742,6 +744,37 @@ fn measure_rule_rows(ui: &mut Ui, kind: &mut SelKind) {
 fn reshape_rows(ui: &mut Ui, kind: &mut SelKind) {
     use crate::form::{Unit, rows};
     match kind {
+        SelKind::GrowPattern {
+            steps,
+            offset,
+            pattern,
+        } => {
+            rows::number_d(
+                ui,
+                "Steps",
+                steps,
+                2,
+                Unit::Count,
+                0..=GROW_STEPS_LIMIT as u32,
+                "How many rings to reach from the selection below",
+            );
+            rows::number_d(
+                ui,
+                "Offset",
+                offset,
+                0,
+                Unit::Count,
+                -GROW_STEPS_LIMIT..=GROW_STEPS_LIMIT,
+                "Shift the starting position in the pattern. Negative values wrap backwards",
+            );
+            rows::text_d(
+                ui,
+                "Pattern",
+                pattern,
+                "10",
+                "Repeat from the starting selection. 1 or T keeps a ring, 0 or F skips it. For example, 10 keeps every other ring",
+            );
+        }
         SelKind::GrowShrink { steps } => {
             rows::number_d(
                 ui,
@@ -781,17 +814,34 @@ fn reshape_rows(ui: &mut Ui, kind: &mut SelKind) {
 /// field limit only; more rings than a mesh has change nothing).
 const GROW_STEPS_LIMIT: i32 = 1000;
 
-/// Select Non-Adjacent Polygons' rows.
+/// The rows of Select Non-Adjacent Polygons and Vertices.
 fn non_adjacent_rows(ui: &mut Ui, kind: &mut SelKind) {
     use crate::form::{Unit, rows};
-    let SelKind::NonAdjacent {
-        number,
-        percent,
-        allow_shared_vertex,
-        seed,
-    } = kind
-    else {
-        return;
+    let (seed, number, percent, tip, shared) = match kind {
+        SelKind::NonAdjacent {
+            number,
+            percent,
+            allow_shared_vertex,
+            seed,
+        } => (
+            seed,
+            number,
+            percent,
+            "How many polygons; 0 uses Percentage",
+            Some(allow_shared_vertex),
+        ),
+        SelKind::NonAdjacentVertices {
+            number,
+            percent,
+            seed,
+        } => (
+            seed,
+            number,
+            percent,
+            "How many vertices; 0 uses Percentage",
+            None,
+        ),
+        _ => return,
     };
     rows::number_d(
         ui,
@@ -802,15 +852,7 @@ fn non_adjacent_rows(ui: &mut Ui, kind: &mut SelKind) {
         0..=u32::MAX,
         "Changes the repeatable selection order",
     );
-    rows::number_d(
-        ui,
-        "Number",
-        number,
-        0,
-        Unit::Count,
-        0..=u32::MAX,
-        "How many polygons; 0 uses Percentage",
-    );
+    rows::number_d(ui, "Number", number, 0, Unit::Count, 0..=u32::MAX, tip);
     let why = (*number != 0).then_some("Set Number to 0 first");
     ui.gated_ui(why, |ui| {
         rows::number_d(
@@ -823,13 +865,15 @@ fn non_adjacent_rows(ui: &mut Ui, kind: &mut SelKind) {
             "The share requested when Number is 0",
         );
     });
-    rows::check_d(
-        ui,
-        "Allow Shared Vertex",
-        allow_shared_vertex,
-        false,
-        "Allow polygons to touch at points, but never along an edge",
-    );
+    if let Some(shared) = shared {
+        rows::check_d(
+            ui,
+            "Allow Shared Vertex",
+            shared,
+            false,
+            "Allow polygons to touch at points, but never along an edge",
+        );
+    }
 }
 
 /// The other rule kinds: random picks, maps, tags and growing rules.
@@ -840,7 +884,9 @@ fn other_rule_rows(
 ) {
     use crate::form::{Unit, rows};
     match kind {
-        SelKind::NonAdjacent { .. } => non_adjacent_rows(ui, kind),
+        SelKind::NonAdjacentVertices { .. } | SelKind::NonAdjacent { .. } => {
+            non_adjacent_rows(ui, kind);
+        }
         SelKind::RandomCount {
             seed,
             number,
@@ -1105,8 +1151,7 @@ pub(crate) fn op_icon(id: &str) -> Option<crate::icons::Icon> {
         "pmodel.workplane.item" => "workplane",
         "falloff.meshop.item" => "falloff",
         "deform.bend.item" => "bend",
-        // Bend's, until DForm has a violet Mesh Stack picture.
-        "deform.bendBox.item" => "bend",
+        "deform.bendBox.item" => "bend-plus-plus",
         "deform.twist.item" => "twist",
         "deform.transform.item" => "transform",
         "deform.rotate.item" => "rotate",
@@ -1152,6 +1197,7 @@ pub(crate) fn op_icon(id: &str) -> Option<crate::icons::Icon> {
         | "curve.diamond.item"
         | "curve.nsided.item"
         | "curve.star.item" => "bezier-curve",
+        "curve.spiral.item" => "curve-spiral",
         "curve.extrude.item" => "sketch-extrude",
         "curve.sweep" | "laceGeom" => "curve-extrude",
         "cable.grow" => "cable-grow",
@@ -1194,12 +1240,21 @@ impl Operandi {
         title: &str,
         catalog: crate::add_browser::Catalog,
     ) -> Option<String> {
+        let kept = self.add_browser_size(title);
         let (state, anchor) = self.add_browsers.get_mut(key)?;
+        // It opens at the size it was last dragged to (AB-10).
+        if let Some(size) = kept.filter(|_| !state.is_shown()) {
+            state.window = size;
+        }
         let out = crate::add_browser::show(ctx, key, title, *anchor, &catalog, state);
+        let resized = out.resized.then_some(state.window);
         // #280: a pinned browser leaves the keys to the app unless the
         // pointer is over it.
         if state.open && state.owns_keys {
             self.menu_owned_input = true;
+        }
+        if let Some(size) = resized {
+            self.keep_add_browser_size(title, size);
         }
         out.added
     }
@@ -2171,10 +2226,10 @@ impl Operandi {
                 // The form comes from the op's type (KIT-4: kits describe
                 // their forms, the app draws them).
                 for f in def.fields() {
-                    if f.kind == FieldKind::Hidden {
+                    let key: &str = &f.key;
+                    if f.kind == FieldKind::Hidden || def.field_replaced(key, &values) {
                         continue;
                     }
-                    let key: &str = &f.key;
                     let label: &str = &f.label;
                     let value = values.get(key).cloned().unwrap_or_default();
                     let default = defaults.get(key).cloned().unwrap_or_default();
@@ -2399,6 +2454,11 @@ impl Operandi {
             ) {
                 self.status = why;
             }
+        }
+        if def_id == operandi_core::meshop_spiral::SPIRAL_ID
+            && let Err(why) = crate::spiral_step_panel::section(ui, values, changes)
+        {
+            self.status = why;
         }
         if def_id == operandi_core::meshop_wrap::WRAP_ID
             && let Some(e) = wrap_section(ui, &self.editor.scene, values, item.id, op_id, changes)

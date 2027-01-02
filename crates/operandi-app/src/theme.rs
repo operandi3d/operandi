@@ -465,6 +465,9 @@ pub mod viewport {
     pub const WIREFRAME: Color32 = Color32::from_gray(0xB8);
     /// Unselected vertex dots; starts equal to the wire so nothing changes.
     pub const VERTEX: Color32 = WIREFRAME;
+    /// Unselected curves: the curve teal of the icon set, in every built-in
+    /// scheme (Jason, 2027-01-01).
+    pub const CURVE: Color32 = Color32::from_rgb(0x00, 0xDE, 0xFF);
     /// The plain wire of inactive meshes (visible, not the selected item):
     /// pure black so the active mesh's wire stands out (Operandi's own
     /// value, Jason 2026-11-08).
@@ -473,7 +476,10 @@ pub mod viewport {
     /// style but Wireframe and Vertex Map): black, 1 px (VS-1).
     pub const SHADED_WIREFRAME: Color32 = Color32::from_rgb(0, 0, 0);
     pub const SOLID: Color32 = swatch([0.80, 0.80, 0.80]);
-    pub const SELECTION: Color32 = swatch([1., 0.83, 0.44]);
+    /// Selected vertices, edges and polygons: the brand's selection orange,
+    /// the same in every built-in scheme and apart from Accent (UIC-337;
+    /// Jason, 2027-01-01).
+    pub const SELECTION: Color32 = Color32::from_rgb(0xF5, 0x9E, 0x20);
     /// The mirror-side half of a Symmetry selection, a dimmer selection tone.
     pub const MIRROR_SELECTION: Color32 = swatch([0.80, 0.58, 0.34]);
     /// LCK-23/24: locked vertices, edges and polygons, a cool grey-blue
@@ -482,6 +488,8 @@ pub mod viewport {
     /// Tool handle parts not under the pointer, such as a curve tool's
     /// points other than the current one (colours spec row 21).
     pub const HANDLE: Color32 = swatch([0.40, 1.00, 1.00]);
+    /// A tool handle part under the pointer or being dragged.
+    pub const HANDLE_ACTIVE: Color32 = swatch([1., 0.83, 0.44]);
     /// Lines a tool draws to measure by, such as Dimensions' (DMN-02).
     pub const GUIDE: Color32 = swatch([0.8, 0.6, 1.]);
     pub const HANDLES: [Color32; 3] = [
@@ -681,10 +689,14 @@ pub mod viewport {
     pub fn shaded_wireframe() -> Color32 {
         color(ColorId::ShadedWireframe)
     }
-    /// The user's Curves colour, if they picked one; None draws curves in
-    /// the usual wire colour (CTC-03).
-    pub fn curve() -> Option<Color32> {
+    /// The user's own Curves colour, if they picked one. It wins over an
+    /// item's or view's wire colour (CTC-03).
+    pub fn picked_curve() -> Option<Color32> {
         override_of(ColorId::Curve)
+    }
+    /// The colour unselected curves draw in, as the Curves swatch shows it.
+    pub fn curve() -> Color32 {
+        color(ColorId::Curve)
     }
     pub fn solid() -> Color32 {
         color(ColorId::Solid)
@@ -904,8 +916,9 @@ pub mod workspace {
     pub const INACTIVE: Color32 = Color32::from_gray(0x93);
     /// Vertical lines between columns: near-black (Jason, 2026-11-16).
     pub const SEPARATOR: Color32 = Color32::from_gray(0x1E);
-    /// Disclosure triangles and eyes (Jason, 2026-11-16: black; the spec's
-    /// arrow colour #1C1C1C).
+    /// The dark band and pupil of an eye, drawn over white (Jason,
+    /// 2026-11-16: black). The fold arrows left this colour when the lists
+    /// went dark (Jason, 2027-01-01).
     pub const GLYPHS: Color32 = Color32::from_gray(0x1C);
     /// Dotted tree connector lines (UIC-140).
     pub const TREE_LINES: Color32 = Color32::from_gray(0x6C);
@@ -942,7 +955,11 @@ pub mod workspace {
     pub fn active_mesh() -> Color32 {
         color(ColorId::ItemsActiveMesh)
     }
-    /// Disclosure triangles and eyes in tree lists (N16: black).
+    /// Fold arrows: the list's text colour unless one is set.
+    pub fn arrows() -> Color32 {
+        color(ColorId::ItemsArrows)
+    }
+    /// Eyes in tree lists (N16: black).
     pub fn glyphs() -> Color32 {
         color(ColorId::ItemsGlyphs)
     }
@@ -1052,7 +1069,8 @@ colors! {
         ItemsPrimary "items.primary" "Primary Selection" = workspace::PRIMARY;
         ItemsSeparator "items.separator" "Column Lines" = workspace::SEPARATOR;
         ItemsTreeLines "items.tree_lines" "Tree Lines" = workspace::TREE_LINES;
-        ItemsGlyphs "items.glyphs" "Arrows and Eyes" = workspace::GLYPHS;
+        ItemsArrows "items.arrows" "Arrows" = workspace::FIELD_TEXT;
+        ItemsGlyphs "items.glyphs" "Eyes" = workspace::GLYPHS;
         ItemsActiveMesh "items.active_mesh" "Active Mesh Icon" = ORANGE;
         ItemsDropIndicator "items.drop_indicator" "Drop Indicator" = workspace::DROP_INDICATOR;
         ItemsGroupLocatorIcon "items.group_locator_icon" "Group Locator Icon" = workspace::GROUP_LOCATOR_ICON;
@@ -1114,8 +1132,8 @@ colors! {
         InactiveWireframe "viewport.inactive_wireframe" "Inactive Wireframe" = viewport::INACTIVE_WIREFRAME;
         ShadedWireframe "viewport.shaded_wireframe" "Shaded Wireframe" = viewport::SHADED_WIREFRAME;
         // Operandi addition (Jason 2026-12-16; spec CTC-01: the reference
-        // has no curve colour). Unset, curves follow the wire colours.
-        Curve "viewport.curve" "Curves" = viewport::WIREFRAME;
+        // has no curve colour).
+        Curve "viewport.curve" "Curves" = viewport::CURVE;
         Vertex "viewport.vertex" "Vertex" = viewport::VERTEX;
         Solid "viewport.solid" "Solid" = viewport::SOLID;
         EdgeBacking "viewport.edge_backing" "Edge Backing" = viewport::EDGE_BACKING;
@@ -1144,7 +1162,7 @@ colors! {
     }
     "Handles" {
         Handle "viewport.handle" "Handle" = viewport::HANDLE;
-        HandleActive "viewport.handle_active" "Active" = viewport::SELECTION;
+        HandleActive "viewport.handle_active" "Active" = viewport::HANDLE_ACTIVE;
         HandleX "viewport.handle_x" "Axis X" = viewport::HANDLES[0];
         HandleY "viewport.handle_y" "Y" = viewport::HANDLES[1];
         HandleZ "viewport.handle_z" "Z" = viewport::HANDLES[2];
@@ -1220,7 +1238,6 @@ impl ColorId {
     /// for migrating legacy files. Keep these RGB values fixed.
     pub fn legacy_accent_default(self) -> Option<Color32> {
         match self {
-            Self::Selection | Self::SelectionFill => Some(Color32::from_rgb(0xFF, 0xC2, 0x4A)),
             Self::PanelDotActive => Some(Color32::from_rgb(0xFF, 0xB8, 0x28)),
             Self::ChannelChanged | Self::ItemsActiveMesh | Self::ItemsSelectedText => {
                 Some(Color32::from_rgb(0xF4, 0x9C, 0x1C))
@@ -1233,27 +1250,26 @@ impl ColorId {
     }
     /// Swatches whose default tracks another colour: an explicit choice
     /// is kept even when it equals the fixed default, and schemes leave
-    /// them alone unless they name them. Curves follow the wire colours
-    /// until the user picks one (CTC-01..03); the falloff's follow the mesh
-    /// and selection colours.
+    /// them alone unless they name them. Selection Fill follows Selection,
+    /// and the falloff's follow the mesh and selection colours.
     pub fn follows_another_by_default(self) -> bool {
         self.follows_accent_by_default()
             || matches!(
                 self,
-                Self::Curve | Self::FieldText | Self::FalloffCool | Self::FalloffWarm
+                Self::SelectionFill
+                    | Self::FieldText
+                    | Self::ItemsArrows
+                    | Self::FalloffCool
+                    | Self::FalloffWarm
             )
     }
     /// The live default, ignoring this swatch's own override.
     pub fn default_color(self) -> Color32 {
         // The polygon fill follows the (resolved) Selection colour, so a
-        // pinned or scheme Selection colour fills faces in that colour too
-        // (Jason, 2026-11-19: the fill looked missing when Selection was
-        // amber but the fill had gone Accent blue).
+        // pinned Selection colour fills faces in that colour too (Jason,
+        // 2026-11-19).
         if self == Self::SelectionFill {
             return color(Self::Selection);
-        }
-        if self == Self::Curve {
-            return viewport::wireframe();
         }
         if self == Self::FalloffCool {
             return viewport::solid();
@@ -1263,6 +1279,9 @@ impl ColorId {
         }
         if self == Self::FieldText {
             return text();
+        }
+        if self == Self::ItemsArrows {
+            return color(Self::ItemsText);
         }
         if self.follows_accent_by_default() {
             orange()
@@ -1459,25 +1478,45 @@ mod tests {
         assert_eq!(selection_fill_over(fill, under), under);
         super::set_selection_fill(100);
     }
-    /// CTC-01..03: unset, curves follow the wire (the swatch shows the
-    /// wire colour); an explicit pick is kept even when it equals the fixed
-    /// default, and Classic Grey doesn't pin it.
+    /// Unselected curves are the icon set's teal in every built-in scheme,
+    /// and it reads on their backgrounds, in 3D and flat views.
     #[test]
-    fn curve_colour_follows_the_wire_until_picked() {
-        use super::{ColorId, color, set_override, viewport};
-        assert_eq!(viewport::curve(), None);
-        assert_eq!(color(ColorId::Curve), viewport::wireframe());
-        let pick = ColorId::Curve.entry().default;
+    fn curves_read_on_every_schemes_background() {
+        use super::viewport::{self, ViewScheme, use_scheme};
+        use super::{ColorId, lit::contrast, presets::Preset, set_override, set_overrides};
+        use eframe::egui::Color32;
+        const LEAST: f64 = 3.; // WCAG's for graphics
+        for preset in Preset::ALL {
+            set_overrides(&preset.colors().collect());
+            let name = preset.name();
+            assert_eq!(viewport::curve(), Color32::from_rgb(0, 222, 255), "{name}");
+            assert_eq!(viewport::picked_curve(), None, "{name}");
+            assert_ne!(viewport::curve(), viewport::selection(), "{name}");
+            for view in [ViewScheme::Perspective, ViewScheme::Orthographic] {
+                let _scheme = use_scheme(view);
+                let got = contrast(viewport::curve(), viewport::background());
+                assert!(got >= LEAST, "{name} {view:?}: {got}");
+            }
+        }
+        let pick = Color32::from_rgb(1, 2, 3);
         set_override(ColorId::Curve, Some(pick));
-        assert_eq!(viewport::curve(), Some(pick), "an explicit pick is kept");
-        set_override(ColorId::Curve, None);
-        assert_eq!(viewport::curve(), None);
-        assert!(
-            !super::presets::Preset::ClassicGrey
-                .colors()
-                .any(|(id, _)| id == ColorId::Curve),
-            "schemes leave Curves following the wire"
-        );
+        assert_eq!(viewport::picked_curve(), Some(pick));
+        set_overrides(&Default::default());
+    }
+    /// Fold arrows read on a list's plain rows in every built-in scheme
+    /// (they were near black on dark grey; Jason, 2027-01-01).
+    #[test]
+    fn list_arrows_read_in_every_scheme() {
+        use super::{ColorId, color, lit::contrast, presets::Preset, set_overrides, workspace};
+        const LEAST: f64 = 3.; // WCAG's for graphics
+        for preset in Preset::ALL {
+            set_overrides(&preset.colors().collect());
+            for row in [ColorId::ItemsList, ColorId::ItemsListStripe] {
+                let got = contrast(workspace::arrows(), color(row));
+                assert!(got >= LEAST, "{} {row:?}: {got}", preset.name());
+            }
+        }
+        set_overrides(&Default::default());
     }
     /// #68: a ten-entry dropdown (the viewport's view menu) opens without a
     /// scrollbar.

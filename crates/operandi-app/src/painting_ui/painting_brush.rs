@@ -17,6 +17,7 @@
 //!   `operandi.paint.set <name>:<value>`.
 use crate::command_handlers::Commands;
 use crate::painting::word;
+use crate::painting_ui::painting_clone::{CloneSource, offset, sets_source};
 use crate::theme::viewport as palette;
 use crate::unavailable::Gate;
 use crate::*;
@@ -109,10 +110,8 @@ pub(crate) struct BrushState {
     /// The Paint tab joins the toolbox's tab strip once opened (a paint
     /// tool turned on, or the tab picked), like UV and Workbench.
     pub(crate) tab_shown: bool,
-    /// Clone (PNT-95, 96): the source point on screen, and the offset the
-    /// first dab after it fixed (kept for later strokes).
-    pub(crate) clone_source: Option<Pos2>,
-    pub(crate) clone_offset: Option<glam::DVec2>,
+    /// Clone: the spot every stroke starts copying from (painting_clone.rs).
+    pub(crate) clone_source: Option<CloneSource>,
     /// Lasso (PNT-115..120): drawing it is on, the lasso drawn, and the
     /// points of one being drawn.
     pub(crate) lasso_mode: bool,
@@ -150,7 +149,6 @@ impl Default for BrushState {
             adjust_at: None,
             tab_shown: false,
             clone_source: None,
-            clone_offset: None,
             lasso_mode: false,
             lasso: None,
             lasso_settings: operandi_core::paint_lasso::Lasso::default(),
@@ -352,10 +350,10 @@ type State = fn(&Operandi, &Call<'_>) -> CommandState;
 fn tool_help(tool: PaintTool) -> &'static str {
     match tool {
         PaintTool::Airbrush => {
-            "Airbrush: soft strokes that build up within a stroke, up to Opacity (PNT-70). Turns the tool on or off."
+            "Airbrush: light strokes that build up as you go over a spot, up to Opacity (PNT-70, PBF-01). Turns the tool on or off."
         }
         PaintTool::Paintbrush => {
-            "Paintbrush: solid strokes, no build-up within a stroke (PNT-71). Turns the tool on or off."
+            "Paintbrush: full strokes; with a low Density they build up as you go over a spot, up to Opacity (PNT-71, PBF-01). Turns the tool on or off."
         }
         PaintTool::Eraser => {
             "Eraser: lowers alpha, or paints the BG colour on images without alpha (PNT-72). Turns the tool on or off."
@@ -370,13 +368,13 @@ fn tool_help(tool: PaintTool) -> &'static str {
             "Sharpen (the toolbox's Sharp): raises edge contrast (PNT-92). Turns the tool on or off."
         }
         PaintTool::Clone => {
-            "Clone: Ctrl+click sets the source, painting copies what the view shows at the same offset (PNT-95..98). Turns the tool on or off."
+            "Clone: Ctrl+click sets the source. Every stroke starts copying from it until you set a new one (CLN-01..06). Turns the tool on or off."
         }
         PaintTool::Line => {
             "Line: drag a Line, Circle or Rectangle, laid down with the tip on release (PNT-100..103). Turns the tool on or off."
         }
         PaintTool::Fill => {
-            "Fill: click a pixel; every pixel within Fill Tolerance of its colour takes the FG colour (PNT-106). Turns the tool on or off."
+            "Fill: click a pixel; the connected area within Fill Tolerance of its colour takes the FG colour (PNT-106, PBF-07). Turns the tool on or off."
         }
         PaintTool::LinearGradient => {
             "Linear Gradient: drag a line; the image ramps from FG to BG across it (PNT-108). Turns the tool on or off."
@@ -431,7 +429,7 @@ pub(crate) fn commands() -> Vec<(table::Entry, HostHandler<Operandi>, State)> {
             },
         ),
         (
-            cmd("operandi.paint.set", "A paint tool setting (PNT-55..63, 80, 81) on the active paint tool (Airbrush when none): step, blend, opacity, density, attenuation, useFalloff, fg, fgAlpha, fgValue, bg, bgAlpha, bgValue; tip size, autoScale, bias, shape, softBorder, inWeight, outWeight, inSlope, outSlope. Percents 0..1. Colours r,g,b.")
+            cmd("operandi.paint.set", "A paint tool setting (PNT-55..63, 80, 81) on the active paint tool (Airbrush when none): step, blend, opacity, density, attenuation, useFalloff, fg, fgAlpha, fgValue, bg, bgAlpha, bgValue; tip size, autoScale, bias, shape, softBorder, inWeight, outWeight, inSlope, outSlope. Percents 0..1. Colours r,g,b in linear light, as their swatches show them.")
                 .args(SET_ARGS)
                 .example("operandi.paint.set opacity:0.5 blend:multiply"),
             run_set,
@@ -1113,7 +1111,7 @@ impl Operandi {
     }
 
     /// The surface under `p` on mesh `item`.
-    fn paint_hit(&self, item: u64, p: Pos2, r: Rect) -> Option<DVec3> {
+    pub(super) fn paint_hit(&self, item: u64, p: Pos2, r: Rect) -> Option<DVec3> {
         let (hit_item, _, depth) =
             self.pick_surface()
                 .pick_in(&self.camera, p, r, Some(&[item]))?;
@@ -1145,10 +1143,26 @@ impl Operandi {
         self.paint_radius(at, r)
     }
 
+    /// The mesh a press at `p` paints: the one under the pointer, else the
+    /// selected one (PNT-Q40).
+    pub(super) fn paint_item_at(&self, p: Pos2, r: Rect) -> Option<u64> {
+        let layer = self.paint_target();
+        self.pick_surface()
+            .pick_in(&self.camera, p, r, None)
+            .map(|(id, _, _)| id)
+            .filter(|&id| self.editor.scene.item(id).is_some_and(|i| i.is_mesh()))
+            // A curve or an untextured mesh in front doesn't take the
+            // press from the selected, textured one.
+            .filter(|&id| {
+                paint::paint_target_problem_on(&self.editor.scene, layer, Some(id)).is_none()
+            })
+            .or(self.editor.scene.selection.item)
+    }
+
     /// The stroke for `tool` on the paint target, or why not (sets the
     /// status line): the checks every paint tool's press makes (PNT-13..18,
     /// PNT-304).
-    fn begin_paint(
+    pub(super) fn begin_paint(
         &mut self,
         tool: PaintTool,
         p: Pos2,
@@ -1160,18 +1174,7 @@ impl Operandi {
         Arc<operandi_core::paint::pixels::PaintImage>,
     )> {
         let layer = self.paint_target();
-        // The mesh under the pointer, else the selected one (PNT-Q40).
-        let item = self
-            .pick_surface()
-            .pick_in(&self.camera, p, r, None)
-            .map(|(id, _, _)| id)
-            .filter(|&id| self.editor.scene.item(id).is_some_and(|i| i.is_mesh()))
-            // A curve or an untextured mesh in front doesn't take the
-            // press from the selected, textured one.
-            .filter(|&id| {
-                paint::paint_target_problem_on(&self.editor.scene, layer, Some(id)).is_none()
-            })
-            .or(self.editor.scene.selection.item);
+        let item = self.paint_item_at(p, r);
         if let Some(problem) = paint::paint_target_problem_on(&self.editor.scene, layer, item) {
             if problem == paint::NO_TEXTURE && self.painting.prefs.auto_create {
                 self.painting.ask_add = true;
@@ -1240,7 +1243,7 @@ impl Operandi {
             _ => None,
         };
         if !tool.image_space() && !tool.moves_pixels() {
-            match tips.extra(|_| tip_image.clone(), settings.fg.rgb()) {
+            match tips.extra(|_| tip_image.clone(), stroke.settings.fg.rgb()) {
                 Ok(extra) => stroke.extra = extra,
                 Err(e) => {
                     self.status = e;
@@ -1339,7 +1342,7 @@ impl Operandi {
     /// PNT-64: the colour the view shows under `p` becomes the FG colour:
     /// the painted image's colour there (the shading's lighting isn't
     /// picked; provisional, PNT-Q55).
-    fn pick_fg(&mut self, p: Pos2, r: Rect) {
+    pub(super) fn pick_fg(&mut self, p: Pos2, r: Rect) {
         let tool = self.painting.brush.tool.unwrap_or(PaintTool::Paintbrush);
         let Some((mut stroke, _, _, _)) = self.begin_paint(tool, p, r) else {
             return;
@@ -1347,8 +1350,9 @@ impl Operandi {
         let q = glam::DVec2::new(f64::from(p.x), f64::from(p.y));
         match stroke.pixel_at(q) {
             Some(px) => {
-                let c = stroke.pixels().get(px as usize);
+                let c = stroke.swatch_color(px);
                 self.execute(&format!("operandi.paint.set fg:{},{},{}", c[0], c[1], c[2]));
+                let c = stroke.pixels().get(px as usize);
                 self.status = format!("FG Color picked: {:.2}, {:.2}, {:.2}", c[0], c[1], c[2]);
             }
             None => self.paint_notice("Ctrl+Shift+click on the textured mesh to pick its colour"),
@@ -1380,20 +1384,22 @@ impl Operandi {
         let Some(tool) = self.painting.brush.tool else {
             return input::GestureKind::Blocked;
         };
-        if tool == PaintTool::Clone && (mods.ctrl || mods.command && !mods.mac_cmd) {
-            let b = &mut self.painting.brush;
-            b.clone_source = Some(p);
-            b.clone_offset = None;
-            self.status = "Clone source set: paint where the copy should go".into();
+        if tool == PaintTool::Clone && sets_source(mods) {
+            self.set_clone_source(p, r);
             return input::GestureKind::Blocked;
         }
         if let Some(kind) = self.ink_widget_press(p, r) {
             return kind;
         }
-        if tool == PaintTool::Clone && self.painting.brush.clone_source.is_none() {
-            self.paint_notice("Ctrl+click to set the clone source");
-            return input::GestureKind::Blocked;
-        }
+        // CLN-04: no stroke without a source in sight.
+        let source = match (tool == PaintTool::Clone).then(|| self.clone_source_at(r)) {
+            Some(Err(why)) => {
+                self.paint_notice(why);
+                return input::GestureKind::Blocked;
+            }
+            Some(Ok(at)) => Some(at),
+            None => None,
+        };
         let Some((mut stroke, layer, item, shown)) = self.begin_paint(tool, p, r) else {
             return input::GestureKind::Blocked;
         };
@@ -1457,20 +1463,8 @@ impl Operandi {
             self.paint_notice(&format!("{}: start the stroke on the mesh", tool.label()));
             return input::GestureKind::Blocked;
         };
-        if tool == PaintTool::Clone {
-            // PNT-96: the first dab after setting the source fixes the
-            // offset; later strokes keep it.
-            let b = &mut self.painting.brush;
-            if b.clone_offset.is_none()
-                && let Some(src) = b.clone_source
-            {
-                b.clone_offset = Some(glam::DVec2::new(
-                    f64::from(src.x - p.x),
-                    f64::from(src.y - p.y),
-                ));
-            }
-            stroke.clone_offset = b.clone_offset;
-        }
+        // CLN-02, 03: the press copies the source, in every stroke.
+        stroke.clone_offset = source.map(|at| offset(at, p));
         let radius = self.paint_radius(point, r);
         // Background 3D: a dab reaches the tip's radius around the curve.
         let reach = guide
@@ -1566,7 +1560,8 @@ impl Operandi {
                 } else {
                     1.
                 };
-                let gap = (live.stroke.settings.step * live.radius * gap_share).max(1.);
+                let stroke = &live.stroke;
+                let gap = stroke.settings.dab_gap(stroke.tool, live.radius, gap_share);
                 for place in live.spacing.advance(to, || gap, MAX_DABS) {
                     self.nozzle_dab(&mut live, place, speed);
                 }
@@ -1800,7 +1795,7 @@ impl Operandi {
                 _ if live.stamp => {
                     let d = b - a;
                     let radius = d.length().max(1.);
-                    live.stroke.dab_turned(a, radius, None, 1., d.y.atan2(d.x));
+                    live.stroke.place_picture(a, radius, d.y.atan2(d.x));
                 }
                 PaintTool::Line => live.stroke.shape(a, b, live.radius),
                 // A UV-view stroke's ends are UV points, on the tile or not.
@@ -1847,10 +1842,15 @@ impl Operandi {
         let Some(tool) = self.painting.brush.tool else {
             return false;
         };
-        if tool == PaintTool::Clone && self.painting.brush.clone_source.is_none() {
-            self.paint_notice("Ctrl+click to set the clone source");
-            return true;
-        }
+        // CLN-04, 06: no stroke without a source in sight.
+        let source = match (tool == PaintTool::Clone).then(|| self.uv_clone_source_at(&view)) {
+            Some(Err(why)) => {
+                self.paint_notice(why);
+                return true;
+            }
+            Some(Ok(at)) => Some(at),
+            None => None,
+        };
         let Some(layer) = self.paint_target() else {
             self.paint_notice(paint::NO_TEXTURE);
             return true;
@@ -1870,6 +1870,7 @@ impl Operandi {
         let settings = self.painting.brush.settings(tool);
         let mut stroke = match PaintStroke::begin_uv(operandi_core::paint_stroke::UvStrokeSetup {
             image,
+            srgb: paint::image_stores_srgb(&self.editor.scene, image, &pixels),
             pixels,
             uv: view,
             tool,
@@ -1890,7 +1891,7 @@ impl Operandi {
                     .and_then(|id| self.editor.image_pixels(id).ok()),
                 _ => None,
             };
-            match tips.extra(|_| tip_image.clone(), settings.fg.rgb()) {
+            match tips.extra(|_| tip_image.clone(), stroke.settings.fg.rgb()) {
                 Ok(extra) => stroke.extra = extra,
                 Err(e) => {
                     self.paint_notice(&e);
@@ -1915,18 +1916,8 @@ impl Operandi {
             !tool.image_space() && tool != PaintTool::Line && self.painting.brush.tips.stamps();
         let uv = stroke.uv_at(screen).unwrap_or_default();
         let point = DVec3::new(uv.x, uv.y, 0.);
-        if tool == PaintTool::Clone {
-            let b = &mut self.painting.brush;
-            if b.clone_offset.is_none()
-                && let Some(src) = b.clone_source
-            {
-                b.clone_offset = Some(glam::DVec2::new(
-                    f64::from(src.x - p.x),
-                    f64::from(src.y - p.y),
-                ));
-            }
-            stroke.clone_offset = b.clone_offset;
-        }
+        // CLN-02, 03, 06: the press copies the source, in every stroke.
+        stroke.clone_offset = source.map(|at| offset(at, p));
         let shape = tool.image_space() || tool == PaintTool::Line || stamp;
         let place = DabPlace {
             screen: glam::Vec2::new(p.x, p.y),
@@ -1984,7 +1975,8 @@ impl Operandi {
             normal: DVec3::Z,
             pressure: f64::from(crate::tablet::pressure_at([p.x, p.y])).clamp(0., 1.),
         };
-        let gap = (live.stroke.settings.step * live.radius).max(1.);
+        let stroke = &live.stroke;
+        let gap = stroke.settings.dab_gap(stroke.tool, live.radius, 1.);
         for place in live.spacing.advance(to, || gap, MAX_DABS) {
             self.nozzle_dab(&mut live, place, 0.);
         }
@@ -2015,14 +2007,9 @@ impl Operandi {
         self.paint_status();
     }
 
-    /// PNT-52: the ring at the pointer, and where a Hard tip's Soft Border
-    /// begins.
-    pub(crate) fn draw_paint_cursor(&self, painter: &Painter, hover: Option<Pos2>, r: Rect) {
-        // The sculpt mask in red (PNT-260).
-        self.draw_sculpt_mask(painter, r);
-        self.draw_inks(painter, r);
-        let b = &self.painting.brush;
-        if let Some((text, at)) = &b.notice
+    /// Why nothing paints, for a few seconds at the top of the view.
+    fn draw_paint_notice(&self, painter: &Painter, r: Rect) {
+        if let Some((text, at)) = &self.painting.brush.notice
             && at.elapsed() < std::time::Duration::from_secs(4)
         {
             let pos = pos2(r.center().x, r.top() + 40.);
@@ -2038,6 +2025,45 @@ impl Operandi {
                 .ctx()
                 .request_repaint_after(std::time::Duration::from_millis(200));
         }
+    }
+
+    /// The tip's rim around `at`, and where a Hard tip's Soft Border begins.
+    fn draw_tip_rings(&self, painter: &Painter, at: Pos2, r: Rect, ring: Stroke, faint: Stroke) {
+        let b = &self.painting.brush;
+        let px = match &b.live {
+            Some(live) => live.radius as f32,
+            None => {
+                let tip = b.tip();
+                let tip = &tip;
+                if tip.auto_scale && tip.scale_reference > 0. {
+                    let item = self.editor.scene.selection.item;
+                    let mpp = item
+                        .and_then(|i| self.paint_hit(i, at, r))
+                        .and_then(|p| self.camera.metres_per_pixel(p, r))
+                        .unwrap_or(tip.scale_reference);
+                    (tip.size * tip.scale_reference / mpp.max(1e-12)) as f32
+                } else {
+                    tip.size as f32
+                }
+            }
+        };
+        painter.circle_stroke(at, px, ring);
+        // PBF-06: where the painted edge starts to fade.
+        let tip = b.tip();
+        let core = tip.paint_hard_core() as f32;
+        if tip.kind == TipKind::Hard && core > 0. && core < 0.98 {
+            painter.circle_stroke(at, px * core, faint);
+        }
+    }
+
+    /// PNT-52: the ring at the pointer, and where a Hard tip's Soft Border
+    /// begins.
+    pub(crate) fn draw_paint_cursor(&self, painter: &Painter, hover: Option<Pos2>, r: Rect) {
+        // The sculpt mask in red (PNT-260).
+        self.draw_sculpt_mask(painter, r);
+        self.draw_inks(painter, r);
+        let b = &self.painting.brush;
+        self.draw_paint_notice(painter, r);
         let color = palette::tweak_range();
         let ring = Stroke::new(1.5_f32, color);
         let faint = Stroke::new(1_f32, color.gamma_multiply(0.45));
@@ -2144,44 +2170,15 @@ impl Operandi {
         if tool.image_space() {
             return;
         }
+        if tool == PaintTool::Clone {
+            self.draw_clone_source(painter, hover, r, ring);
+        }
         let at = match (b.adjust_at, hover) {
             (Some(a), _) => a,
             (None, Some(h)) => h,
             _ => return,
         };
-        let px = match &b.live {
-            Some(live) => live.radius as f32,
-            None => {
-                let tip = b.tip();
-                let tip = &tip;
-                if tip.auto_scale && tip.scale_reference > 0. {
-                    let item = self.editor.scene.selection.item;
-                    let mpp = item
-                        .and_then(|i| self.paint_hit(i, at, r))
-                        .and_then(|p| self.camera.metres_per_pixel(p, r))
-                        .unwrap_or(tip.scale_reference);
-                    (tip.size * tip.scale_reference / mpp.max(1e-12)) as f32
-                } else {
-                    tip.size as f32
-                }
-            }
-        };
-        painter.circle_stroke(at, px, ring);
-        if b.tip().kind == TipKind::Hard && b.tip().soft_border > 0.02 {
-            painter.circle_stroke(at, px * (1. - b.tip().soft_border as f32), faint);
-        }
-        // PNT-97: a crosshair at the clone source.
-        if tool == PaintTool::Clone {
-            let src = match b.clone_offset {
-                Some(o) => Some(at + vec2(o.x as f32, o.y as f32)),
-                None => b.clone_source,
-            };
-            if let Some(c) = src {
-                let k = 6.;
-                painter.line_segment([c - vec2(k, 0.), c + vec2(k, 0.)], ring);
-                painter.line_segment([c - vec2(0., k), c + vec2(0., k)], ring);
-            }
-        }
+        self.draw_tip_rings(painter, at, r, ring, faint);
     }
 
     /// Tool Properties for the active paint tool (PNT-40, 70..72, 80, 81,
