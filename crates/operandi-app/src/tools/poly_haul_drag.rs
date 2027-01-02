@@ -35,7 +35,7 @@ fn takes(mode: PolyHaulMode) -> &'static str {
     match mode {
         PolyHaulMode::Offset | PolyHaulMode::Extrude => "a polygon",
         PolyHaulMode::Scale => "a polygon or an edge",
-        PolyHaulMode::Split => "a polygon, or on two of its corners in turn",
+        PolyHaulMode::Split => "a polygon, one of its edges or one of its corners",
         PolyHaulMode::Tear | PolyHaulMode::Slide => "a point or an edge",
         PolyHaulMode::Bevel | PolyHaulMode::Remove => "a point, an edge or a polygon",
     }
@@ -53,7 +53,7 @@ pub(crate) fn hint(mode: PolyHaulMode) -> &'static str {
         }
         M::Bevel => "Drag a polygon right, or an edge or point up.",
         M::Split => {
-            "Click a polygon, or drag left or right on it. Or click two of its corners to join them."
+            "Click a polygon, or drag left or right on it. Or click two of its corners, or an edge and then the polygon."
         }
         M::Remove => "Click a point, an edge or a polygon.",
         M::Tear | M::Slide => "Drag a point or an edge.",
@@ -71,11 +71,11 @@ impl Operandi {
             return input::GestureKind::Blocked;
         };
         let mode = l.params.poly_haul_mode;
-        // Split: a corner already clicked waits for the second one.
-        let first_corner = match l.params.poly_haul_target {
-            HaulTarget::Point { point, .. } if mode == PolyHaulMode::Split => Some(point),
-            _ => None,
-        };
+        // Split: a corner or edge already clicked waits for the second click.
+        let first = (
+            l.params.poly_haul_target,
+            l.params.poly_haul_amount.position,
+        );
         let under = self.haul_target(mode, pos, r);
         let off_mesh = under.is_none();
         let (target, through) = under.unwrap_or_default();
@@ -100,13 +100,10 @@ impl Operandi {
                 self.preview_haul(&drag, Default::default());
                 return input::GestureKind::Blocked;
             }
-            (PolyHaulMode::Split, HaulTarget::Point { point, .. }) => {
-                self.split_corner_press(&mut drag, first_corner, point);
-                return input::GestureKind::Blocked;
-            }
-            // A press alone cuts halfway (PH).
-            (PolyHaulMode::Split, HaulTarget::Polygon(_)) => {
-                self.preview_haul(&drag, Default::default());
+            (PolyHaulMode::Split, _) => {
+                if !self.split_press(&mut drag, first, pos, r) {
+                    return input::GestureKind::Blocked;
+                }
             }
             (PolyHaulMode::Offset | PolyHaulMode::Extrude, HaulTarget::Polygon(f)) => {
                 drag.up = self.haul_up(f, r);
@@ -114,6 +111,56 @@ impl Operandi {
             _ => {}
         }
         input::GestureKind::PolyHaul(Box::new(drag))
+    }
+
+    /// A press in Split, after one on `first` at `position` along it. True when
+    /// a drag goes on moving the cut.
+    fn split_press(
+        &mut self,
+        drag: &mut HaulDrag,
+        (first, position): (HaulTarget, f64),
+        pos: Pos2,
+        r: Rect,
+    ) -> bool {
+        let mesh = self.editor.scene.active().map(|item| &item.mesh);
+        let at = |position| operandi_core::HaulAmount {
+            position,
+            ..Default::default()
+        };
+        match (first, drag.target) {
+            (_, HaulTarget::Point { point, .. }) => {
+                let first = match first {
+                    HaulTarget::Point { point, .. } => Some(point),
+                    _ => None,
+                };
+                self.split_corner_press(drag, first, point);
+                false
+            }
+            (_, HaulTarget::Edge(..)) => {
+                if let Some((a, b, along)) = self.pick_edge_parameter(pos, r) {
+                    drag.target = HaulTarget::Edge(a, b);
+                    self.preview_haul(drag, at(along));
+                }
+                self.status =
+                    "Poly Haul: now click a polygon beside that edge to cut it from there".into();
+                false
+            }
+            (HaulTarget::Edge(a, b), HaulTarget::Polygon(polygon))
+                if mesh.is_some_and(|m| {
+                    operandi_core::side_to_split(m, polygon, (a, b)).is_some()
+                }) =>
+            {
+                let side = (a, b);
+                drag.target = HaulTarget::SideThenPolygon { side, polygon };
+                self.preview_haul(drag, at(position));
+                false
+            }
+            // A press alone cuts halfway (PH).
+            _ => {
+                self.preview_haul(drag, Default::default());
+                true
+            }
+        }
     }
 
     /// A press on a corner in Split: the second of two corners of one polygon
@@ -199,10 +246,6 @@ impl Operandi {
             };
         }
         if let Some((a, b, _)) = self.pick_edge_parameter(pos, r) {
-            // Split does nothing on an edge.
-            if mode == M::Split {
-                return nothing;
-            }
             let middle = (at(a) + at(b)) / 2.;
             // Tear loosens the polygon that runs a→b: the one under the
             // pointer.
