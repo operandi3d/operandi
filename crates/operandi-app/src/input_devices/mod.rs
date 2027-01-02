@@ -52,9 +52,9 @@ pub(crate) mod new_defaults;
 #[cfg(test)]
 pub(crate) mod new_defaults_tests;
 pub(crate) mod parity_keys;
-#[cfg(any(test, not(target_os = "macos")))]
 #[cfg(any(target_os = "windows", test))]
 pub(crate) mod pen_button;
+#[cfg(any(test, not(target_os = "macos")))]
 pub(crate) mod pen_feed;
 #[cfg(target_os = "linux")]
 pub(crate) mod pen_x11;
