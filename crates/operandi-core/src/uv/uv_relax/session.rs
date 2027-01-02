@@ -1,8 +1,9 @@
 //! UVT-350 controls for the live Relax tool.
-use super::{RelaxOptions, UvPin, key, layout, relax_mesh};
+use super::area::{Area, Reach};
+use super::{RelaxOptions, UvPin, held_islands, key, relax_selection};
 use crate::uv_box::BoxTransform;
 use crate::uv_symmetry::{UvSymmetry, mirror_edit};
-use crate::{ActiveFalloff, Editor, Live, Mesh, MeshSlot, Mode, Parameters, Result, Scene, Tool};
+use crate::{ActiveFalloff, Editor, Live, Mesh, MeshSlot, Parameters, Result, Scene, Tool};
 use glam::DVec2;
 use std::sync::Arc;
 
@@ -243,7 +244,7 @@ impl RelaxPreview {
             .as_ref()
             .map(|f| f.weights(scene, item.id))
             .transpose()?;
-        let solved = relax_mesh(scene, &p.uv_relax, weights.as_deref())?;
+        let solved = relax_selection(scene, &p.uv_relax, weights.as_deref())?;
         let solved = MeshSlot::from(solved);
         solved.validate()?;
         let mut preview = Self {
@@ -305,51 +306,32 @@ impl TransformPlan {
         let mesh = &item.mesh;
         let map = map_name(mesh, options);
         let rows = mesh.uv_maps.get(&map)?;
-        let hidden = crate::Protection::of(mesh, &item.elements).map(|p| p.face_hidden);
-        let used: Vec<_> = mesh
-            .faces
-            .iter()
-            .zip(rows)
-            .enumerate()
-            .map(|(f, (face, row))| {
-                !hidden.as_ref().is_some_and(|h| h[f])
-                    && !mesh.is_polyline(f)
-                    && row.len() == face.vertices.len()
-                    && row.iter().all(Option::is_some)
-            })
-            .collect();
-        let layout = layout(mesh, rows, &used);
-        let mut held = vec![false; layout.islands];
-        if !options.ignore_edge_selection && scene.selection.mode == Mode::Edge {
-            for corners in layout.corners.iter().filter(|c| !c.is_empty()) {
-                let edges = corners.iter().zip(corners.iter().cycle().skip(1));
-                if edges.into_iter().any(|(&a, &b)| {
-                    let edge = super::edge_key(layout.point[a], layout.point[b]);
-                    scene.selection.edges.contains(&edge)
-                        || scene.selection.edges.contains(&(edge.1, edge.0))
-                }) {
-                    held[layout.island[corners[0]]] = true;
-                }
-            }
-        }
+        let Area {
+            l: layout,
+            shown,
+            still,
+            owners,
+            ..
+        } = Area::of(scene, item, rows, options, Reach::Selection).ok()?;
+        let held = held_islands(scene, options, &layout);
         let solved_rows = &solved.uv_maps[&map];
         let mut positions = Vec::new();
         let mut corners = Vec::new();
         let mut start = Vec::new();
         let mut ids = vec![None; layout.uv.len()];
-        for (f, row) in layout.corners.iter().enumerate() {
-            for (c, &i) in row.iter().enumerate() {
-                if held[layout.island[i]] {
-                    continue;
-                }
-                let id = *ids[i].get_or_insert_with(|| {
-                    let id = positions.len();
-                    positions.push(solved_rows[f][c].expect("relaxed UV"));
-                    start.push(layout.uv[i]);
-                    id
-                });
-                corners.push((f, c, id));
+        for (f, c, i) in owners {
+            // The handles move what was relaxed; a hidden or locked polygon
+            // keeps its corners.
+            if !shown[f] || still[i] || held[layout.island[i]] {
+                continue;
             }
+            let id = *ids[i].get_or_insert_with(|| {
+                let id = positions.len();
+                positions.push(solved_rows[f][c].expect("relaxed UV"));
+                start.push(layout.uv[i]);
+                id
+            });
+            corners.push((f, c, id));
         }
         // UVT-22: the active Relax field uses the same setting and
         // partner matching as the shared UV Symmetry layer.

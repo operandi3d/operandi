@@ -448,7 +448,7 @@ used in the app; `primitive_add` always starts from the Reset values.
   - `seam` (integer|string): 0 selectedEdges, 1 seamMap, 2 selectionSet.
   - `seamName` (string): Seam map name (default the one the Seams buttons use, UV Seam at first).
   - `pickName` (string): Edge selection set name.
-- **`uv.relax`** — UV Relax of the active mesh's UV map on its visible polygons, one undo step. A polygon selection doesn't limit it; with noEdge false, islands holding a selected edge stay still. Unnamed attributes take the tool's Reset values; iter 0 (the Reset value) changes nothing.
+- **`uv.relax`** — UV Relax of the active mesh's UV map, one undo step. Selected polygons (Polygons mode) or points (Vertices mode) limit it; with none selected it relaxes all visible, unlocked polygons. With noEdge false, islands holding a selected edge stay still. Unnamed attributes take the tool's Reset values; iter 0 (the Reset value) changes nothing.
   - `mode` (integer|string): 0 spring, 1 conformal (default), 2 angleBased, 3 adaptive.
   - `iter` (integer): Iterations, the amount of relaxing (default 0: no change).
   - `seal` (boolean): Seal Holes (Conformal and Angle Based only; default false).

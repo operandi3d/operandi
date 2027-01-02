@@ -1873,6 +1873,8 @@ mod uv_measured_rules;
 mod uv_ops;
 #[path = "uv_project_relax.rs"]
 mod uv_project_relax;
+#[path = "uv_relax_selection.rs"]
+mod uv_relax_selection;
 #[path = "uv_seams_symmetry.rs"]
 mod uv_seams_symmetry;
 #[path = "uv_several_meshes.rs"]
