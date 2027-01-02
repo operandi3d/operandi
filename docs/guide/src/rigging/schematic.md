@@ -184,6 +184,7 @@ The nodes of a Node Material's graph show their values in the same way, and the 
 
 - Drag or type a number, click a checkbox or type a text, as on the rig. A drag is one undo step, and **Esc** while you drag puts the old value back.
 - A colour shows as a swatch. Click it to open the color picker.
+- An **Image** or **Tiled Image** node shows its picture's file name, or **Choose…** when it has none. Click it to pick a picture or swap it for another; point at it to see where the file is. With the node selected, **Browse…** on the right does the same, and you can type a path in the field above it. Picking a picture is one undo step.
 - Click **▸** before a colour or a vector to change its parts one by one, and **▾** to close it. Hold Alt and click to open or close every one on the node.
 - An input with a wire shows no value.
 - Select one node to see all its values on the right, those left at their default too. Give one of these a value and it shows on the node. To put the default back, right-click its name there and choose **Reset to Default**.
