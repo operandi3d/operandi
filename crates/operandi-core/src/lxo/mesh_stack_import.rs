@@ -458,13 +458,13 @@ impl<'a> List<'a> {
             spots.insert(item.id, spot);
         }
         let mut on_mesh: BTreeMap<u32, (usize, bool)> = BTreeMap::new();
+        // Every mesh an operation is on counts, not only its first.
         for item in items.values().filter(|i| runs(items, i)) {
-            let Some(mesh) = item.link(ON_MESH) else {
-                continue;
-            };
-            let (steps, loose) = on_mesh.entry(mesh).or_default();
-            *steps += 1;
-            *loose |= item.link(IN_LIST).is_none();
+            for mesh in meshes_of(item) {
+                let (steps, loose) = on_mesh.entry(mesh).or_default();
+                *steps += 1;
+                *loose |= item.link(IN_LIST).is_none();
+            }
         }
         on_mesh.retain(|_, (steps, loose)| *steps > 1 && *loose);
         Self {

@@ -182,3 +182,31 @@ fn keys_on_a_shared_operations_switch_reach_every_copy() {
         }
     }
 }
+
+#[test]
+fn an_unordered_second_mesh_is_found_through_a_shared_operation() {
+    // "Right" holds the shared step second and its own step first, and the
+    // file has no list: its order is missing although "Left" has one step.
+    let mut f = File::with_paint();
+    f.item("mesh", "Left", 10, &[], &[]);
+    f.item("mesh", "Right", 11, &[], &[]);
+    let on = [("deformers", 10, 0), ("deformers", 11, 1)];
+    f.item("prim.cube.item", "Step", 20, &on, &[]);
+    f.item("prim.cube.item", "Own", 21, &[("deformers", 11, 0)], &[]);
+    let c = f.import();
+    let order = "the order of a mesh's operations, which this file doesn't hold (they run in \
+                 the order they were made)";
+    assert_eq!(
+        c.report.omissions.get(order),
+        Some(&1),
+        "{:?}",
+        c.report.omissions
+    );
+    assert_eq!(steps(&c.scene, "Left").len(), 1);
+    // Without the list they run in the order they were put on the mesh.
+    let names: Vec<Option<&str>> = steps(&c.scene, "Right")
+        .iter()
+        .map(|op| op.name.as_deref())
+        .collect();
+    assert_eq!(names, [Some("Own"), Some("Step")]);
+}
