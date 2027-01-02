@@ -698,18 +698,16 @@ fn driven_bevel() -> Scene {
         ],
     );
     mesh_with(&mut f);
-    // Row 0 is the top of the list and runs last (LMO-02): the box is
-    // row 1, the bevel row 0.
-    let mut cube = box_record([1., 1., 1.], 0., &[]);
-    cube.retain(|(id, _)| id != b"LINK");
-    cube.push(link("deformers", MESH, 1));
+    // Without the list's rows, steps run in the order of their number on
+    // the mesh (LMO-02b): the box is 0, the bevel 1.
+    let cube = box_record([1., 1., 1.], 0., &[]);
     f.item("prim.cube.item", BOX, "", &cube);
     let bevel = [
         number("enable", 1.),
         number("mode", 0.),
         number("inset", 0.),
         number("level", 0.),
-        link("deformers", MESH, 0),
+        link("deformers", MESH, 1),
     ];
     f.item("edge.bevel.item", BEVEL, "", &bevel);
     let c = f.import();
