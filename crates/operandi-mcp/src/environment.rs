@@ -198,7 +198,7 @@ fn channel_value(key: &str, v: &Value) -> Result<Value> {
 
 /// Makes the image at `path` environment `env`'s image.
 fn set_image(e: &mut Editor, env: u64, path: &str) -> Result<()> {
-    let (width, height) = operandi_core::node_graph::picture_size(Path::new(path))
+    let (width, height) = operandi_core::node_graph::any_picture_size(Path::new(path))
         .map_err(|why| format!("image: can't read {path} as a picture ({why})"))?;
     e.dispatch(Command::SetEnvironmentImage {
         path: path.into(),
