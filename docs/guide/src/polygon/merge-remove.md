@@ -13,7 +13,7 @@ Commands that join polygons, or take them away.
 | **Collapse Selection** |  | Replaces the selected polygons with triangles round one new point at the middle of their outline. |
 | **Unify...** |  | Removes duplicate polygons. |
 
-**Delete** removes polygons and points that nothing else uses.
+**Delete** removes the selected polygons and the points that nothing else uses.
 
 ## Related
 

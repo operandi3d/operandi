@@ -658,9 +658,28 @@ fn collapse(mesh: &Mesh, sel: &[u32]) -> Result<(Mesh, Vec<u32>)> {
 /// than three corners is removed with them.
 pub(crate) fn remove(mesh: &Mesh, sel: &[u32]) -> Result<(Mesh, Vec<u32>)> {
     let set: BTreeSet<u32> = sel.iter().copied().collect();
-    let kept = remove_from_polygons(mesh, &set)?;
-    let cleaned = crate::mesh_cleanup::remove_unreferenced(&kept, Some(&set))?;
-    Ok((finish(cleaned.mesh, "Remove")?, Vec::new()))
+    Ok((take_points_out(mesh, &set, &set, "Remove")?, Vec::new()))
+}
+
+/// What Remove and Delete share (DEL-01..04, DEL-06): `points` leave their
+/// polygons, then those of `droppable` nothing uses any more go. A polygon
+/// keeps its remaining corners whatever they look like, so one left flat
+/// or an edge left with too many polygons is recorded, not refused.
+pub(crate) fn take_points_out(
+    mesh: &Mesh,
+    points: &BTreeSet<u32>,
+    droppable: &BTreeSet<u32>,
+    what: &str,
+) -> Result<Mesh> {
+    let mut kept = remove_from_polygons(mesh, points)?;
+    for f in 0..kept.faces.len() {
+        if !kept.is_polyline(f) && kept.normal(f) == DVec3::ZERO {
+            kept.attributes.degenerate_faces.insert(f as u32);
+        }
+    }
+    kept.attributes.extrude_edge_uses = crate::interchange::edge_exceptions(&kept);
+    let cleaned = crate::mesh_cleanup::remove_unreferenced(&kept, Some(droppable))?;
+    finish(cleaned.mesh, what)
 }
 
 /// Remove's first half: `set` leaves every polygon, a polygon left under

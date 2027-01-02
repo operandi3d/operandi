@@ -145,7 +145,7 @@ Full matrix: `docs/m2-demo/ACCEPTANCE_PACKET.md`. Edge mode for all items.
 | ME-C08 Join Averaged | Two edges meet at their average. |
 | ME-C09 Collapse (Ctrl+Backspace) | Edge becomes a point. |
 | ME-C10 Remove (Shift+Backspace) | Interior edge dissolves; polygons merge. |
-| ME-C10 Delete an edge loop (2026-11-10) | Also: Delete on one point removes its four quads (eight-sided hole, no triangles); Delete on polygons leaves a gap; Item mode deletes the item. On a sphere, double-click an edge to select a loop, pointer over the viewport, press Delete (fn+Delete). The loop goes, the polygons either side merge, no points or stray edges remain; Cmd+Z brings it back. Backspace instead keeps the loop's points (and polygons' points). |
+| ME-C10 Delete an edge loop (2026-11-10) | Also: Delete or Backspace on a grid's inner point takes only the point: its four quads become triangles round an open diamond hole (changed 2027-01-02, DEL-01); Delete on polygons leaves a gap; Item mode deletes the item. On a sphere, double-click an edge to select a loop, pointer over the viewport, press Delete (fn+Delete). The loop goes, the polygons either side merge, no points or stray edges remain; Cmd+Z brings it back. Backspace instead keeps the loop's points (and polygons' points). |
 | ME-C11 Edges To Curves | Curves are created from the edges. |
 | ME-C12 Unbevel | Two loops of a Polygon Bevel ring collapse back to a sharp edge. |
 | ME-C13 Edge Subdivide (D) | Each selected edge gets a middle point. |

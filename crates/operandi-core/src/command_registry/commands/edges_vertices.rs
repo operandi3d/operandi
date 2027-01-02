@@ -228,9 +228,9 @@ pub(super) const COMMANDS: &[Entry] = &[
             &[],
         ).operandi()
         .undo(),
-    script("delete", Modeling, "Deletes the selection of the current mode: points take their polygons, edges dissolve, polygons go, leaving no unused points; items are deleted.")
+    script("delete", Modeling, "Deletes the selection of the current mode: points leave their polygons (one left with fewer than three corners goes), edges dissolve, polygons go with the points only they used; items are deleted.")
         .headless(
-            "Delete the selection of the current mode: points take their polygons, edges dissolve, polygons go; unused points go too; items are deleted (the Delete and Backspace keys).",
+            "Delete the selection of the current mode: points leave their polygons (one left with fewer than three corners goes), edges dissolve, polygons go with the points only they used; items are deleted (the Delete and Backspace keys).",
             &[],
         )
         .undo(),
