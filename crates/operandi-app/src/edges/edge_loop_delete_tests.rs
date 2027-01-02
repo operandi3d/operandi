@@ -132,7 +132,7 @@ fn delete_away_from_the_viewport_changes_nothing() {
     assert_eq!(a.editor.scene, before);
 }
 
-/// Points (with their polygons) and polygons go through `delete` with
+/// Points (out of their polygons) and polygons go through `delete` with
 /// either key; Shift+Backspace removes polygons and keeps their points.
 #[test]
 fn delete_removes_the_selection_of_every_mode() {

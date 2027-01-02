@@ -332,6 +332,8 @@ mod deform_presets;
 mod deformer_influence;
 #[path = "delete_orphan_points.rs"]
 mod delete_orphan_points;
+#[path = "delete_points.rs"]
+mod delete_points;
 #[path = "diagonal_redirect_spec.rs"]
 mod diagonal_redirect_spec;
 #[path = "dicer.rs"]

@@ -849,7 +849,7 @@ used in the app; `primitive_add` always starts from the Reset values.
 - **`vert.collapse`** — Collapse the selected vertices. No arguments.
 - **`vert.remove`** — Remove the selected vertices from their polygons; a polygon left with fewer than three corners is deleted, and unselected points stay. No arguments.
 - **`vert.removeEdge`** — Remove the selected vertices, keeping polygons. No arguments.
-- **`delete`** — Delete the selection of the current mode: points take their polygons, edges dissolve, polygons go; unused points go too; items are deleted (the Delete and Backspace keys). No arguments.
+- **`delete`** — Delete the selection of the current mode: points leave their polygons (one left with fewer than three corners goes), edges dissolve, polygons go with the points only they used; items are deleted (the Delete and Backspace keys). No arguments.
 - **`vert.weld`** — Weld vertices onto a target vertex.
   - `sources` (array of integers, required): Vertex indices to weld.
   - `target` (integer, required): Vertex index they move to.

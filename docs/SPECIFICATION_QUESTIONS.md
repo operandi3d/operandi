@@ -5132,7 +5132,9 @@ untouched outer ring (eight-sided around a quad-grid point, no triangles;
 Jason, 2026-11-10, not Vertex Remove's diamond). Deleted polygons go and
 so do the points only they used. Edges run Edge Remove; Item mode runs
 Delete Item (supersedes PAR-012's Items-list-only
-reading). The `delete` line still has to reach
+reading). **Replaced for points on 2027-01-02** (the maintainer, issue
+#3306): a deleted point now leaves its polygons, which keep their other
+corners (DEL-01 to DEL-07; [questions/delete-points.md](questions/delete-points.md)). The `delete` line still has to reach
 `specifications/command-names/MODO-NAMES-SUBSET.txt` through the spec path.
 
 - **Delete vs Backspace** (Jason, 2026-11-10, later the same day): forward

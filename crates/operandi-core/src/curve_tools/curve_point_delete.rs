@@ -3,7 +3,7 @@
 //! still uses it. A Bezier anchor goes with its two handles, and a
 //! selected handle takes its anchor too (a Bezier stores whole anchors). A
 //! curve left with too few points to draw goes. Surface polygons are not
-//! touched here; `delete_components` deletes them as before.
+//! touched here (`polygon_remove::delete_points` does those).
 use crate::curves::CurveKind;
 use crate::edges::edge_commands::{finish, rebuild};
 use crate::geometry::mesh_carry::OutFace;

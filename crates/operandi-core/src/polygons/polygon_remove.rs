@@ -18,7 +18,7 @@
 //! stable identities use the same map through `MeshIdentity::remap_faces`. Payload
 //! owned exclusively by deleted faces/corners/edges is dropped; nothing is
 //! merged, renumbered (UV record IDs included) or invented.
-use crate::{Editor, Mesh, Mode, Result};
+use crate::{Editor, Mesh, Mode, PolygonRepresentation, Result};
 use std::collections::BTreeSet;
 
 /// The result of removing faces from one mesh.
@@ -82,12 +82,10 @@ fn still_exceptional(uses: &[[u32; 3]]) -> bool {
     uses.len() > 2 || (uses.len() == 2 && uses[0][1..] == uses[1][1..])
 }
 
-/// The Delete key on points or polygons (Jason, 2026-11-10): `faces` go,
-/// and so do the `points` and every point only those faces used, so no
-/// stray points stay behind. Deleting a point shared by four quads takes
-/// the four quads with it and leaves one hole along their outer boundary.
+/// The Delete key on polygons: `faces` go, and so do the `points` and
+/// every point only those faces used, so no stray points stay behind.
 /// Points other polygons still use, and points that were already unused,
-/// stay.
+/// stay. (Delete on points is `delete_points`.)
 pub fn delete_geometry(source: &Mesh, faces: &[u32], points: &[u32]) -> Result<Mesh> {
     let mut orphans: std::collections::BTreeSet<u32> = points.iter().copied().collect();
     for &f in faces {
@@ -133,13 +131,9 @@ fn drop_lines(source: &Mesh, faces: &[u32]) -> Result<(Option<Mesh>, Vec<u32>)> 
 
 /// `mesh` with the selected points taken out of its curves (#1443), plus
 /// every point those curves used (a Bezier's dropped handles go too when
-/// nothing else uses them), or `None` outside Vertex mode or when no curve
-/// uses them.
+/// nothing else uses them), or `None` when no curve uses them.
 fn curve_points_cut(mesh: &Mesh, selection: &crate::Selection) -> Result<Option<(Mesh, Vec<u32>)>> {
     use crate::curve_tools::curve_point_delete::{drop_curve_points, touches_curves};
-    if selection.mode != Mode::Vertex {
-        return Ok(None);
-    }
     let chosen: BTreeSet<u32> = selection
         .vertices
         .iter()
@@ -155,6 +149,60 @@ fn curve_points_cut(mesh: &Mesh, selection: &crate::Selection) -> Result<Option<
         .flat_map(|f| mesh.faces[f].vertices.iter().copied())
         .collect();
     Ok(Some((drop_curve_points(mesh, &chosen)?, freed)))
+}
+
+/// The Delete key on points (DEL-01..04, DEL-07; the maintainer, 2027-01-02, in
+/// place of the 2026-11-10 rule): only the points go. Their polygons keep
+/// the other corners, one left under three corners goes, nothing is filled
+/// and unselected points stay, even loose.
+///
+/// What wasn't measured stays as it was before: selected points leave
+/// their curves (#1443), and a patch goes with the points it leaves unused
+/// (DEL-Q01).
+fn delete_points(mesh: &Mesh, selection: &crate::Selection) -> Result<Mesh> {
+    if selection
+        .vertices
+        .iter()
+        .any(|&v| v as usize >= mesh.vertices.len())
+    {
+        return Err("A selected point no longer exists".into());
+    }
+    let chosen: BTreeSet<u32> = selection.vertices.iter().copied().collect();
+    // Curves first: one left too short is gone before the polygons are
+    // listed.
+    let (curves_cut, freed) = match curve_points_cut(mesh, selection)? {
+        Some((cut, freed)) => (Some(cut), freed),
+        None => (None, Vec::new()),
+    };
+    let mesh = curves_cut.as_ref().unwrap_or(mesh);
+    let is_patch =
+        |f: usize| mesh.attributes.representations.get(f) == Some(&PolygonRepresentation::Patch);
+    let patches: Vec<u32> = (0..mesh.faces.len())
+        .filter(|&f| is_patch(f))
+        .filter(|&f| mesh.faces[f].vertices.iter().any(|v| chosen.contains(v)))
+        .map(|f| f as u32)
+        .collect();
+    // Points the curves and patches leave unused go too, except another
+    // polygon's: those are never deleted unselected (DEL-03).
+    let mut droppable: BTreeSet<u32> = freed.into_iter().collect();
+    for &f in &patches {
+        droppable.extend(mesh.faces[f as usize].vertices.iter().copied());
+    }
+    if !droppable.is_empty() {
+        for f in (0..mesh.faces.len()).filter(|&f| !mesh.is_polyline(f) && !is_patch(f)) {
+            for v in &mesh.faces[f].vertices {
+                droppable.remove(v);
+            }
+        }
+    }
+    droppable.extend(chosen.iter().copied());
+    let without_patches = if patches.is_empty() {
+        None
+    } else {
+        Some(remove_faces(mesh, &patches)?.mesh)
+    };
+    let mesh = without_patches.as_ref().unwrap_or(mesh);
+    crate::vertex_commands::take_points_out(mesh, &chosen, &droppable, "Delete")
 }
 
 /// The function before it moved onto the shared helper, against the new.
@@ -239,11 +287,10 @@ impl Editor {
     }
 
     /// `delete` (forward Delete) in a component mode as one undoable edit:
-    /// the selected polygons, or every surface polygon using a selected
-    /// point, go with the points they leave unused (`delete_geometry`);
-    /// selected points leave the curves that use them (#1443);
-    /// selected edges are removed with their leftover points
-    /// (`edge_delete_geometry`).
+    /// the selected polygons go with the points they leave unused
+    /// (`delete_geometry`); selected points leave the polygons and curves
+    /// that use them (`delete_points`); selected edges are removed with
+    /// their leftover points (`edge_delete_geometry`).
     pub(crate) fn delete_components(&mut self) -> Result<()> {
         let item = self.edge_insert_target("Delete")?;
         let mesh = &self
@@ -271,42 +318,12 @@ impl Editor {
             let out = delete_geometry(mesh, &faces, &points)?;
             return self.publish_vertex_edit(item, out, "Delete", Vec::new());
         }
-        // #1443: selected points leave the curves that use them first, so
-        // they become unused and go with the rest. (Before the polygons
-        // using them are listed: a curve left too short is gone.)
-        let (curves_cut, freed) = match curve_points_cut(mesh, selection)? {
-            Some((cut, freed)) => (Some(cut), freed),
-            None => (None, Vec::new()),
-        };
-        let mesh = curves_cut.as_ref().unwrap_or(mesh);
-        let (faces, points) = match selection.mode {
-            Mode::Polygon => (selection.faces.clone(), Vec::new()),
-            Mode::Vertex => {
-                if selection
-                    .vertices
-                    .iter()
-                    .any(|&v| v as usize >= mesh.vertices.len())
-                {
-                    return Err("A selected point no longer exists".into());
-                }
-                let chosen: std::collections::BTreeSet<u32> =
-                    selection.vertices.iter().copied().collect();
-                let faces = (0..mesh.faces.len())
-                    .filter(|&f| !mesh.is_polyline(f))
-                    .filter(|&f| mesh.faces[f].vertices.iter().any(|v| chosen.contains(v)))
-                    .map(|f| f as u32)
-                    .collect();
-                let mut points = selection.vertices.to_vec();
-                points.extend(freed);
-                (faces, points)
-            }
-            Mode::Edge => {
-                let out = crate::edge_delete_geometry(mesh, &selection.edges)?;
-                return self.publish_vertex_edit(item, out, "Delete", Vec::new());
-            }
+        let out = match selection.mode {
+            Mode::Polygon => delete_geometry(mesh, &selection.faces, &[])?,
+            Mode::Vertex => delete_points(mesh, selection)?,
+            Mode::Edge => crate::edge_delete_geometry(mesh, &selection.edges)?,
             _ => return Err("Delete removes points, edges or polygons here".into()),
         };
-        let out = delete_geometry(mesh, &faces, &points)?;
         self.publish_vertex_edit(item, out, "Delete", Vec::new())
     }
 }
