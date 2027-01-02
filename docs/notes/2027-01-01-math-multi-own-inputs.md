@@ -7,7 +7,7 @@
 ## Build log
 
 - Own values on Math Multi inputs (NG-25a, NG-24; branch
-  math-multi-own-inputs). Stored as `own.<letter>` in the piece's values
+  math-multi-own-inputs-2). Stored as `own.<letter>` in the piece's values
   (`rig::own_values`); `rig::modifier_value` counts them, so
   `value_nodes.rs` is unchanged; `graph.set` sets them; the Schematic shows
   them as ports in use. A scene holding one is saved at the
