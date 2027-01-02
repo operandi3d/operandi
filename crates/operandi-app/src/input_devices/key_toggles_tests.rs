@@ -169,3 +169,38 @@ fn the_preference_turns_key_toggles_off() {
     r.release(Key::W);
     assert_eq!(r.tool(), Some(Tool::Move), "off: the key only turns it on");
 }
+
+/// #3313: the key goes down and up within one frame.
+#[test]
+fn a_tap_within_one_frame_keeps_the_tool_on() {
+    let mut r = Rig::new();
+    let at = r.corner();
+    r.frame(vec![
+        Event::PointerMoved(at),
+        key_event(Key::W, true, false),
+        key_event(Key::W, false, false),
+    ]);
+    assert_eq!(r.tool(), Some(Tool::Move), "{}", r.a.status);
+    r.drag_down();
+    // Another window takes the focus, as a click in Tips does.
+    r.frame(vec![Event::WindowFocused(false)]);
+    r.frame(vec![]);
+    assert_eq!(r.tool(), Some(Tool::Move), "a tap keeps the tool on");
+}
+
+/// Let go and pressed again within one frame: the key is down, so it is a
+/// hold as usual.
+#[test]
+fn a_release_and_new_press_in_one_frame_is_a_hold() {
+    let mut r = Rig::new();
+    let at = r.corner();
+    r.frame(vec![
+        Event::PointerMoved(at),
+        key_event(Key::W, false, false),
+        key_event(Key::W, true, false),
+    ]);
+    assert_eq!(r.tool(), Some(Tool::Move), "{}", r.a.status);
+    r.drag_down();
+    r.release(Key::W);
+    assert_eq!(r.tool(), None, "held, used, let go");
+}
