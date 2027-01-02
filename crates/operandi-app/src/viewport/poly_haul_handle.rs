@@ -129,15 +129,23 @@ impl Operandi {
         } else {
             0.
         };
+        let raise = crate::poly_haul_drag::raises_on_screen(&self.camera, stand.normal);
+        // Facing the view, the way the arrow is drawn.
         let down = self
             .handle_arrow(stand.center, stand.normal, ARROW, r)
             .is_some_and(|(_, arrow)| arrow.y > 0.);
+        let drawn = if down {
+            glam::DVec2::NEG_Y
+        } else {
+            glam::DVec2::Y
+        };
         input::GestureKind::PolyHaul(Box::new(HaulDrag {
             mode,
             start_offset: 0.,
             target: stand.target,
             through: stand.center,
-            up: if down { -1. } else { 1. },
+            raise: raise.unwrap_or(drawn),
+            end: None,
             raises: bevels.then_some(shift),
             clicked: 0.5,
             along: 1.,

@@ -868,31 +868,49 @@ fn poly_haul_duplicates_a_point_over_the_polygon_the_drag_heads_into() {
     }
 }
 
+/// A rig in `mode` on a 1 m cube, its sides cut `cuts` times, in Perspective
+/// turned `yaw` and looking down `pitch` degrees.
+fn cube_haul_rig(mode: operandi_core::PolyHaulMode, cuts: u32, (yaw, pitch): (f64, f64)) -> Rig {
+    let (mut rig, _) = haul_rig(mode);
+    rig.a.run(Command::Drop);
+    let cube = operandi_core::segmented_cube(DVec3::ZERO, DVec3::ONE, [cuts; 3]).unwrap();
+    rig.a.editor.scene.active_mut().unwrap().mesh = cube.into();
+    rig.a.camera.target = DVec3::ZERO;
+    rig.a.camera.view = View::Perspective;
+    (rig.a.camera.yaw, rig.a.camera.pitch) = (yaw.to_radians(), pitch.to_radians());
+    rig.a.camera.distance = 4.;
+    rig.activate(Tool::PolyHaul);
+    let mut params = rig.params();
+    params.poly_haul_mode = mode;
+    rig.a.run(Command::Preview(params));
+    rig
+}
+
+impl Rig {
+    /// A drag from the world place `from`, and how far that is in metres.
+    fn haul_from(&mut self, from: DVec3, by: Vec2) -> f64 {
+        let r = self.a.viewport_rect;
+        let at = self.a.camera.project(from, r).unwrap().0;
+        self.drag(at, by);
+        f64::from(by.length()) * self.a.camera.distance / (f64::from(r.height()) * 0.9)
+    }
+}
+
 /// On a cube's top the copy moves on a plane that runs along the squares'
 /// sides, and still goes to the square the drag heads into: a different one
 /// each way (whole tool, Duplicate).
 #[test]
 fn poly_haul_duplicates_a_point_on_a_cubes_top() {
-    let (mut rig, _) = haul_rig(operandi_core::PolyHaulMode::Slide);
-    rig.a.run(Command::Drop);
-    let cube = operandi_core::segmented_cube(DVec3::ZERO, DVec3::ONE, [3, 3, 3]).unwrap();
-    rig.a.editor.scene.active_mut().unwrap().mesh = cube.into();
-    rig.a.camera.target = DVec3::ZERO;
-    rig.a.camera.view = View::Perspective;
-    (rig.a.camera.yaw, rig.a.camera.pitch) = (30_f64.to_radians(), 40_f64.to_radians());
-    rig.a.camera.distance = 4.;
-    rig.activate(Tool::PolyHaul);
+    let mut rig = cube_haul_rig(operandi_core::PolyHaulMode::Slide, 3, (30., 40.));
     let mut params = rig.params();
-    params.poly_haul_mode = operandi_core::PolyHaulMode::Slide;
     params.poly_haul_options.duplicate = true;
     rig.a.run(Command::Preview(params));
     let sixth = 1. / 6.;
     let corner = DVec3::new(sixth, 0.5, sixth);
-    let from = (rig.a.camera.project(corner, rig.a.viewport_rect).unwrap()).0;
     let mut taken = std::collections::BTreeSet::new();
     for way in [vec2(1., 0.), vec2(-1., 0.), vec2(0., -1.), vec2(0., 1.)] {
         for length in [30., 60.] {
-            rig.drag(from, way * length);
+            rig.haul_from(corner, way * length);
             let mesh = &rig.a.editor.scene.active().unwrap().mesh;
             let counts = (mesh.vertices.len(), mesh.faces.len());
             assert_eq!(counts, (57, 57), "{way} {length} {}", rig.a.status);
@@ -901,6 +919,121 @@ fn poly_haul_duplicates_a_point_on_a_cubes_top() {
         }
     }
     assert_eq!(taken.len(), 4);
+}
+
+/// How far the measured drags went (metres): 60 points at 0.0022 m each.
+const MEASURED_DRAG: f64 = 0.132;
+
+/// On a polygon that leans on screen only the part of the drag along its normal
+/// there counts (whole tool, Offset 1). A cube's right side, in four views.
+#[test]
+fn poly_haul_goes_along_the_normal_on_screen() {
+    let mut views = vec![((35., 35.), 0.12, -0.05), ((70., 35.), 0.07, -0.11)];
+    views.extend([((50., 10.), 0.13, -0.025), ((50., 60.), 0.09, -0.095)]);
+    for (view, right, up) in views {
+        for (by, expected) in [(vec2(60., 0.), right), (vec2(0., -60.), up)] {
+            let mut rig = cube_haul_rig(operandi_core::PolyHaulMode::Offset, 3, view);
+            let drag = rig.haul_from(DVec3::X / 2., by);
+            let share = rig.params().poly_haul_offset / drag;
+            let expected = expected / MEASURED_DRAG;
+            assert!(
+                (share - expected).abs() < 0.03,
+                "{view:?} {by} {share} {expected}"
+            );
+        }
+    }
+}
+
+/// Bevel on an edge or a point: a third of the part of the drag that goes the
+/// way the surface there faces on screen, never below 0 (whole tool, Bevel 6a).
+#[test]
+fn poly_haul_bevels_the_way_an_edge_faces() {
+    let (right, up, down) = (vec2(60., 0.), vec2(0., -60.), vec2(0., 60.));
+    let (corner, front) = (DVec3::splat(0.5), DVec3::new(0., 0.5, 0.5));
+    let cases = [
+        (1, corner, right, 0.042),
+        (1, corner, down, 0.013),
+        (1, corner, up, 0.),
+        (1, front, up, 0.017),
+        (1, front, right, 0.),
+        (3, DVec3::new(0., 0.5, 1. / 6.), up, 0.043),
+    ];
+    for (cuts, from, by, expected) in cases {
+        let mut rig = cube_haul_rig(operandi_core::PolyHaulMode::Bevel, cuts, (30., 40.));
+        let drag = rig.haul_from(from, by);
+        let share = rig.params().poly_haul_amount.inset / drag;
+        let expected = expected / MEASURED_DRAG;
+        assert!(
+            (share - expected).abs() < 0.02,
+            "{from} {by} {share} {expected}"
+        );
+    }
+}
+
+/// Snap at Edge End: a box's top pushed to within 24 points of the bottom, or
+/// past it, goes exactly there and the box is gone. Off, it stays where it is.
+#[test]
+fn poly_haul_snaps_at_the_edges_end() {
+    for (short, snaps) in [(30., false), (20., true), (-20., true)] {
+        for on in [true, false] {
+            let mut rig = cube_haul_rig(operandi_core::PolyHaulMode::Offset, 1, (30., 40.));
+            let mut params = rig.params();
+            assert!(params.poly_haul_options.snap_at_end, "on by default");
+            params.poly_haul_options.snap_at_end = on;
+            rig.a.run(Command::Preview(params));
+            let metre = f64::from(rig.a.viewport_rect.height()) * 0.9 / rig.a.camera.distance;
+            let by = vec2(0., metre as f32 - short);
+            let drag = rig.haul_from(DVec3::Y / 2., by);
+            let offset = rig.params().poly_haul_offset;
+            let what = format!("{short} {on} {offset} {}", rig.a.status);
+            if snaps && on {
+                assert!((offset + 1.).abs() < 1e-12, "{what}");
+                let mesh = &rig.a.editor.scene.active().unwrap().mesh;
+                assert!(mesh.faces.is_empty(), "{what}");
+                rig.a.run(Command::Undo);
+                let mesh = &rig.a.editor.scene.active().unwrap().mesh;
+                assert_eq!(mesh.faces.len(), 6);
+            } else {
+                assert!((offset + drag).abs() < 0.01, "{what}");
+            }
+        }
+    }
+}
+
+/// Add Loop on an edge that stands upright on screen: up does nothing, right
+/// goes towards the lower end, and a middle drag makes no loop (whole tool, Add
+/// Loop 2).
+#[test]
+fn poly_haul_add_loop_on_an_upright_edge() {
+    use PointerButton::{Middle, Primary, Secondary};
+    let sixth = 1. / 6.;
+    let from = DVec3::new(sixth, 0., 0.5);
+    let (right, up) = (vec2(30., 0.), vec2(0., -30.));
+    let cases = [
+        (Primary, right, Some(-0.1)),
+        (Secondary, right, Some(-0.1)),
+        (Primary, up, Some(0.)),
+        (Middle, right, None),
+    ];
+    for (button, by, moved) in cases {
+        let mut rig = cube_haul_rig(operandi_core::PolyHaulMode::AddLoop, 3, (30., 40.));
+        let at = rig.a.camera.project(from, rig.a.viewport_rect).unwrap().0;
+        drag_with(&mut rig, at, by, button, Modifiers::NONE);
+        let mesh = &rig.a.editor.scene.active().unwrap().mesh;
+        let counts = (mesh.vertices.len(), mesh.faces.len());
+        let Some(moved) = moved else {
+            assert_eq!(counts, (56, 54), "{button:?}");
+            continue;
+        };
+        assert_eq!(counts, (68, 66), "{button:?} {by} {}", rig.a.status);
+        let place = moved / 3.;
+        let near = |p: &DVec3| (p.y - place).abs() < 0.005;
+        assert_eq!(
+            mesh.vertices.iter().filter(|p| near(p)).count(),
+            12,
+            "{button:?} {by}"
+        );
+    }
 }
 
 /// Equal drags haul equally far wherever they start, so two polygons that touch

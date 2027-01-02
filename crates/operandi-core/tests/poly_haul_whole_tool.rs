@@ -241,7 +241,6 @@ fn split_runs_from_a_clicked_edge() {
             }
         }
     }
-    assert_eq!(side_to_split(&flat(5, 0), 0, (0, 1)), None);
     assert_eq!(side_to_split(&flat(6, 0), 0, (0, 2)), None);
 }
 

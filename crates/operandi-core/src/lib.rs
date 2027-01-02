@@ -550,10 +550,12 @@ pub use remesh::{CountMode, OctreeMode, OctreeOptions, RemeshOp, RetopoOptions, 
 
 pub use chamfer::*;
 
+pub use deformers::poly_haul_pick::haul_side_end;
 pub use poly_haul::*;
 pub use poly_haul_modes::{
-    HaulAmount, HaulOptions, HaulOutcome, HaulTarget, PolyHaulMode, poly_haul_mode_geometry,
-    poly_haul_mode_weighted, poly_haul_mode_with, polygon_between, side_to_split,
+    HaulAmount, HaulFalloff, HaulOptions, HaulOutcome, HaulTarget, PolyHaulMode,
+    poly_haul_mode_geometry, poly_haul_mode_weighted, poly_haul_mode_with, polygon_between,
+    side_to_split,
 };
 
 pub mod solid_sketch;
