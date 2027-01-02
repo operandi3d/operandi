@@ -130,9 +130,9 @@ pub(super) const COMMANDS: &[Entry] = &[
     // BRQ-110: UV Relax's command form, the tool's Tool Properties as
     // arguments over its Reset values (UVS-1 §3; names from the
     // reference's uv.relax tool attributes).
-    script("uv.relax", Modeling, "UV Relax of the UV map on the visible polygons, one undo step; unnamed attributes take the tool's Reset values.")
+    script("uv.relax", Modeling, "UV Relax of the UV map on the selected polygons or points, or all visible polygons when none are selected, one undo step; unnamed attributes take the tool's Reset values.")
         .headless(
-            "UV Relax of the active mesh's UV map on its visible polygons, one undo step. A polygon selection doesn't limit it; with noEdge false, islands holding a selected edge stay still. Unnamed attributes take the tool's Reset values; iter 0 (the Reset value) changes nothing.",
+            "UV Relax of the active mesh's UV map, one undo step. Selected polygons (Polygons mode) or points (Vertices mode) limit it; with none selected it relaxes all visible, unlocked polygons. With noEdge false, islands holding a selected edge stay still. Unnamed attributes take the tool's Reset values; iter 0 (the Reset value) changes nothing.",
             &[
             jopt("mode", "integer|string", "0 spring, 1 conformal (default), 2 angleBased, 3 adaptive."),
             jopt("iter", "integer", "Iterations, the amount of relaxing (default 0: no change)."),

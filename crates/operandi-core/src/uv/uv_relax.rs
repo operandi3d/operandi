@@ -23,9 +23,11 @@
 //! Straighten treats border points where the border turns more than
 //! `CORNER_DEGREES` as corners and lines the points between up; the falloff
 //! weighs each mesh point in 3D in either view (UVT-Q03).
+mod area;
 mod session;
 use crate::topology::edge_key;
 use crate::{Mesh, Result, Scene};
+use area::{Area, Reach};
 use glam::DVec2;
 use operandi_uv as uv;
 pub use session::{RELAX_PIVOT, RelaxControls};
@@ -170,6 +172,8 @@ struct Layout {
     /// UV edge neighbours of each position, and border neighbours.
     next: Vec<BTreeSet<usize>>,
     border_next: Vec<BTreeSet<usize>>,
+    /// The position at a mesh point and UV.
+    at: HashMap<(u32, (i64, i64)), usize>,
 }
 
 fn layout(mesh: &Mesh, rows: &[Vec<Option<DVec2>>], used: &[bool]) -> Layout {
@@ -246,6 +250,7 @@ fn layout(mesh: &Mesh, rows: &[Vec<Option<DVec2>>], used: &[bool]) -> Layout {
         border,
         next,
         border_next,
+        at: ids,
     }
 }
 
@@ -352,10 +357,21 @@ fn straighten(l: &Layout, uv: &mut [DVec2], uniform: bool) {
     }
 }
 
-/// UV Relax of the scene's active mesh's map. `weights` (per mesh point)
-/// scale the amount (UVT-21); `selected_edges` hold their islands still
-/// when Ignore Edge Selection is off.
+/// UV Relax of all visible polygons of the scene's active mesh's map, as
+/// the Mesh Stack's steps and Unwrap & Relax run it. `weights` (per mesh
+/// point) scale the amount (UVT-21); selected edges hold their islands
+/// still when Ignore Edge Selection is off.
 pub fn relax_mesh(scene: &Scene, o: &RelaxOptions, weights: Option<&[f64]>) -> Result<Mesh> {
+    relax(scene, o, weights, Reach::Visible)
+}
+
+/// The UV Relax tool and command: as [`relax_mesh`], kept to the selected
+/// polygons or points when there are any (URS-01..12).
+pub fn relax_selection(scene: &Scene, o: &RelaxOptions, weights: Option<&[f64]>) -> Result<Mesh> {
+    relax(scene, o, weights, Reach::Selection)
+}
+
+fn relax(scene: &Scene, o: &RelaxOptions, weights: Option<&[f64]>, reach: Reach) -> Result<Mesh> {
     o.validate()?;
     let item = scene.active().ok_or("Select a mesh")?;
     let mesh = &item.mesh;
@@ -370,25 +386,13 @@ pub fn relax_mesh(scene: &Scene, o: &RelaxOptions, weights: Option<&[f64]>) -> R
         .uv_maps
         .get(&map)
         .ok_or("The mesh has no UV map to relax: UV Unwrap or Project makes one")?;
-    let hidden = crate::Protection::of(mesh, &item.elements)
-        .map(|p| p.face_hidden)
-        .unwrap_or_default();
-    let used: Vec<bool> = mesh
-        .faces
-        .iter()
-        .enumerate()
-        .map(|(f, face)| {
-            !hidden.get(f).copied().unwrap_or(false)
-                && !mesh.is_polyline(f)
-                && rows.get(f).is_some_and(|r| {
-                    r.len() == face.vertices.len() && r.iter().all(Option::is_some)
-                })
-        })
-        .collect();
-    let l = layout(mesh, rows, &used);
-    if l.uv.is_empty() {
-        return Err("No visible polygons have UVs in this map".into());
-    }
+    let Area {
+        l,
+        solved,
+        still,
+        owners,
+        ..
+    } = Area::of(scene, item, rows, o, reach)?;
     let held = held_islands(scene, o, &l);
     let boundary = if o.mode == RelaxMode::Spring && o.boundary != RelaxBoundary::Locked {
         RelaxBoundary::Smooth
@@ -398,6 +402,9 @@ pub fn relax_mesh(scene: &Scene, o: &RelaxOptions, weights: Option<&[f64]>) -> R
     let mut target = l.uv.clone();
     if boundary == RelaxBoundary::Straighten {
         straighten(&l, &mut target, o.uniform_spans);
+        for x in (0..target.len()).filter(|&x| still[x]) {
+            target[x] = l.uv[x];
+        }
     }
     let pin_at = pins_at(o, &l);
     for (&x, &to) in &pin_at {
@@ -407,7 +414,8 @@ pub fn relax_mesh(scene: &Scene, o: &RelaxOptions, weights: Option<&[f64]>) -> R
         mesh,
         o,
         l: &l,
-        used: &used,
+        used: &solved,
+        still: &still,
         pin_at: &pin_at,
         boundary,
     };
@@ -425,7 +433,10 @@ pub fn relax_mesh(scene: &Scene, o: &RelaxOptions, weights: Option<&[f64]>) -> R
         let w = weights.map_or(1., |w| w.get(l.point[x] as usize).copied().unwrap_or(0.));
         if let Some(&to) = pin_at.get(&x) {
             target[x] = to;
-        } else if held[l.island[x]] || (passes.pinned(x) && boundary == RelaxBoundary::Locked) {
+        } else if still[x]
+            || held[l.island[x]]
+            || (passes.pinned(x) && boundary == RelaxBoundary::Locked)
+        {
             target[x] = l.uv[x];
         } else {
             target[x] = l.uv[x].lerp(target[x], w);
@@ -433,10 +444,8 @@ pub fn relax_mesh(scene: &Scene, o: &RelaxOptions, weights: Option<&[f64]>) -> R
     }
     let mut out = (**mesh).clone();
     let rows = out.uv_maps.get_mut(&map).expect("checked above");
-    for (f, ids) in l.corners.iter().enumerate() {
-        for (c, &x) in ids.iter().enumerate() {
-            rows[f][c] = Some(target[x]);
-        }
+    for &(f, c, x) in &owners {
+        rows[f][c] = Some(target[x]);
     }
     out.attributes.point_uvs.remove(&map);
     if out.attributes.uv_records.contains_key(&map) {
@@ -493,6 +502,8 @@ struct Passes<'a> {
     l: &'a Layout,
     /// Per polygon, whether it takes part.
     used: &'a [bool],
+    /// Per position, whether the selection leaves it out.
+    still: &'a [bool],
     pin_at: &'a HashMap<usize, DVec2>,
     boundary: RelaxBoundary,
 }
@@ -500,7 +511,8 @@ struct Passes<'a> {
 impl Passes<'_> {
     /// Whether UV position `x` stays where it is.
     fn pinned(&self, x: usize) -> bool {
-        self.pin_at.contains_key(&x)
+        self.still[x]
+            || self.pin_at.contains_key(&x)
             || (matches!(
                 self.boundary,
                 RelaxBoundary::Locked | RelaxBoundary::Straighten
@@ -704,7 +716,7 @@ pub fn uv_tool_geometry(
             None => return Ok(None),
         },
         Tool::UvPeeler => crate::uv_peel::peel_mesh(scene, &p.uv_peel)?,
-        Tool::UvRelax => relax_mesh(scene, &p.uv_relax, weights)?,
+        Tool::UvRelax => relax_selection(scene, &p.uv_relax, weights)?,
         Tool::UvPelt => {
             let o = &p.uv_pelt;
             let mut scene = scene.clone();

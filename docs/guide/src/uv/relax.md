@@ -10,6 +10,16 @@ Relax smooths UV islands to reduce stretching without moving the mesh in 3D.
 3. Drag right in the UV view or raise **Iterations** in Tool Properties.
 4. Drop the tool to keep the result. Undo restores the map as it was before you started Relax.
 
+## What it relaxes
+
+- **Polygons selected** (Polygons mode): only their UVs relax, including the outline of the selection. Polygons next to them follow at the points they share.
+- **Points selected** (Vertices mode): only those points relax.
+- **Nothing selected**, or edges selected: the whole map relaxes.
+
+Only the selection of the mode you are in counts. Polygons you selected earlier don't limit Relax while you are in Items mode, for example.
+
+Hidden and locked polygons stay still, except at points they share with polygons that relax. Set **Boundary** to **Locked** to hold the outline of a selected patch. With **Interactive** on, the whole map relaxes whatever is selected.
+
 ## Spring
 
 **Spring** pulls the UVs together like a net of springs, so islands shrink as **Iterations** go up. Set **Boundary** to **Locked** to hold each island's outline and relax only the inside.
