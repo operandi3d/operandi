@@ -112,15 +112,18 @@ fn check_supported(source: &Mesh, selected: &BTreeSet<u32>) -> Result<()> {
             // Spec: SA-Q03
             return Err("Spike can't handle partly assigned color maps yet".into());
         }
-        let weights = &source.attributes.corner_weights;
-        let colors = &source.attributes.corner_colors;
-        if weights
-            .values()
-            .any(|m| m[fi as usize].iter().any(Option::is_some))
-            || colors
-                .values()
-                .any(|m| m[fi as usize].iter().any(Option::is_some))
-        {
+        // Extrude writes a cap's point values on its corners too; those
+        // aren't values of their own.
+        let a = &source.attributes;
+        let own_weight = a
+            .corner_weights
+            .iter()
+            .any(|(name, map)| own_corner_value(&map[fi as usize], f, a.point_weights.get(name)));
+        let own_color = a
+            .corner_colors
+            .iter()
+            .any(|(name, map)| own_corner_value(&map[fi as usize], f, a.point_colors.get(name)));
+        if own_weight || own_color {
             // Spec: EXS-Q3
             return Err(
                 "Spike can't handle weight or color values on single polygon corners yet; nothing changed"
@@ -309,6 +312,17 @@ fn apex_uv_ids(
             Ok((name.clone(), id))
         })
         .collect()
+}
+
+/// Whether a corner of `face` has a value that isn't its point's.
+fn own_corner_value<T: PartialEq>(
+    row: &[Option<T>],
+    face: &Face,
+    points: Option<&BTreeMap<u32, T>>,
+) -> bool {
+    row.iter()
+        .zip(&face.vertices)
+        .any(|(value, v)| value.is_some() && value.as_ref() != points.and_then(|m| m.get(v)))
 }
 
 /// A result face's corner values: the old row, or for the triangle on

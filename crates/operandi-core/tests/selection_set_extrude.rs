@@ -312,6 +312,25 @@ fn extrude_in_the_editor_keeps_sets_through_undo_and_save() {
     }
 }
 
+/// Spike as a tool.
+#[test]
+fn spike_in_the_editor_keeps_sets_through_undo() {
+    let mut e = Editor::default();
+    e.dispatch(Command::NewMesh).unwrap();
+    e.scene.active_mut().unwrap().mesh = polygons(&[4]).into();
+    e.scene.selection.mode = Mode::Polygon;
+    e.scene.selection.faces = vec![4].into();
+    e.synchronize_identities().unwrap();
+    let start = e.scene.clone();
+    e.dispatch(Command::ArmSpike).unwrap();
+    e.dispatch(Command::Apply).unwrap();
+    let out = e.scene.active().unwrap().mesh.to_owned_value();
+    assert_eq!(out.faces.len(), 12);
+    assert_eq!(out.attributes.polygon_sets["Set"].len(), 4);
+    e.dispatch(Command::Undo).unwrap();
+    assert_eq!(e.scene, start);
+}
+
 /// Not measured, so they still say no and leave the mesh alone.
 #[test]
 fn unmeasured_maps_still_refuse() {

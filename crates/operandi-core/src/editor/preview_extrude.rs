@@ -17,13 +17,6 @@ impl Editor {
         let selected = item.mesh.without_curves(&picked);
         let nothing_picked = scene.selection.faces.is_empty();
         let world = scene.world_matrix(item.id)?;
-        if !item.mesh.attributes.polygon_sets.is_empty()
-            && (world != glam::DMat4::IDENTITY || self.action_context != Default::default())
-        {
-            return Err(
-                "I1-S named sets require identity world transform and neutral context".into(),
-            );
-        }
         if !world.is_finite() || world.determinant().abs() < 1e-15 {
             return Err("Extrude requires an invertible world transform".into());
         }
