@@ -27,6 +27,7 @@
 //! each) and `ui.rs` draws the window. What was seen is in `tips.json`
 //! (`report_bug_dialog::Tips`).
 mod lesson;
+mod lesson_camera;
 mod lesson_end;
 mod lesson_mouse;
 mod lesson_outside;
@@ -48,7 +49,6 @@ use crate::update_install::Installer;
 use crate::window_layout::option_popovers::OptionPopover;
 use crate::window_layout::panel_registry::PanelKind;
 use crate::*;
-pub(crate) use lesson::Detail;
 use lesson_play::Lessons;
 use std::collections::BTreeMap;
 use tip::{Tip, TryIt};

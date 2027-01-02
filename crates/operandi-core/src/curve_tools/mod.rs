@@ -18,6 +18,7 @@ pub mod curve_tubes;
 pub(crate) mod curve_walk;
 pub mod curves;
 pub mod edges_to_curves;
+pub mod outward;
 pub mod patch;
 pub mod patch_live;
 pub mod path_tools;

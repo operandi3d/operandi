@@ -285,7 +285,8 @@ fn embed_tips() {
 }
 
 /// The lessons in the Tips window (tips_window/lesson.rs): every `*.json` in
-/// `assets/lessons`, in file name order.
+/// `assets/lessons`, with the picture of the same name if it has one, in file
+/// name order.
 fn embed_lessons() {
     let root = std::env::var("CARGO_MANIFEST_DIR").unwrap();
     let dir = std::path::Path::new(&root).join("assets/lessons");
@@ -301,7 +302,16 @@ fn embed_lessons() {
         println!("cargo:rerun-if-changed={}", file.display());
         let id = file.file_stem().unwrap().to_string_lossy();
         let path = file.display().to_string();
-        out.push_str(&format!("    ({id:?}, include_str!({path:?})),\n"));
+        let picture = file.with_extension("png");
+        let picture = if picture.exists() {
+            println!("cargo:rerun-if-changed={}", picture.display());
+            format!("Some(include_bytes!({:?}))", picture.display().to_string())
+        } else {
+            "None".into()
+        };
+        out.push_str(&format!(
+            "    ({id:?}, include_str!({path:?}), {picture}),\n"
+        ));
     }
     out.push(']');
     let target = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("lessons.rs");

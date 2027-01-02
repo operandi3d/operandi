@@ -208,6 +208,7 @@ fn lesson_schema() -> Value {
         "title": {"type": "string"},
         "about": {"type": "string", "description": "The command it teaches."},
         "scene": {"type": "array", "items": {"type": "string"}, "description": "Command lines that make the practice scene, in an empty mesh, e.g. [\"Cube Unit\"]."},
+        "level": {"enum": ["beginner", "intermediate", "advanced"], "description": "Who it is for (default beginner). Beginner starts with every step and its reason, the others with the short lines."},
         "goal": {"type": "string", "description": "What they will have made, in one sentence."},
         "finished": {"type": "string", "description": "What it says at the end."},
         "steps": {"type": "array", "minItems": 1, "maxItems": 30, "items": {"type": "object", "properties": {
